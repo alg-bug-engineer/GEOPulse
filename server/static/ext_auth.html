@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>一键绑定 Chrome 插件 · BrandCiteLab</title>
+  <link rel="stylesheet" href="/static/assets/theme.css" />
+</head>
+<body style="background:#f6f8ff;">
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand-lockup" href="/">
+        <span class="brand-icon">B</span>
+        <span>BrandCiteLab</span>
+        <span class="brand-sub-badge">EXTENSION SYNC</span>
+      </a>
+      <div class="header-actions">
+        <button class="btn btn-outline btn-sm" id="btn-lang" type="button">EN</button>
+        <a href="/app" class="btn btn-outline btn-sm">返回控制台</a>
+      </div>
+    </div>
+  </header>
+  <div class="header-spacer"></div>
+
+  <main class="wrap section" style="max-width:560px;">
+    <div class="card" style="padding:30px;">
+      <span class="tag tag-primary">CHROME EXTENSION BINDING</span>
+      <h1 style="font-size:24px;margin:12px 0 8px;color:var(--ink);">一键授权绑定 Chrome 插件</h1>
+      <p id="ext-user-line" class="muted" style="margin:0 0 18px;font-size:13.5px;">正在校验云端登录状态…</p>
+
+      <div id="ext-bind-status" class="card-flat" style="margin-bottom:16px;font-size:13px;">
+        等待向 BrandCiteLab Chrome 插件写入凭证…
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px;">
+        <button id="btn-retry-bind" class="btn btn-grad">重新推送凭证至插件</button>
+        <button id="btn-copy-tok" class="btn btn-outline">手动复制 Token</button>
+        <a href="/app" class="btn btn-ghost">进入控制台</a>
+      </div>
+
+      <details>
+        <summary class="muted" style="cursor:pointer;font-size:12.5px;">如未自动识别插件（v4.6 及以下旧版），点击展开手动 Token</summary>
+        <div id="manual-tok-box" class="mono" style="margin-top:8px;padding:10px;background:#1e222d;color:#f3f4f6;border-radius:6px;font-size:12px;word-break:break-all;"></div>
+      </details>
+    </div>
+  </main>
+
+  <script src="/static/assets/i18n.js?v=8"></script>
+  <script>applyI18n(); document.getElementById("btn-lang").onclick = toggleLang;</script>
+  <script src="/static/assets/api.js?v=8"></script>
+  <script>
+    const token = BCL.getToken();
+    if (!token) {
+      location.href = "/login?next=" + encodeURIComponent("/auth/extension");
+    }
+
+    let currentEmail = "";
+    let acked = false;
+
+    function pushTokenToExtension() {
+      if (!token) return;
+      acked = false;
+      window.postMessage(
+        { type: "BCL_EXT_AUTH_TOKEN", token, email: currentEmail },
+        window.location.origin
+      );
+      setTimeout(() => {
+        if (!acked) {
+          document.getElementById("ext-bind-status").innerHTML =
+            "未检测到 v4.7+ 插件自动响应。请确认已安装 <b>BrandCiteLab v4.7+</b> 扩展，或直接点击上方「手动复制 Token」粘贴到插件中。";
+        }
+      }, 1200);
+    }
+
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === "BCL_EXT_AUTH_ACK" && event.data?.ok) {
+        acked = true;
+        const box = document.getElementById("ext-bind-status");
+        box.style.borderColor = "#10b981";
+        box.style.background = "#ecfdf5";
+        box.innerHTML = `<strong style="color:#047857;">✅ 已成功将账号 ${BCL.esc(currentEmail)} 绑定至 Chrome 插件！</strong> 你可以直接打开浏览器右侧边栏开始巡检与同步。`;
+      }
+    });
+
+    async function init() {
+      try {
+        const me = await BCL.api("/api/me");
+        currentEmail = me.user.email;
+        document.getElementById("ext-user-line").textContent = `当前已登录：${currentEmail}（${me.user.plan.toUpperCase()} · 剩余 ${me.user.credits} 次云端 AI 额度）`;
+        document.getElementById("manual-tok-box").textContent = token;
+        pushTokenToExtension();
+      } catch {
+        BCL.setToken("");
+        location.href = "/login?next=" + encodeURIComponent("/auth/extension");
+      }
+    }
+
+    document.getElementById("btn-retry-bind").onclick = pushTokenToExtension;
+    document.getElementById("btn-copy-tok").onclick = async () => {
+      await navigator.clipboard.writeText(token).catch(() => {});
+      BCL.toast("Token 已复制，请粘贴至插件顶部");
+    };
+    init();
+  </script>
+</body>
+</html>

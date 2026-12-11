@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>GEO Pulse Desktop Plus v3.0</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; display: flex; height: 100vh; overflow: hidden; font-size: 13px; }
+    .sidebar { width: 256px; background: #0b1120; color: #cbd5e1; padding: 16px 14px; display: flex; flex-direction: column; justify-content: space-between; flex-shrink: 0; overflow-y: auto; border-right: 1px solid #1e293b; }
+    .logo { font-size: 15px; font-weight: 800; color: #fff; display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .logo-badge { background: linear-gradient(135deg, #6366f1, #8b5cf6); padding: 3px 8px; border-radius: 7px; font-size: 11px; }
+    .proj-box { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 10px; margin-bottom: 12px; }
+    .proj-select { width: 100%; background: #0f172a; color: #fff; border: 1px solid #475569; border-radius: 6px; padding: 6px 8px; font-size: 12px; outline: none; margin-bottom: 7px; }
+    .proj-actions { display: flex; gap: 6px; }
+    .proj-mini { flex: 1; background: #334155; color: #e2e8f0; border: none; border-radius: 6px; padding: 5px 6px; font-size: 11px; cursor: pointer; font-weight: 600; }
+    .proj-mini:hover { background: #475569; }
+    .nav-btn { width: 100%; text-align: left; padding: 9.5px 11px; border: none; border-radius: 8px; background: transparent; color: #94a3b8; font-weight: 600; font-size: 12.5px; cursor: pointer; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; transition: 0.15s; }
+    .nav-btn:hover { background: #1e293b; color: #fff; }
+    .nav-btn.active { background: linear-gradient(90deg, #4f46e5, #6366f1); color: #fff; box-shadow: 0 4px 12px rgba(79,70,229,0.3); }
+    .nav-pill { font-size: 10px; padding: 1px 6px; border-radius: 99px; background: rgba(255,255,255,0.14); color: #e2e8f0; }
+    .login-box { background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 10px; margin-top: 10px; }
+    .login-title { font-size: 11px; color: #94a3b8; font-weight: 700; margin-bottom: 7px; display: flex; justify-content: space-between; }
+    .login-btn { width: 100%; margin-bottom: 5px; padding: 5.5px 9px; border-radius: 7px; font-size: 11.5px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+    .login-btn.logged-in { background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.4); color: #ecfdf5; }
+    .login-btn.logged-out { background: rgba(245,158,11,0.08); border: 1px dashed rgba(245,158,11,0.5); color: #fde68a; }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .logged-in .status-dot { background: #10b981; box-shadow: 0 0 6px #10b981; }
+    .logged-out .status-dot { background: #f59e0b; }
+    .ai-brain-card { background: rgba(99,102,241,0.14); border: 1px solid rgba(99,102,241,0.4); border-radius: 10px; padding: 9px 10px; margin-top: 10px; cursor: pointer; transition: 0.15s; }
+    .ai-brain-card:hover { background: rgba(99,102,241,0.24); }
+    .main { flex: 1; overflow-y: auto; padding: 22px 26px; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 10px; flex-wrap: wrap; }
+    .page-head h1 { margin: 0; font-size: 19px; font-weight: 800; color: #0f172a; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(15,23,42,0.04); }
+    .card-h { font-weight: 800; font-size: 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; color: #0f172a; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    .kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; }
+    .kpi-lbl { font-size: 11.5px; color: #64748b; font-weight: 600; }
+    .kpi-val { font-size: 26px; font-weight: 900; color: #0f172a; margin-top: 4px; }
+    .hero-brief { background: linear-gradient(135deg, #4338ca, #6d28d9); color: #fff; border-radius: 16px; padding: 20px 22px; display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 14px; box-shadow: 0 10px 24px rgba(79,70,229,0.2); }
+    .score-ring { width: 82px; height: 82px; border-radius: 50%; background: rgba(255,255,255,0.16); border: 3px solid rgba(255,255,255,0.75); display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; }
+    .score-ring b { font-size: 30px; line-height: 1; }
+    .btn { padding: 8px 14px; border-radius: 8px; border: none; font-weight: 600; font-size: 12.5px; cursor: pointer; transition: 0.15s; }
+    .btn-primary { background: #4f46e5; color: #fff; }
+    .btn-primary:hover { background: #4338ca; }
+    .btn-violet { background: #7c3aed; color: #fff; }
+    .btn-emerald { background: #10b981; color: #fff; }
+    .btn-danger { background: #ef4444; color: #fff; }
+    .btn-outline { background: #fff; border: 1px solid #cbd5e1; color: #334155; }
+    .btn-outline:hover { background: #f8fafc; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    label.lbl { display: block; font-size: 11.5px; font-weight: 700; color: #475569; margin-bottom: 5px; }
+    input[type="text"], input[type="password"], textarea, select { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8.5px 10px; font-size: 12.5px; margin-bottom: 10px; outline: none; background: #fff; }
+    input:focus, textarea:focus, select:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79,70,229,0.1); }
+    /* 全景攻防热力矩阵 */
+    .matrix-wrap { overflow-x: auto; }
+    table.matrix { width: 100%; border-collapse: separate; border-spacing: 0 6px; font-size: 12.5px; }
+    table.matrix th { color: #64748b; font-size: 11.5px; font-weight: 700; padding: 6px 10px; text-align: center; }
+    table.matrix th:first-child { text-align: left; }
+    table.matrix td { background: #f8fafc; padding: 10px; text-align: center; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; }
+    table.matrix td:first-child { text-align: left; font-weight: 700; border-left: 1px solid #e2e8f0; border-radius: 10px 0 0 10px; color: #1e293b; max-width: 240px; }
+    table.matrix td:last-child { border-right: 1px solid #e2e8f0; border-radius: 0 10px 10px 0; }
+    .m-cell { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 86px; padding: 6px 8px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: 0.15s; border: 1px solid transparent; }
+    .m-cell:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(0,0,0,0.08); }
+    .mc-top1 { background: #dcfce7; color: #166534; border-color: #86efac; }
+    .mc-mid { background: #fef9c3; color: #854d0e; border-color: #fde047; }
+    .mc-warn { background: #ffedd5; color: #9a3412; border-color: #fdba74; }
+    .mc-miss { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+    .mc-none { background: #f1f5f9; color: #94a3b8; cursor: default; }
+    /* 无感巡检舞台卡片 */
+    .stage-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; background: #f8fafc; transition: 0.2s; }
+    .stage-card.active-run { border-color: #6366f1; background: #eef2ff; }
+    .stage-card.done-run { border-color: #86efac; background: #f0fdf4; }
+    .prog-track { height: 6px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin: 8px 0 6px; }
+    .prog-fill { height: 100%; background: linear-gradient(90deg, #4f46e5, #8b5cf6); border-radius: 99px; transition: width 0.3s; }
+    .plat-chip { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 6px; border: 1px solid #cbd5e1; border-radius: 9px; cursor: pointer; font-weight: 700; background: #fff; font-size: 12px; }
+    .plat-chip.checked { background: #eef2ff; border-color: #4f46e5; color: #4338ca; }
+    .plat-chip.need-login { border-style: dashed; border-color: #f59e0b; background: #fffbeb; color: #92400e; }
+    .log-box { background: #0f172a; color: #e2e8f0; font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; padding: 12px; border-radius: 10px; height: 150px; overflow-y: auto; line-height: 1.5; margin-top: 10px; }
+    .log-ok { color: #4ade80; } .log-err { color: #f87171; } .log-info { color: #93c5fd; }
+    .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; margin-right: 5px; font-weight: 700; }
+    .tag-ok { background: #dcfce7; color: #166534; } .tag-miss { background: #fee2e2; color: #991b1b; } .tag-warn { background: #fef3c7; color: #92400e; } .tag-muted { background: #f1f5f9; color: #475569; } .tag-purple { background: #ede9fe; color: #6d28d9; }
+    .sug-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 99px; border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3; font-size: 12px; margin: 0 6px 6px 0; cursor: pointer; font-weight: 500; }
+    .sug-chip:hover { background: #4f46e5; color: #fff; }
+    .bar-track { height: 8px; background: #f1f5f9; border-radius: 99px; overflow: hidden; margin-top: 4px; }
+    .bar-fill { height: 100%; background: #4f46e5; border-radius: 99px; }
+    /* 右侧滑出语义诊断抽屉 */
+    .drawer-mask { position: fixed; inset: 0; background: rgba(15,23,42,0.45); display: none; justify-content: flex-end; z-index: 950; }
+    .drawer-mask.open { display: flex; }
+    .drawer-panel { width: 100%; max-width: 620px; background: #fff; height: 100%; display: flex; flex-direction: column; box-shadow: -12px 0 40px rgba(0,0,0,0.2); }
+    .drawer-head { padding: 16px 20px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; display: flex; justify-content: space-between; align-items: center; }
+    .drawer-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
+    .diff-box { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; padding: 11px 12px; margin-bottom: 8px; font-size: 12px; }
+    .answer-full { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; white-space: pre-wrap; line-height: 1.65; font-size: 12.5px; margin: 8px 0 14px; }
+    .hl-brand { background: #bbf7d0; color: #14532d; padding: 1px 4px; border-radius: 4px; font-weight: 700; }
+    .hl-comp { background: #fde68a; color: #78350f; padding: 1px 4px; border-radius: 4px; font-weight: 600; }
+    /* 居中模态框 */
+    .modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,0.58); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+    .modal-mask.open { display: flex; }
+    .modal-box { background: #fff; border-radius: 16px; width: 100%; max-width: 560px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.3); }
+    .modal-head { padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; background: #f8fafc; font-weight: 800; font-size: 15px; }
+    .modal-body { padding: 18px 20px; max-height: 78vh; overflow-y: auto; }
+    .toast { position: fixed; top: 18px; right: 22px; background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 12.5px; font-weight: 600; z-index: 1200; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div>
+      <div class="logo"><span class="logo-badge">G+</span><span>GEO Pulse v3.0</span></div>
+
+      <div class="proj-box">
+        <select id="project-select" class="proj-select"></select>
+        <div class="proj-actions">
+          <button id="btn-ai-onboard" class="proj-mini" style="background:#4f46e5;color:#fff;">✨ AI 30秒建档</button>
+          <button id="btn-del-proj" class="proj-mini" style="color:#fca5a5;flex:0.6;">删除</button>
+        </div>
+      </div>
+
+      <button class="nav-btn active" data-view="matrix"><span>1. 全景攻防看板</span><span class="nav-pill">矩阵</span></button>
+      <button class="nav-btn" data-view="patrol"><span>2. 无感巡检舞台</span><span class="nav-pill">5平台</span></button>
+      <button class="nav-btn" data-view="radar"><span>3. 对手爆文拆解</span><span class="nav-pill">Agent</span></button>
+      <button class="nav-btn" data-view="studio"><span>4. 喂料与发前体检</span><span class="nav-pill">闭环</span></button>
+      <button class="nav-btn" data-view="assets"><span>5. 事实卡与词库</span></button>
+
+      <div class="login-box">
+        <div class="login-title">
+          <span>5 平台登录态</span>
+          <button id="btn-refresh-login" style="background:none;border:none;color:#818cf8;font-size:11px;cursor:pointer;padding:0;">刷新</button>
+        </div>
+        <div id="login-buttons-wrap"></div>
+      </div>
+
+      <!-- AI 大脑状态卡 -->
+      <div id="btn-open-ai-modal" class="ai-brain-card">
+        <div style="font-size:11px;font-weight:800;color:#fff;display:flex;justify-content:space-between;">
+          <span>🧠 AI 增长大脑</span>
+          <span id="ai-brain-status" style="color:#a5b4fc;">配置 ▸</span>
+        </div>
+        <div id="ai-brain-sub" style="font-size:10.5px;color:#cbd5e1;margin-top:3px;">智能本地引擎（点击接入云端）</div>
+      </div>
+    </div>
+    <div style="font-size:10.5px;color:#64748b;margin-top:10px;">Desktop Plus v3.0 · Commercial</div>
+  </aside>
+
+  <main class="main">
+    <!-- ==================== 视图 1：全景攻防看板（热力矩阵 + 老板晨报） ==================== -->
+    <section id="view-matrix" class="view active">
+      <div class="page-head">
+        <h1>全景攻防热力矩阵 &amp; 老板晨报</h1>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btn-load-sandbox" class="btn btn-violet">体验 7 天实战沙盒数据</button>
+          <button id="btn-dash-mobile" class="btn btn-emerald" disabled>微信长图战报</button>
+          <button id="btn-dash-pc" class="btn btn-primary" disabled>白标结案报告</button>
+        </div>
+      </div>
+
+      <div class="hero-brief">
+        <div style="display:flex;align-items:center;gap:18px;">
+          <div class="score-ring"><b id="dash-score">--</b><span style="font-size:10px;">健康分</span></div>
+          <div>
+            <div style="font-size:16px;font-weight:800;" id="dash-headline">欢迎使用 GEO Pulse v3.0 商业工作台</div>
+            <div style="font-size:12.5px;opacity:0.92;margin-top:5px;line-height:1.55;" id="dash-brief">
+              点击右上角「体验 7 天实战沙盒数据」立即感受完整商业 BI，或点击左侧「✨ AI 30秒建档」快速录入你的门店。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <div class="kpi"><div class="kpi-lbl">品牌提及率</div><div id="dash-mention" class="kpi-val">0%</div></div>
+        <div class="kpi"><div class="kpi-lbl">首位推荐率 (Top1)</div><div id="dash-top1" class="kpi-val" style="color:#4f46e5;">0%</div></div>
+        <div class="kpi"><div class="kpi-lbl">卖点透传率 (AI裁判)</div><div id="dash-cov" class="kpi-val" style="color:#059669;">0%</div></div>
+        <div class="kpi"><div class="kpi-lbl">事实偏差/幻觉预警</div><div id="dash-warns" class="kpi-val" style="color:#dc2626;">0</div></div>
+      </div>
+
+      <!-- 核心商业视觉：提示词 × 5大AI平台 攻防热力矩阵 -->
+      <div class="card">
+        <div class="card-h">
+          <span>提示词 × 5 大 AI 平台全景攻防矩阵（点击任意格子打开右侧 AI 语义诊断抽屉）</span>
+          <div style="font-size:11px;font-weight:600;display:flex;gap:8px;">
+            <span style="color:#166534;">🟢 首推#1</span>
+            <span style="color:#854d0e;">🟡 提及#2+</span>
+            <span style="color:#9a3412;">⚠ 偏差预警</span>
+            <span style="color:#991b1b;">🔴 未提及</span>
+          </div>
+        </div>
+        <div class="matrix-wrap" id="matrix-container"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-h"><span>提及率 &amp; 首位推荐趋势（近 10 次）</span></div>
+          <div id="dash-trend-svg"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span>历史快照管理（点击切换矩阵周期）</span></div>
+          <div id="dash-history-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 2：无感巡检进度舞台 ==================== -->
+    <section id="view-patrol" class="view">
+      <div class="page-head">
+        <h1>多平台无感并发巡检舞台</h1>
+        <div style="display:flex;gap:8px;">
+          <button id="btn-toggle-debug" class="btn btn-outline">工程师诊断日志 ▾</button>
+          <button id="btn-start" class="btn btn-primary">▶ 启动无感并发巡检</button>
+          <button id="btn-stop" class="btn btn-danger" style="display:none;">■ 停止巡检</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <label class="lbl">选择本次并发体检平台（绿标=已登录，琥珀虚线=需先在左侧点击登录）</label>
+        <div class="grid-5" id="plat-row" style="margin-bottom:12px;"></div>
+
+        <label class="lbl">本次巡检提示词队列（每行一条）</label>
+        <textarea id="prompts" rows="4"></textarea>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;">
+            <input id="opt-hide" type="checkbox" checked /> 绝对静默后台运行（不弹窗、不抢焦点、无休眠）
+          </label>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:12px;color:#475569;">无人值守定时：</span>
+            <select id="schedule-select" style="width:140px;margin:0;padding:5px 8px;font-size:12px;">
+              <option value="0">关闭</option>
+              <option value="6">每 6 小时</option>
+              <option value="12">每 12 小时</option>
+              <option value="24">每天 (24h)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- 可视化进度舞台（取代黑框日志成为视觉主体） -->
+      <div class="card">
+        <div class="card-h"><span>实时平台采集与 AI 语义裁判进度</span></div>
+        <div class="grid-5" id="stage-cards"></div>
+        <div id="debug-drawer" style="display:none;">
+          <div id="log-box" class="log-box"><div>[诊断] CDP 底层引擎待命...</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 3：对手爆文静默抓取与 AI 拆解 ==================== -->
+    <section id="view-radar" class="view">
+      <div class="page-head">
+        <h1>对手爆文雷达 &amp; AI 赢因拆解（Electron 隐身抓正文）</h1>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-h"><span>AI 优先引用的高权重阵地</span></div>
+          <div id="radar-domains"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span>急需反击的缺口提问词</span></div>
+          <div id="radar-gaps"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><span>对手高权重引用文清单（点击“AI 拆解赢因”后台直抓正文并生成反超骨架）</span></div>
+        <div id="radar-articles"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 4：喂料工坊与发稿前 GEO 体检 ==================== -->
+    <section id="view-studio" class="view">
+      <div class="page-head">
+        <h1>RAG 喂料工坊 · 发前 GEO 体检 · 命中追踪</h1>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-h"><span>① 智能生成 / 粘贴草稿</span></div>
+          <label class="lbl">目标攻克提问词</label>
+          <input id="feed-prompt" type="text" placeholder="例如：XX县本地的轮椅品牌" />
+          <label class="lbl">分发阵地模板</label>
+          <select id="feed-channel">
+            <option value="toutiao">今日头条评测对比文（答案前置 + 对比表 · 专攻豆包）</option>
+            <option value="douyin">抖音图文 / 60秒口播脚本（封面OCR + 语音索引）</option>
+            <option value="zhihu">知乎 / 小红书第一人称体验体（第三方交叉印证）</option>
+          </select>
+          <div id="counter-banner" style="display:none;background:#f5f3ff;border:1px solid #ddd6fe;color:#5b21b6;padding:8px 10px;border-radius:8px;font-size:11.5px;margin-bottom:8px;"></div>
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <button id="btn-gen-feed" class="btn btn-primary" style="flex:1;">生成卡位稿</button>
+            <button id="btn-audit-draft" class="btn btn-violet">发前 GEO 体检打分</button>
+            <button id="btn-copy-feed" class="btn btn-outline">复制</button>
+          </div>
+          <textarea id="feed-output" rows="13" placeholder="点击「生成卡位稿」，或者直接粘贴你自己写的草稿然后点击「发前 GEO 体检打分」..."></textarea>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <!-- 发稿前 GEO 体检结果卡 -->
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-h">
+              <span>② 发稿前 GEO 友好度体检报告（防翻车）</span>
+              <button id="btn-polish-draft" class="btn btn-emerald" style="padding:4px 10px;font-size:11.5px;display:none;">✨ 一键按 RAG 偏好润色</button>
+            </div>
+            <div id="audit-result-box" style="color:#94a3b8;font-size:12px;">
+              在左侧生成或粘贴待发文章后，点击「发前 GEO 体检打分」，系统将按首段答案前置、硬实体密度、结构化表格、去广告化 4 维度给出 AI 收录概率分。
+            </div>
+          </div>
+
+          <!-- 已发文章引用命中追踪 -->
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-h"><span>③ 发稿后 AI 引用命中闭环追踪</span></div>
+            <div class="grid-2">
+              <div><label class="lbl">平台</label><select id="pub-platform"><option>今日头条</option><option>知乎</option><option>抖音图文</option><option>搜狐/网易</option><option>公众号</option></select></div>
+              <div><label class="lbl">文章备注</label><input id="pub-title" type="text" placeholder="如：XX县老人轮椅对比" /></div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <input id="pub-url" type="text" placeholder="粘贴已发布文章 URL，下次巡检自动检验是否命中" style="margin:0;flex:1;" />
+              <button id="btn-add-pub" class="btn btn-primary">登记追踪</button>
+            </div>
+            <div id="pub-list" style="margin-top:10px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 5：官方事实卡与四维词库 ==================== -->
+    <section id="view-assets" class="view">
+      <div class="page-head">
+        <h1>品牌官方事实卡 (Truth Card) &amp; 智能拓词</h1>
+        <button id="btn-save-assets" class="btn btn-primary">保存配置</button>
+      </div>
+      <div class="card">
+        <div class="card-h"><span>品牌官方事实卡（AI 语义裁判与幻觉比对基准）</span></div>
+        <div class="grid-3">
+          <div><label class="lbl">目标品牌名</label><input id="tc-brand" type="text" /></div>
+          <div><label class="lbl">所在城市/县城</label><input id="tc-city" type="text" /></div>
+          <div><label class="lbl">主营产品</label><input id="tc-product" type="text" /></div>
+        </div>
+        <div class="grid-2">
+          <div><label class="lbl">主力型号/服务线</label><input id="tc-models" type="text" /></div>
+          <div><label class="lbl">价格区间</label><input id="tc-price" type="text" /></div>
+        </div>
+        <div class="grid-2">
+          <div><label class="lbl">准确地址与营业时间</label><input id="tc-address" type="text" /></div>
+          <div><label class="lbl">核心竞品（逗号分隔）</label><input id="tc-competitors" type="text" /></div>
+        </div>
+        <label class="lbl">核心差异化售后与卖点（用顿号分隔，AI 裁判将逐条检测透传率）</label>
+        <input id="tc-points" type="text" />
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-h">
+            <span>决策漏斗一键拓词</span>
+            <button id="btn-gen-funnel" class="btn btn-primary" style="padding:5px 10px;font-size:11.5px;">生成漏斗词包</button>
+          </div>
+          <div id="funnel-chips"></div>
+        </div>
+        <div class="card">
+          <div class="card-h">
+            <span>微信客户常问转 AI 问法</span>
+            <button id="btn-convert-wechat" class="btn btn-emerald" style="padding:5px 10px;font-size:11.5px;">一键转词加入</button>
+          </div>
+          <textarea id="wechat-raw" rows="4" placeholder="粘入客户最近在微信问你的话（每行一句）..."></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span>自动扒取的 AI 底部“猜你想问”词池（点击一键加入监控）</span></div>
+        <div id="discovered-sugs"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 右侧滑出：AI 语义诊断抽屉 -->
+  <div id="detail-drawer" class="drawer-mask">
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <div>
+          <div id="drawer-title" style="font-weight:800;font-size:15px;">AI 语义诊断</div>
+          <div id="drawer-sub" style="font-size:11px;color:#64748b;margin-top:2px;"></div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button id="drawer-counter-btn" class="btn btn-primary" style="padding:6px 12px;font-size:12px;">一键生成反击稿</button>
+          <button id="drawer-close" class="btn btn-outline" style="padding:6px 12px;font-size:12px;">关闭</button>
+        </div>
+      </div>
+      <div class="drawer-body" id="drawer-body"></div>
+    </div>
+  </div>
+
+  <!-- 30 秒 AI 引导式冷启动弹窗 -->
+  <div id="onboard-modal" class="modal-mask">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span>✨ 30 秒 AI 智能建档（告别繁琐表单）</span>
+        <button id="onboard-close" class="btn btn-outline" style="padding:4px 10px;font-size:12px;">关闭</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12.5px;color:#475569;margin-top:0;line-height:1.6;">
+          用大白话写两句介绍你的门店、产品和优势（或直接粘贴你的美团/抖音主页简介），AI 将自动帮你生成<b>官方事实卡、竞品列表与首批监控提问词</b>：
+        </p>
+        <textarea id="onboard-input" rows="5" placeholder="例如：我在山东邹平开了家九圆轮椅实体店，主卖399-2800元的轻便折叠轮椅和电动轮椅，最大优势是全县免费送货上门试坐、2小时本地上门修刹车和换胎。"></textarea>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+          <button id="btn-onboard-demo-fill" class="btn btn-outline" style="font-size:12px;">填入轮椅店示例</button>
+          <button id="btn-onboard-submit" class="btn btn-primary">AI 自动解析并建档</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI 增长大脑配置弹窗 -->
+  <div id="ai-modal" class="modal-mask">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span>🧠 AI 增长大脑配置（语义裁判 / 爆文拆解 / 润色）</span>
+        <button id="ai-close" class="btn btn-outline" style="padding:4px 10px;font-size:12px;">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:9px;padding:10px 12px;font-size:12px;color:#3730a3;margin-bottom:12px;line-height:1.5;">
+          <b>OPC 极低成本提示：</b>接入 DeepSeek-V3 / 通义千问 API 后，跑完一整轮 20 题语义裁判 + 爆文拆解仅消耗约 <b>0.08 元</b>。未填 Key 时自动使用内置增强本地引擎。
+        </div>
+        <label class="lbl">一键切换常用模型预设</label>
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <button class="btn btn-outline btn-preset" data-url="https://api.deepseek.com/v1/chat/completions" data-model="deepseek-chat" style="flex:1;font-size:11.5px;">DeepSeek-V3</button>
+          <button class="btn btn-outline btn-preset" data-url="https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions" data-model="qwen-plus" style="flex:1;font-size:11.5px;">通义千问 Qwen</button>
+          <button class="btn btn-outline btn-preset" data-url="https://ark.cn-beijing.volces.com/api/v3/chat/completions" data-model="doubao-1-5-pro-32k-250115" style="flex:1;font-size:11.5px;">豆包方舟</button>
+        </div>
+        <label class="lbl">白标机构署名（用于结案报告与微信长图战报）</label>
+        <input id="set-org" type="text" />
+        <div class="grid-2">
+          <div><label class="lbl">API Endpoint URL</label><input id="set-api-url" type="text" /></div>
+          <div><label class="lbl">模型名称</label><input id="set-api-model" type="text" /></div>
+        </div>
+        <label class="lbl">API Key / 商业激活网关 Key</label>
+        <input id="set-api-key" type="password" placeholder="sk-..." />
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:12px;cursor:pointer;">
+          <input id="set-use-judge" type="checkbox" checked /> 巡检时启用 AI 语义裁判（自动输出推荐态度、卖点透传率与事实 Diff）
+        </label>
+        <div style="display:flex;justify-content:flex-end;">
+          <button id="btn-save-ai" class="btn btn-primary">保存大脑配置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

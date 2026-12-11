@@ -1,0 +1,108 @@
+{
+  "manifest_version": 3,
+  "name": "BrandCiteLab - AI 搜索品牌引用监测",
+  "version": "4.8.6",
+  "description": "OPC 端云协同白帽 GEO 监测插件：独立小窗抗休眠巡检、SSE 网络层外链拦截、一键绑定 BrandCiteLab 云端工作台。",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "scripting",
+    "storage",
+    "sidePanel",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://www.doubao.com/*",
+    "https://chat.deepseek.com/*",
+    "https://yuanbao.tencent.com/*",
+    "https://kimi.moonshot.cn/*",
+    "https://chatgpt.com/*",
+    "https://www.perplexity.ai/*",
+    "https://perplexity.ai/*",
+    "https://api.deepseek.com/*",
+    "https://dashscope.aliyuncs.com/*",
+    "https://brandcitelab.com/*",
+    "https://www.kimi.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "打开 BrandCiteLab GEO 侧边栏",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.doubao.com/*",
+        "https://chat.deepseek.com/*",
+        "https://yuanbao.tencent.com/*",
+        "https://kimi.moonshot.cn/*",
+        "https://chatgpt.com/*",
+        "https://www.perplexity.ai/*",
+        "https://perplexity.ai/*",
+        "https://www.kimi.com/*"
+      ],
+      "js": [
+        "interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.doubao.com/*",
+        "https://chat.deepseek.com/*",
+        "https://yuanbao.tencent.com/*",
+        "https://kimi.moonshot.cn/*",
+        "https://chatgpt.com/*",
+        "https://www.perplexity.ai/*",
+        "https://perplexity.ai/*",
+        "https://www.kimi.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.doubao.com/*",
+        "https://chat.deepseek.com/*",
+        "https://yuanbao.tencent.com/*",
+        "https://kimi.moonshot.cn/*",
+        "https://chatgpt.com/*",
+        "https://www.perplexity.ai/*",
+        "https://perplexity.ai/*",
+        "https://www.kimi.com/*"
+      ],
+      "js": [
+        "floating.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://brandcitelab.com/*",
+        "https://www.brandcitelab.com/*",
+        "http://127.0.0.1:8000/*",
+        "http://localhost:8000/*"
+      ],
+      "js": [
+        "web_bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

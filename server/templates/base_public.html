@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="{{ 'en' if lang == 'en' else 'zh-CN' }}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ page_desc }}" />
+  <link rel="canonical" href="{{ canonical_url }}" />
+  <link rel="alternate" hreflang="zh-CN" href="{{ zh_url }}" />
+  <link rel="alternate" hreflang="en" href="{{ en_url }}" />
+  <link rel="alternate" hreflang="x-default" href="{{ zh_url }}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="{{ page_title }}" />
+  <meta property="og:description" content="{{ page_desc }}" />
+  <meta property="og:url" content="{{ canonical_url }}" />
+  <meta property="og:site_name" content="BrandCiteLab" />
+  <meta property="og:image" content="https://brandcitelab.com/static/assets/img/og-cover.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{{ page_title }}" />
+  <meta name="twitter:description" content="{{ page_desc }}" />
+  <meta name="twitter:image" content="https://brandcitelab.com/static/assets/img/og-cover.png" />
+  <link rel="stylesheet" href="/static/assets/theme.css" />
+  {% if jsonld %}
+  <script type="application/ld+json">{{ jsonld | safe }}</script>
+  {% endif %}
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <header class="site-header" id="site-header">
+    <div class="site-header-inner">
+      <a class="brand-lockup" href="{{ '/en/' if lang == 'en' else '/' }}">
+        <span class="brand-icon">B</span>
+        <span>BrandCiteLab</span>
+        <span class="brand-sub-badge">GEO</span>
+      </a>
+      <nav class="site-nav">
+        <a href="{{ '/en/#product' if lang == 'en' else '/#product' }}" class="{{ 'active' if nav_active == 'home' else '' }}">
+          {{ 'Product' if lang == 'en' else '产品能力' }}
+        </a>
+        <a href="{{ '/en/benchmark' if lang == 'en' else '/benchmark' }}" class="{{ 'active' if nav_active == 'benchmark' else '' }}">
+          {{ 'Research & Index' if lang == 'en' else '行业观察' }}
+        </a>
+        <a href="{{ '/en/insights' if lang == 'en' else '/insights' }}" class="{{ 'active' if nav_active == 'insights' else '' }}">
+          {{ 'Insights & Video' if lang == 'en' else '洞察与视频' }}
+        </a>
+        <a href="{{ '/en/faq' if lang == 'en' else '/faq' }}" class="{{ 'active' if nav_active == 'faq' else '' }}">
+          {{ 'FAQ' if lang == 'en' else '常见问题' }}
+        </a>
+        <a href="{{ '/en/#pricing' if lang == 'en' else '/#pricing' }}">
+          {{ 'Pricing' if lang == 'en' else '定价' }}
+        </a>
+      </nav>
+      <div class="header-actions">
+        <a href="{{ switch_url }}" class="btn btn-outline btn-sm">{{ '中文' if lang == 'en' else 'EN' }}</a>
+        <a id="public-account" href="/login" class="btn btn-ghost btn-sm">{{ 'Sign In' if lang == 'en' else '登录' }}</a>
+        <a id="public-workspace" href="/app" class="btn btn-dark btn-sm">{{ 'Cloud Workspace' if lang == 'en' else '免费进入云空间' }}</a>
+      </div>
+    </div>
+  </header>
+  <div class="header-spacer"></div>
+
+  {% block content %}{% endblock %}
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="grid-3" style="margin-bottom:28px;">
+        <div>
+          <div class="brand-lockup" style="margin-bottom:10px;">
+            <span class="brand-icon">B</span>
+            <span>BrandCiteLab</span>
+          </div>
+          <p class="muted" style="margin:0 0 10px;max-width:340px;font-size:12.5px;">
+            {{ 'White-hat AI search visibility analytics & verifiable citation workspace. Built for lean SaaS, cross-border DTC brands, and agencies.' if lang == 'en' else 'AI 搜索品牌引用监测与白帽 GEO 决策工作台。坚持真实浏览器会话采集、可核验原文溯源与双轨物理隔离。' }}
+          </p>
+          <p class="muted" style="margin:0 0 10px;font-size:12.5px;">
+            {% if lang == 'en' %}
+              Customer Support: <a href="mailto:zhangqilai682@gmail.com" style="color:var(--ink);font-weight:600;">zhangqilai682@gmail.com</a> (Response within 24 hours)
+            {% else %}
+              客户支持邮箱：<a href="mailto:zhangqilai682@gmail.com" style="color:var(--ink);font-weight:600;">zhangqilai682@gmail.com</a>（24 小时内响应）
+            {% endif %}
+          </p>
+          <a href="{{ '/en/about' if lang == 'en' else '/about' }}" style="font-size:12.5px;font-weight:600;">
+            {{ 'About BrandCiteLab & Methodology →' if lang == 'en' else '了解实验室与采样方法论 →' }}
+          </a>
+        </div>
+        <div>
+          <strong style="display:block;margin-bottom:10px;color:var(--ink);">{{ 'GEO Research & Channels' if lang == 'en' else 'GEO 观察与内容频道' }}</strong>
+          <div style="display:flex;flex-direction:column;gap:7px;">
+            <a href="{{ '/en/benchmark' if lang == 'en' else '/benchmark' }}" class="muted">{{ 'Public Industry Benchmark' if lang == 'en' else 'Public Benchmark 公开赛道榜' }}</a>
+            <a href="{{ '/en/reports' if lang == 'en' else '/reports' }}" class="muted">{{ 'GEO Industry Reports' if lang == 'en' else 'GEO 行业研究报告' }}</a>
+            <a href="{{ '/en/insights' if lang == 'en' else '/insights' }}" class="muted">{{ 'Articles & Playbooks' if lang == 'en' else 'GEO 实战文章' }}</a>
+            <a href="{{ '/en/videos' if lang == 'en' else '/videos' }}" class="muted">{{ 'Video Walkthroughs & Transcripts' if lang == 'en' else 'GEO 视频与逐字稿' }}</a>
+            <a href="{{ '/en/events' if lang == 'en' else '/events' }}" class="muted">{{ 'Events & Open Sessions' if lang == 'en' else 'GEO 活动与公开课' }}</a>
+            <a href="{{ '/en/faq' if lang == 'en' else '/faq' }}" class="muted">{{ 'GEO FAQ' if lang == 'en' else '常见问题（FAQ）' }}</a>
+          </div>
+        </div>
+        <div>
+          <strong style="display:block;margin-bottom:10px;color:var(--ink);">{{ 'Product, Protocols & Legal' if lang == 'en' else '产品、协议与合规' }}</strong>
+          <div style="display:flex;flex-direction:column;gap:7px;">
+            <a href="{{ '/en/docs' if lang == 'en' else '/docs' }}" class="muted">{{ 'Chrome Extension v4.8 Guide' if lang == 'en' else 'Chrome 插件 v4.8 安装指南' }}</a>
+            <a href="/downloads/brandcitelab-chrome.zip" class="muted">{{ 'Download Extension (.zip)' if lang == 'en' else '下载 Chrome 插件包' }}</a>
+            <a href="{{ '/en/privacy' if lang == 'en' else '/privacy' }}" class="muted">{{ 'Privacy Policy (Two-Track Isolation)' if lang == 'en' else '隐私政策（双轨隔离声明）' }}</a>
+            <a href="{{ '/en/terms' if lang == 'en' else '/terms' }}" class="muted">{{ 'Terms of Service' if lang == 'en' else '服务条款' }}</a>
+            <a href="{{ '/en/refund' if lang == 'en' else '/refund' }}" class="muted">{{ 'Refund & Cancellation Policy' if lang == 'en' else '退款与取消政策' }}</a>
+            <a href="/llms.txt" class="muted">llms.txt · sitemap.xml</a>
+          </div>
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--line);padding-top:18px;text-align:center;font-size:12px;color:var(--subtle);">
+        © 2026 BrandCiteLab · White-Hat Generative Engine Optimization Intelligence · {{ 'Support:' if lang == 'en' else '客户支持：' }} <a href="mailto:zhangqilai682@gmail.com" class="muted">zhangqilai682@gmail.com</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/assets/api.js?v=6"></script>
+  <script>
+    localStorage.setItem("bcl_lang", "{{ lang }}");
+    document.cookie = "bcl_lang={{ lang }}; Path=/; Max-Age=31536000; SameSite=Lax";
+    const account = document.getElementById("public-account");
+    const workspace = document.getElementById("public-workspace");
+    const guestLabel = account.textContent;
+    const guestWorkspace = workspace.textContent;
+    const workspaceLabel = "{{ 'My Workspace' if lang == 'en' else '我的云空间' }}";
+    const entries = Array.from(document.querySelectorAll('main a[href="/login"]'), link => ({
+      link, label: link.textContent
+    }));
+    let refreshId = 0;
+    async function refreshAccount() {
+      const id = ++refreshId;
+      const token = BCL.getToken();
+      let email = "";
+      if (token) {
+        try {
+          const me = await BCL.api("/api/me", {cache: "no-store"});
+          email = me.user.email;
+        } catch (err) {
+          if (err.status !== 401) return;
+        }
+      }
+      if (id !== refreshId || token !== BCL.getToken()) return;
+      account.textContent = email ? "{{ 'Signed in' if lang == 'en' else '已登录' }}" : guestLabel;
+      account.title = email;
+      account.href = email ? "/app" : "/login";
+      workspace.textContent = email ? workspaceLabel : guestWorkspace;
+      workspace.href = email ? "/app" : "/login";
+      for (const {link, label} of entries) {
+        link.href = email ? "/app" : "/login";
+        link.textContent = email ? workspaceLabel : label;
+      }
+    }
+    window.addEventListener("pageshow", refreshAccount);
+    window.addEventListener("storage", event => {
+      if (!event.key || event.key === "bcl_token") refreshAccount();
+    });
+    window.addEventListener("scroll", () => {
+      const h = document.getElementById("site-header");
+      if (h) h.classList.toggle("is-scrolled", window.scrollY > 12);
+    });
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

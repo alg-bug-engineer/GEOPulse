@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>控制台 · BrandCiteLab GEO</title>
+  <link rel="stylesheet" href="/static/assets/theme.css" />
+  <link rel="stylesheet" href="/static/assets/console.css?v=6" />
+</head>
+<body class="tc-console">
+  <!-- SVG icon sprite (Lucide-style 1.75px stroke) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+      <symbol id="i-runs" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></symbol>
+      <symbol id="i-playbook" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></symbol>
+      <symbol id="i-brands" viewBox="0 0 24 24"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></symbol>
+      <symbol id="i-shares" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+      <symbol id="i-radar" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="cx-shell">
+    <!-- ============ Sidebar ============ -->
+    <aside class="cx-sidebar" aria-label="控制台导航">
+      <div class="cx-sb-top">
+        <a class="cx-logo" href="/" title="返回官网">
+          <span class="cx-logo-mark">B</span>
+          <span class="cx-logo-text">BrandCiteLab</span>
+          <span id="tc-plan-pill" class="cx-plan-pill">免费版</span>
+        </a>
+
+        <label class="cx-scope" title="切换要查看的品牌">
+          <span class="cx-scope-dot"></span>
+          <span class="cx-scope-meta">
+            <span class="cx-scope-label">当前品牌</span>
+            <select id="global-brand-filter" class="cx-scope-select">
+              <option value="">全部品牌快照</option>
+            </select>
+          </span>
+          <svg class="cx-ico cx-scope-chev"><use href="#i-chevron"/></svg>
+        </label>
+
+        <nav class="cx-nav">
+          <div class="cx-nav-label">监测与分析</div>
+          <button class="nav-item active" data-view="overview">
+            <svg class="cx-ico"><use href="#i-overview"/></svg>
+            <span class="cx-nav-text" data-i18n="sbOverview">数据概览</span>
+          </button>
+          <button class="nav-item" data-view="runs">
+            <svg class="cx-ico"><use href="#i-runs"/></svg>
+            <span class="cx-nav-text" data-i18n="sbRuns">巡检与对话回放</span>
+          </button>
+          <button class="nav-item" data-view="playbook">
+            <svg class="cx-ico"><use href="#i-playbook"/></svg>
+            <span class="cx-nav-text" data-i18n="sbPlaybook">优化行动清单</span>
+            <span id="nav-todo-badge" class="cx-count">0</span>
+          </button>
+
+          <div class="cx-nav-label">资产与配置</div>
+          <button class="nav-item" data-view="brands">
+            <svg class="cx-ico"><use href="#i-brands"/></svg>
+            <span class="cx-nav-text" data-i18n="sbBrands">品牌与题库</span>
+          </button>
+          <button class="nav-item" data-view="shares">
+            <svg class="cx-ico"><use href="#i-shares"/></svg>
+            <span class="cx-nav-text" data-i18n="sbShares">分享报告管理</span>
+          </button>
+
+          <div class="cx-nav-label">账户</div>
+          <button class="nav-item" data-view="settings">
+            <svg class="cx-ico"><use href="#i-settings"/></svg>
+            <span class="cx-nav-text" data-i18n="sbSettings">账户与插件绑定</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="cx-sb-bottom">
+        <div class="cx-usage">
+          <div class="cx-usage-row">
+            <span>云端 AI 额度</span>
+            <span id="topbar-credits" class="num">-</span>
+          </div>
+          <div class="cx-meter"><span id="sb-credits-bar" style="width:0%"></span></div>
+        </div>
+
+        <div id="sb-upgrade-card" class="cx-upgrade hidden">
+          <div class="cx-upgrade-title"><svg class="cx-ico"><use href="#i-spark"/></svg>升级 Pro</div>
+          <p>无限历史与品牌档案，每周期 200 次云端归因。</p>
+          <button class="cx-upgrade-btn" data-goto="settings">查看方案</button>
+        </div>
+
+        <div class="cx-user">
+          <span id="sb-avatar-char" class="cx-avatar">B</span>
+          <div class="cx-user-meta">
+            <span id="sb-email" class="cx-user-email">-</span>
+            <span class="cx-user-sub"><span id="sb-plan">FREE</span> · 云空间节点 SG</span>
+          </div>
+          <button id="btn-logout" class="cx-icon-btn" title="退出登录" aria-label="退出登录">
+            <svg class="cx-ico"><use href="#i-logout"/></svg>
+          </button>
+        </div>
+
+        <a id="nav-admin-telemetry" href="/admin/telemetry" class="cx-admin-switch hidden" title="仅平台管理员可见：管理 brandcitelab.com 官网遥测与兑换码">
+          <span class="cx-admin-badge">ADMIN</span>
+          <span class="cx-admin-label">进入平台运营后台</span>
+          <svg class="cx-ico cx-ext"><use href="#i-external"/></svg>
+        </a>
+      </div>
+    </aside>
+
+    <!-- ============ Main ============ -->
+    <main class="cx-main">
+      <header class="cx-header">
+        <div class="cx-header-inner">
+          <div class="cx-header-text">
+            <h1 id="topbar-title">数据概览</h1>
+            <p id="page-desc">按题目类型查看品牌自然提及、推荐、身份与引用依据。</p>
+          </div>
+          <div class="cx-header-actions">
+            <label class="cx-search">
+              <svg class="cx-ico"><use href="#i-search"/></svg>
+              <input id="tc-global-search" type="text" placeholder="搜索快照或优化行动…" />
+              <kbd>/</kbd>
+            </label>
+            <button id="btn-lang" class="cx-btn-ghost" title="切换语言"><svg class="cx-ico"><use href="#i-globe"/></svg><span>EN</span></button>
+            <a href="/docs" class="cx-btn-ghost"><svg class="cx-ico"><use href="#i-book"/></svg><span>使用指引</span></a>
+            <a href="/downloads/brandcitelab-chrome.zip" class="cx-btn-secondary"><svg class="cx-ico"><use href="#i-download"/></svg><span>下载插件 v4.8</span></a>
+          </div>
+        </div>
+      </header>
+
+      <div class="tc-content">
+        <!-- View 1: Overview -->
+        <section id="view-overview" class="view-pane active">
+          <div id="ob-card" class="cx-card cx-onboard hidden">
+            <div class="cx-onboard-head">
+              <div>
+                <h3>3 步完成首次品牌可见度诊断</h3>
+                <p class="muted">完成后，这里会变成你的品牌 GEO 驾驶舱。</p>
+              </div>
+              <span id="ob-progress" class="cx-chip">0 / 3</span>
+            </div>
+            <div class="cx-steps">
+              <button id="ob-step-1" class="cx-step" data-goto="brands">
+                <span class="cx-step-dot"><svg class="cx-ico"><use href="#i-check"/></svg><em>1</em></span>
+                <span class="cx-step-body"><strong>创建品牌档案与题库</strong><small>填品牌、竞品，AI 一键生成测试提示词</small></span>
+              </button>
+              <button id="ob-step-2" class="cx-step" data-goto="settings">
+                <span class="cx-step-dot"><svg class="cx-ico"><use href="#i-check"/></svg><em>2</em></span>
+                <span class="cx-step-body"><strong>安装并绑定 Chrome 插件</strong><small>下载插件后一键写入云空间 Token</small></span>
+              </button>
+              <button id="ob-step-3" class="cx-step" data-goto="runs">
+                <span class="cx-step-dot"><svg class="cx-ico"><use href="#i-check"/></svg><em>3</em></span>
+                <span class="cx-step-body"><strong>跑一轮巡检并同步云端</strong><small>回放 AI 对话，生成可分享诊断报告</small></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="cx-kpis">
+            <div class="cx-kpi"><span class="cx-kpi-label">云端同步批次</span><div id="ov-count" class="kpi-val">0</div><span class="cx-kpi-hint">当前筛选范围内</span></div>
+            <div class="cx-kpi"><span class="cx-kpi-label">自然提及</span><div id="ov-mention" class="kpi-val">-</div><span class="cx-kpi-hint">提及品牌的非点名回答／非点名回答</span><small id="ov-mention-note"></small></div>
+            <div class="cx-kpi"><span class="cx-kpi-label">实际推荐</span><div id="ov-top1" class="kpi-val">-</div><span class="cx-kpi-hint">明确推荐／已判读非点名回答</span><small id="ov-top1-note"></small></div>
+            <div class="cx-kpi"><span class="cx-kpi-label">品牌错认</span><div id="ov-identity" class="kpi-val">-</div><span class="cx-kpi-hint">错认／已判读点名回答</span><small id="ov-identity-note"></small></div>
+            <div class="cx-kpi"><span class="cx-kpi-label">引用依据</span><div id="ov-evidence" class="kpi-val">-</div><span class="cx-kpi-hint">来源支持断言／已核验的回答</span><small id="ov-evidence-note"></small></div>
+            <div class="cx-kpi"><span class="cx-kpi-label">声量份额 SoV</span><div id="ov-sov" class="kpi-val">-</div><span class="cx-kpi-hint">最近一批 · 相对竞品</span></div>
+          </div>
+
+          <div class="cx-grid-2">
+            <div class="cx-card">
+              <div class="cx-card-head"><h3>品牌可见度趋势</h3></div>
+              <div id="ov-trend-svg"></div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card-head"><h3>最新批次：品牌 vs 竞品声量</h3></div>
+              <div id="ov-comp-bars"></div>
+            </div>
+          </div>
+
+          <div class="cx-grid-2">
+            <div class="cx-card">
+              <div class="cx-card-head"><h3>最新采集证据</h3></div>
+              <div id="ov-top-domains"></div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card-head"><h3>快捷操作</h3></div>
+              <div class="cx-quick">
+                <button class="cx-quick-item" data-goto="brands"><svg class="cx-ico"><use href="#i-brands"/></svg><span><strong>配置品牌与题库</strong><small>插件可一键拉取测试矩阵</small></span></button>
+                <button class="cx-quick-item" data-goto="runs"><svg class="cx-ico"><use href="#i-runs"/></svg><span><strong>回放对话与归因</strong><small>查看原文与引用信源</small></span></button>
+                <button class="cx-quick-item" data-goto="settings"><svg class="cx-ico"><use href="#i-settings"/></svg><span><strong>复制插件 Token</strong><small>绑定 Chrome 插件</small></span></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 2: Brands & Prompts -->
+        <section id="view-brands" class="view-pane">
+          <div class="cx-split">
+            <div class="cx-card cx-list-card">
+              <div class="cx-card-head">
+                <h3>品牌档案</h3>
+                <button id="btn-new-brand" class="btn btn-outline btn-sm"><svg class="cx-ico"><use href="#i-plus"/></svg>新建</button>
+              </div>
+              <div id="brand-list"></div>
+            </div>
+
+            <div class="cx-card">
+              <div class="cx-card-head">
+                <h3 id="brand-form-title">新建品牌监控档案</h3>
+                <span id="brands-plan-limit" class="cx-chip">Free 版最多 1 个品牌</span>
+              </div>
+              <div class="cx-form-grid">
+                <div>
+                  <label class="lbl">目标品牌名 *</label>
+                  <input id="bf-name" type="text" placeholder="如 九圆轮椅 / BrandCiteLab" />
+                </div>
+                <div>
+                  <label class="lbl">所属产品或服务类别</label>
+                  <input id="bf-category" type="text" placeholder="如 家用电动轮椅 / 协同 SaaS" />
+                </div>
+                <div>
+                  <label class="lbl">目标买家或典型场景</label>
+                  <input id="bf-audience" type="text" placeholder="如 行动不便老人家庭 / 50人研发团队" />
+                </div>
+                <div>
+                  <label class="lbl">核心竞品（逗号分隔）</label>
+                  <input id="bf-competitors" type="text" placeholder="如 鱼跃, 互邦, 凯洋" />
+                </div>
+              </div>
+              <div class="cx-field">
+                <label class="lbl">巡检覆盖 AI 引擎</label>
+                <div id="bf-platforms" class="cx-platform-pills">
+                  <label class="cx-plat-pill"><input type="checkbox" value="doubao" checked /><span>豆包</span></label>
+                  <label class="cx-plat-pill"><input type="checkbox" value="deepseek" checked /><span>DeepSeek</span></label>
+                  <label class="cx-plat-pill"><input type="checkbox" value="yuanbao" checked /><span>腾讯元宝</span></label>
+                  <label class="cx-plat-pill"><input type="checkbox" value="kimi" checked /><span>Kimi</span></label>
+                  <label class="cx-plat-pill"><input type="checkbox" value="chatgpt" checked /><span>ChatGPT</span></label>
+                  <label class="cx-plat-pill"><input type="checkbox" value="perplexity" checked /><span>Perplexity</span></label>
+                </div>
+              </div>
+              <div class="cx-field">
+                <div class="cx-field-head">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <label class="lbl" style="margin:0;">巡检测试题库</label>
+                    <span id="bf-prompt-count" class="cx-chip">0 条</span>
+                    <span class="muted" style="font-size:12px;">建议每条 12–35 字，贴近真实用户一句话提问</span>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <button id="btn-clean-long-prompts" type="button" class="btn btn-ghost btn-sm hidden">清理超长项</button>
+                    <button id="btn-toggle-bulk" type="button" class="btn btn-outline btn-sm">批量粘贴</button>
+                    <button id="btn-ai-matrix" type="button" class="btn btn-outline btn-sm"><svg class="cx-ico"><use href="#i-spark"/></svg>AI 生成 6 阶段短提问 · 1 额度</button>
+                  </div>
+                </div>
+
+                <div id="bf-bulk-drawer" class="cx-bulk-drawer hidden">
+                  <textarea id="bf-bulk-text" rows="4" placeholder="每行一条粘贴，点击导入后会拆分为独立可编辑卡片…"></textarea>
+                  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+                    <button id="btn-bulk-cancel" type="button" class="btn btn-ghost btn-sm">取消</button>
+                    <button id="btn-bulk-import" type="button" class="btn btn-primary btn-sm">导入并拆分为卡片</button>
+                  </div>
+                </div>
+
+                <div class="cx-prompt-add">
+                  <input id="bf-prompt-new" type="text" placeholder="输入一条真实买家提问（建议 12–35 字），按 Enter 直接添加…" />
+                  <span id="bf-new-len" class="cx-len-pill">0 字</span>
+                  <button id="btn-add-prompt" type="button" class="btn btn-outline btn-sm">+ 添加</button>
+                </div>
+
+                <div id="bf-prompt-list" class="cx-prompt-list"></div>
+              </div>
+              <div class="cx-form-foot">
+                <div style="display:flex;gap:8px;">
+                  <button id="btn-save-brand" class="btn btn-primary">保存品牌档案</button>
+                  <button id="btn-delete-brand" class="btn btn-outline btn-danger-outline hidden">删除</button>
+                </div>
+                <span id="bf-status" class="muted" style="font-size:12px;"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 3: Runs & Chat Replays -->
+        <section id="view-runs" class="view-pane">
+          <div class="cx-split">
+            <div class="cx-card cx-list-card">
+              <div class="cx-card-head">
+                <h3>巡检快照 <span id="runs-plan-limit" class="muted" style="font-weight:400;font-size:12px;">Free 近 7 天</span></h3>
+                <button id="btn-refresh-runs" class="btn btn-outline btn-sm"><svg class="cx-ico"><use href="#i-refresh"/></svg>刷新</button>
+              </div>
+              <div id="runs-list"></div>
+            </div>
+
+            <div class="cx-card">
+              <div class="cx-card-head" style="align-items:flex-start;">
+                <div>
+                  <h3 id="run-detail-title">选择左侧巡检快照查看 AI 对话回放</h3>
+                  <div id="run-detail-meta" class="muted" style="font-size:12px;margin-top:4px;"></div>
+                </div>
+                <button id="btn-share-run" class="btn btn-primary btn-sm hidden"><svg class="cx-ico"><use href="#i-shares"/></svg>生成只读分享链接</button>
+              </div>
+              <div id="run-share-banner" class="cx-banner hidden">
+                <span id="run-share-url"></span>
+                <button id="btn-copy-share" class="btn btn-outline btn-sm">复制链接</button>
+              </div>
+              <div id="run-replay-container">
+                <div class="cx-empty">
+                  <svg class="cx-ico"><use href="#i-runs"/></svg>
+                  <strong>还没有可回放的对话</strong>
+                  <span>在左侧选择一条快照，或使用 Chrome 插件完成采集并同步。</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 4: GEO Playbook -->
+        <section id="view-playbook" class="view-pane">
+          <div class="cx-card">
+            <div class="cx-card-head">
+              <div>
+                <h3>GEO 优化行动清单</h3>
+                <p class="muted" style="margin:2px 0 0;font-size:12.5px;">从云端 AI 归因中自动提取的可执行整改项，支持追踪整改进度。</p>
+              </div>
+              <div class="cx-segment">
+                <button class="act-filter active" data-status="all">全部</button>
+                <button class="act-filter" data-status="todo">待整改</button>
+                <button class="act-filter" data-status="done">已完成</button>
+              </div>
+            </div>
+            <div id="playbook-list"></div>
+          </div>
+        </section>
+
+        <!-- View 5: Shared Reports -->
+        <section id="view-shares" class="view-pane">
+          <div class="cx-card cx-card-flush">
+            <div class="cx-card-head cx-pad">
+              <div>
+                <h3>对外只读报告</h3>
+                <p class="muted" style="margin:2px 0 0;font-size:12px;">所有已开启分享的 /r/... 诊断报告链接，支持随时复制或撤销访问。</p>
+              </div>
+              <button id="btn-refresh-shares" class="btn btn-outline btn-sm"><svg class="cx-ico"><use href="#i-refresh"/></svg>刷新</button>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>品牌 / 平台</th>
+                    <th>采集时间</th>
+                    <th class="num">提及率 / 首位出场</th>
+                    <th>分享链接</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="shares-tbody"></tbody>
+              </table>
+            </div>
+            <div id="shares-total-bar" class="tc-table-footer"><span>共 0 条</span></div>
+          </div>
+        </section>
+
+        <!-- View 6: Settings & Billing -->
+        <section id="view-settings" class="view-pane">
+          <div class="cx-grid-2">
+            <div class="cx-card">
+              <div class="cx-card-head"><h3>Chrome 插件绑定</h3><span class="cx-chip">v4.8+</span></div>
+              <p class="muted" style="margin:0 0 12px;font-size:12.5px;">安装插件后点击「一键绑定」自动写入凭证，或复制 Token 粘贴到插件顶部。</p>
+              <div id="set-token-box" class="cx-token mono"></div>
+              <div class="cx-btn-row">
+                <a href="/auth/extension" class="btn btn-primary">一键绑定到 Chrome 插件</a>
+                <button id="btn-copy-token" class="btn btn-outline">复制 Token</button>
+                <button id="btn-rotate-token" class="btn btn-outline">重置 Token</button>
+                <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-ghost"><svg class="cx-ico"><use href="#i-download"/></svg>下载插件</a>
+              </div>
+            </div>
+
+            <div class="cx-card">
+              <div class="cx-card-head">
+                <h3 id="set-plan-title">套餐与订阅</h3>
+                <span id="set-plan-badge" class="cx-chip cx-chip-primary">FREE</span>
+              </div>
+              <div class="cx-plan-line">
+                <span id="set-credits-text" class="num">-</span>
+                <span id="set-plan-expire" class="muted" style="font-size:12px;"></span>
+              </div>
+              <ul class="cx-perks">
+                <li><svg class="cx-ico"><use href="#i-check"/></svg>无限期云端历史与无限品牌档案</li>
+                <li><svg class="cx-ico"><use href="#i-check"/></svg>每个计费周期 200 次云端 AI 归因</li>
+                <li><svg class="cx-ico"><use href="#i-check"/></svg>可分享只读诊断报告与 Playbook 追踪</li>
+              </ul>
+              <details id="set-plan-actions" class="hidden">
+                <summary class="hidden" id="set-manage-plan">管理续费与兑换</summary>
+              <div class="cx-btn-row">
+                <button id="btn-upgrade-pro" class="btn btn-primary">升级 Pro 包月 · $29</button>
+                <button id="btn-buy-pass" class="btn btn-outline">30 天卡 ¥199 · 微信/支付宝</button>
+                <a id="set-compare" href="/#pricing" class="btn btn-ghost">权益对比</a>
+              </div>
+              <div class="cx-redeem">
+                <input id="redeem-code-input" type="text" placeholder="输入兑换码（如 BCL-XXXX-XXXX）" />
+                <button id="btn-redeem-code" class="btn btn-outline">兑换激活</button>
+              </div>
+              </details>
+            </div>
+          </div>
+
+          <div class="cx-card cx-card-flush">
+            <div class="cx-card-head cx-pad"><h3>订单与订阅记录</h3></div>
+            <div style="overflow-x:auto;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>时间</th>
+                    <th>渠道 / 订单号</th>
+                    <th>类型</th>
+                    <th class="num">金额</th>
+                    <th>状态</th>
+                  </tr>
+                </thead>
+                <tbody id="orders-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="cx-card cx-card-flush">
+            <div class="cx-card-head cx-pad"><h3>云端 AI 额度流水</h3></div>
+            <div style="overflow-x:auto;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>时间</th>
+                    <th>说明</th>
+                    <th class="num">额度变动</th>
+                  </tr>
+                </thead>
+                <tbody id="credits-tbody"></tbody>
+              </table>
+            </div>
+            <div id="credits-total-bar" class="tc-table-footer"><span>共 0 条</span></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/assets/i18n.js?v=8"></script>
+  <script src="/static/assets/assessment.js?v=486"></script>
+  <script src="/static/assets/api.js?v=486"></script>
+  <script src="/static/assets/app.js?v=486"></script>
+</body>
+</html>

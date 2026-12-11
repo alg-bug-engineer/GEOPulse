@@ -1,0 +1,106 @@
+{% extends "base_public.html" %}
+{% block head_extra %}
+<style>
+  .hero-en {
+    padding: 76px 0 56px;
+    background: radial-gradient(circle at 75% 40%, #eef2ff 0%, #f7f9ff 45%, #ffffff 80%);
+  }
+  .hero-en-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 28px;
+    align-items: center;
+  }
+  @media (max-width: 900px) { .hero-en-grid { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="hero-en">
+  <div class="wrap hero-en-grid">
+    <div>
+      <span class="tag tag-primary">WHITE-HAT GEO INTELLIGENCE</span>
+      <h1 style="font-size:44px;line-height:1.18;letter-spacing:-0.02em;margin:14px 0 16px;color:var(--ink);">
+        Quantify How AI Search Engines Cite &amp; Rank Your Brand
+      </h1>
+      <p class="muted" style="font-size:16px;margin:0 0 24px;max-width:560px;">
+        Capture authentic answers from DeepSeek, Doubao, Yuanbao, ChatGPT Search, and Perplexity via zero-block local browser execution. Sync full transcripts and citations to your private BrandCiteLab Cloud Vault.
+      </p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;">
+        <a href="/login" class="btn btn-grad btn-lg">Open Free Cloud Workspace</a>
+        <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-outline btn-lg">Download Chrome Extension v4.7</a>
+      </div>
+    </div>
+    <div class="card" style="padding:24px;">
+      <div class="tag tag-accent" style="margin-bottom:10px;">Live Verification Loop</div>
+      <ul class="price-list" style="margin:0;">
+        <li><strong>Zero-Block Browser Capture</strong>: Anti-throttling popup runs + raw SSE link interception.</li>
+        <li><strong>Private Cloud Replay</strong>: Verbatim prompts, highlighted brand/competitor mentions, clickable citations.</li>
+        <li><strong>Line-by-Line AI Attribution</strong>: Actionable white-hat GEO fixes persisted to your playbook.</li>
+        <li><strong>Two-Track Isolation</strong>: Private prompts never leak into Public Benchmarks.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="solutions" class="section divider-top">
+  <div class="wrap">
+    <div class="block-title-wrap">
+      <div class="block-kicker">CAPABILITIES</div>
+      <h2 class="block-title">Three-Step White-Hat GEO Workflow</h2>
+      <p class="block-subtitle">Built for lean SaaS teams, cross-border DTC brands, and agencies delivering verifiable client reports.</p>
+    </div>
+    <div class="grid-3">
+      <div class="card">
+        <span class="tag tag-primary mono">01 · CAPTURE</span>
+        <h3 style="margin:12px 0 8px;color:var(--ink);">Zero-Block Local Extension</h3>
+        <p class="muted" style="margin:0;">Run buyer-intent prompt matrices locally inside Chrome without proxy bans, capturing full answers and exact citation URLs.</p>
+      </div>
+      <div class="card">
+        <span class="tag tag-primary mono">02 · ATTRIBUTE</span>
+        <h3 style="margin:12px 0 8px;color:var(--ink);">Share of Voice &amp; Gap Diagnosis</h3>
+        <p class="muted" style="margin:0;">Track mention rate, Top-1 recommendation rate, competitor SoV, and pinpoint why LLMs prefer rival documentation.</p>
+      </div>
+      <div class="card">
+        <span class="tag tag-primary mono">03 · DELIVER</span>
+        <h3 style="margin:12px 0 8px;color:var(--ink);">Client-Ready Read-Only Reports</h3>
+        <p class="muted" style="margin:0;">Generate clean, non-indexed (<code class="mono">/r/...</code>) diagnostic reports with full evidence replay for stakeholders.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="pricing" class="section divider-top">
+  <div class="wrap">
+    <div class="block-title-wrap">
+      <div class="block-kicker">PRICING</div>
+      <h2 class="block-title">Transparent Plans · Start Free</h2>
+      <p class="block-subtitle">Private workspaces are strictly isolated from public benchmarks and model training.</p>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <span class="tag tag-muted">Starter · Free</span>
+        <div style="font-size:32px;font-weight:800;margin:10px 0;color:var(--ink);">$0 <span class="muted" style="font-size:14px;">/ forever</span></div>
+        <ul class="price-list">
+          <li>Unlimited local Chrome extension runs &amp; CSV export</li>
+          <li>7-day cloud snapshot retention (up to 20 runs)</li>
+          <li>1 brand profile synced across cloud and extension</li>
+          <li>5 complimentary cloud AI attribution credits</li>
+        </ul>
+        <a href="/login" class="btn btn-outline btn-lg" style="width:100%;">Start Free</a>
+      </div>
+      <div class="card" style="border-color:var(--primary);">
+        <span class="tag tag-primary">Pro · Teams &amp; Studios</span>
+        <div style="font-size:32px;font-weight:800;margin:10px 0;color:var(--ink);">$29 <span class="muted" style="font-size:14px;">/ month (¥199)</span></div>
+        <ul class="price-list">
+          <li>Unlimited cloud history &amp; multi-month trend lines</li>
+          <li>Unlimited brand profiles &amp; competitor SoV tracking</li>
+          <li>200 cloud AI attribution credits per billing cycle</li>
+          <li>Unlimited read-only shareable diagnostic reports</li>
+        </ul>
+        <a href="/login" class="btn btn-grad btn-lg" style="width:100%;">Upgrade in Console</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

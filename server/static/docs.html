@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>插件与文档 · BrandCiteLab</title>
+  <link rel="stylesheet" href="/static/assets/theme.css" />
+</head>
+<body>
+  <header class="site-header" id="site-header">
+    <div class="site-header-inner">
+      <a class="brand-lockup" href="/">
+        <span class="brand-icon">B</span>
+        <span>BrandCiteLab</span>
+        <span class="brand-sub-badge">GEO·AI</span>
+      </a>
+      <nav class="site-nav">
+        <a href="/">首页</a>
+        <a href="/#solutions" data-i18n="navProduct">解决方案</a>
+        <a href="/benchmark" data-i18n="navBenchmark">公开赛道榜</a>
+        <a href="/docs" class="active" data-i18n="navDocs">插件与文档</a>
+        <a href="/#pricing" data-i18n="navPricing">定价方案</a>
+      </nav>
+      <div class="header-actions">
+        <button id="btn-lang" class="btn btn-outline btn-sm">EN</button>
+        <a href="/login" class="btn btn-ghost btn-sm" data-i18n="navLogin">登录/注册</a>
+        <a href="/app" class="btn btn-primary btn-sm" data-i18n="navWorkspace">进入云空间</a>
+      </div>
+    </div>
+  </header>
+  <div class="header-spacer"></div>
+
+  <main class="wrap section" style="max-width:980px;">
+    <div class="block-title-wrap" style="margin-bottom:32px;">
+      <div class="block-kicker">CHROME EXTENSION v4.6</div>
+      <h1 class="block-title" data-i18n="docsPageTitle">Chrome 插件安装与云端同步指南</h1>
+      <p class="block-subtitle" style="max-width:780px;">支持 Chrome、Edge 等 Chromium 内核浏览器。零风控本地采集，1 分钟完成安装并绑定云空间。</p>
+    </div>
+
+    <div class="feature-stage-card" style="padding:28px 32px;margin-bottom:28px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+      <div>
+        <h2 style="margin:0 0 6px;font-size:20px;color:var(--ink);">BrandCiteLab (GEO Pulse) Chrome 插件包</h2>
+        <p class="muted" style="margin:0;">包含独立抗休眠小窗巡检、SSE 网络层外链拦截、云端配置拉取与自动同步。</p>
+      </div>
+      <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-grad btn-lg" data-i18n="downloadExt">下载 Chrome 插件 (.zip)</a>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:28px;">
+      <div class="card">
+        <span class="tag tag-primary mono">STEP 01</span>
+        <h3 style="margin:12px 0 6px;font-size:16px;color:var(--ink);">解压并加载扩展程序</h3>
+        <p class="muted" style="margin:0;">下载压缩包并解压到本地文件夹；在 Chrome 地址栏打开 <code class="mono">chrome://extensions/</code>，开启右上角「开发者模式」，点击「加载已解压的扩展程序」选择解压目录。</p>
+      </div>
+      <div class="card">
+        <span class="tag tag-primary mono">STEP 02</span>
+        <h3 style="margin:12px 0 6px;font-size:16px;color:var(--ink);">登录各 AI 引擎网页端</h3>
+        <p class="muted" style="margin:0;">在浏览器中保持豆包（doubao.com）、DeepSeek（chat.deepseek.com）或腾讯元宝（yuanbao.tencent.com）处于已登录状态。</p>
+      </div>
+      <div class="card">
+        <span class="tag tag-primary mono">STEP 03</span>
+        <h3 style="margin:12px 0 6px;font-size:16px;color:var(--ink);">绑定云空间 Token 并拉取题库</h3>
+        <p class="muted" style="margin:0;">登录 <a href="/app">BrandCiteLab 云空间</a>，在「账户与插件绑定」页复制 Token 粘贴至插件顶部；也可先在网页配置品牌与题库，在插件中一键「拉取云端配置」。</p>
+      </div>
+      <div class="card">
+        <span class="tag tag-primary mono">STEP 04</span>
+        <h3 style="margin:12px 0 6px;font-size:16px;color:var(--ink);">启动巡检 → 自动同步云端诊断</h3>
+        <p class="muted" style="margin:0;">点击「启动并行巡检」，插件将在独立非聚焦小窗中自动提问并拦截外链，跑完自动同步快照至云端，即可查看对话原样回放与生成分享报告。</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 12px;font-size:18px;color:var(--ink);">白帽 GEO 合规与常见问题</h2>
+      <div style="border-top:1px solid var(--line);padding:14px 0;">
+        <strong style="color:var(--ink);">1. 插件会读取我平时的网页浏览记录吗？</strong>
+        <p class="muted" style="margin:4px 0 0;">不会。插件仅在你启动巡检时对指定的 AI 对话窗口进行采集，并仅在绑定 Token 后同步该次巡检的结构化结果。</p>
+      </div>
+      <div style="border-top:1px solid var(--line);padding:14px 0;">
+        <strong style="color:var(--ink);">2. 为什么强调“白帽 GEO”而非批量发软文？</strong>
+        <p class="muted" style="margin:4px 0 0;">当前国内及海外法规严厉打击“语料投毒”与低质 AIGC 刷榜。BrandCiteLab 聚焦真实可见度监测、官方信源完整性核查与结构化信息优化，帮助品牌建立长期可信的 AI 引用基建。</p>
+      </div>
+      <div style="border-top:1px solid var(--line);padding-top:14px;">
+        <strong style="color:var(--ink);">3. 没有购买 Pro 方案可以一直用吗？</strong>
+        <p class="muted" style="margin:4px 0 0;">可以。插件本地巡检与 CSV 导出永久免费，云端默认保留近 7 天快照；同时支持在插件内使用你自己的 DeepSeek / 通义千问 API Key。</p>
+      </div>
+    </div>
+  </main>
+
+  <script src="/static/assets/i18n.js"></script>
+  <script src="/static/assets/api.js"></script>
+  <script>
+    window.addEventListener("scroll", () => {
+      document.getElementById("site-header").classList.toggle("is-scrolled", window.scrollY > 12);
+    });
+    document.getElementById("btn-lang").onclick = () => window.toggleLang();
+    window.applyI18n();
+  </script>
+</body>
+</html>

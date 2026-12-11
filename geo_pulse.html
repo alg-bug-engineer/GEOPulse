@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>geo pulse — 生成式引擎可见度观测与工具</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+SC:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================================================
+       设计令牌：参考 elsewhere.news/zh 的纸张杂志编辑部视觉体系
+       ========================================================================= */
+    :root {
+      --bg-paper: #F8F7F4;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F1EFEA;
+      --ink-primary: #141413;
+      --ink-secondary: #575550;
+      --ink-muted: #8C8A84;
+      --border-hairline: #E4E2DC;
+      --border-strong: #C9C6BE;
+      --accent-vermilion: #B8432E;
+      --accent-pine: #246042;
+      --accent-ochre: #9A6316;
+      --accent-link: #3B5578;
+    }
+
+    body {
+      background-color: var(--bg-paper);
+      color: var(--ink-primary);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+
+    .font-serif-editorial {
+      font-family: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+    }
+
+    .font-mono-tech {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* 极细滚动条 */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #D4D1C9; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #A8A59C; }
+
+    /* 终端闪烁光标 */
+    @keyframes caretBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    .caret-blink {
+      display: inline-block;
+      width: 1.5px;
+      height: 1.05em;
+      background-color: var(--ink-primary);
+      vertical-align: -0.14em;
+      margin-left: 2px;
+      animation: caretBlink 1.05s steps(1) infinite;
+    }
+
+    /* 克制的文字链接下划线动效 */
+    .editorial-link {
+      text-decoration: none;
+      background-image: linear-gradient(currentColor, currentColor);
+      background-position: 0% 100%;
+      background-repeat: no-repeat;
+      background-size: 0% 1px;
+      transition: background-size 0.2s ease;
+    }
+    .editorial-link:hover {
+      background-size: 100% 1px;
+    }
+
+    .hairline-b { border-bottom: 1px solid var(--border-hairline); }
+    .hairline-t { border-top: 1px solid var(--border-hairline); }
+    .hairline-all { border: 1px solid var(--border-hairline); }
+
+    /* 频道页平滑入场 */
+    @keyframes pageFade {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .page-view.active {
+      display: block;
+      animation: pageFade 0.2s ease-out;
+    }
+    .page-view {
+      display: none;
+    }
+  </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col selection:bg-[#141413] selection:text-[#F8F7F4]">
+
+  <!-- 全局克制 Toast 提示容器（替代 alert / confirm） -->
+  <div id="toast-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[120] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== 顶部全局导航（Tab 频道切换架构） ==================== -->
+  <header class="sticky top-0 z-40 bg-[#F8F7F4]/95 backdrop-blur-md hairline-b">
+    <div class="max-w-5xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-6 lg:gap-8 min-w-0">
+        <!-- 品牌纯文字标识 -->
+        <button data-route="home" class="route-trigger flex items-baseline gap-2 cursor-pointer shrink-0 text-left">
+          <span class="font-mono-tech font-semibold text-[15px] tracking-tight text-[#141413]">geo pulse</span>
+          <span class="hidden sm:inline text-[11px] text-[#8C8A84] font-normal">智搜脉动</span>
+        </button>
+
+        <!-- 主导航 Tab（真正切换页面视图，而非页内锚点） -->
+        <nav class="hidden md:flex items-center gap-1 text-[13px]" aria-label="主频道导航">
+          <button data-route="home" class="nav-tab px-2.5 py-1.5 rounded text-[#141413] font-semibold transition cursor-pointer">首页</button>
+          <button data-route="download" class="nav-tab px-2.5 py-1.5 rounded text-[#575550] hover:text-[#141413] transition cursor-pointer">下载与对比</button>
+          <button data-route="articles" class="nav-tab px-2.5 py-1.5 rounded text-[#575550] hover:text-[#141413] transition cursor-pointer">文章</button>
+          <button data-route="reports" class="nav-tab px-2.5 py-1.5 rounded text-[#575550] hover:text-[#141413] transition cursor-pointer">行业报告</button>
+          <button data-route="events" class="nav-tab px-2.5 py-1.5 rounded text-[#575550] hover:text-[#141413] transition cursor-pointer">活动</button>
+          <button data-route="about" class="nav-tab px-2.5 py-1.5 rounded text-[#575550] hover:text-[#141413] transition cursor-pointer">关于与隐私</button>
+        </nav>
+      </div>
+
+      <!-- 右侧工具按钮 -->
+      <div class="flex items-center gap-2 text-[12px] shrink-0">
+        <button id="nav-btn-trial" class="hidden sm:inline-flex items-center px-2.5 py-1 rounded border border-[#D4D1C9] hover:border-[#141413] text-[#575550] hover:text-[#141413] font-mono-tech transition cursor-pointer">
+          领体验码
+        </button>
+        <button data-route="download" class="route-trigger inline-flex items-center px-3 py-1 rounded bg-[#141413] hover:bg-[#2C2B29] text-[#F8F7F4] font-medium transition cursor-pointer">
+          下载工具
+        </button>
+        <button id="btn-mobile-menu" class="md:hidden p-1.5 rounded border border-[#D4D1C9] text-[#141413] cursor-pointer" aria-label="展开导航">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 移动端折叠频道菜单 -->
+    <div id="mobile-menu" class="hidden md:hidden bg-[#F8F7F4] hairline-t px-5 py-2.5 space-y-0.5 text-[13px]">
+      <button data-route="home" class="mobile-nav-tab block w-full text-left py-2 text-[#141413] font-semibold">首页</button>
+      <button data-route="download" class="mobile-nav-tab block w-full text-left py-2 text-[#575550]">下载与功能对比</button>
+      <button data-route="articles" class="mobile-nav-tab block w-full text-left py-2 text-[#575550]">文章拆解</button>
+      <button data-route="reports" class="mobile-nav-tab block w-full text-left py-2 text-[#575550]">行业报告</button>
+      <button data-route="events" class="mobile-nav-tab block w-full text-left py-2 text-[#575550]">公司活动与沙龙</button>
+      <button data-route="about" class="mobile-nav-tab block w-full text-left py-2 text-[#575550]">关于我们与隐私合规</button>
+    </div>
+  </header>
+
+  <!-- ==================== 主内容容器（6 个独立频道页） ==================== -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-5 sm:px-8">
+
+    <!-- =======================================================================
+         频道 1：首页 (Home) — 精炼聚焦，不堆砌全部模块，做导航中枢与产品信任首屏
+         ======================================================================= -->
+    <section id="view-home" class="page-view active">
+      <!-- 精炼首屏导语 + 命令行观测账本 -->
+      <div class="pt-10 pb-12 sm:pt-14 sm:pb-14 hairline-b">
+        <div class="max-w-3xl space-y-4">
+          <div class="font-mono-tech text-[11px] tracking-[0.08em] text-[#8C8A84] flex flex-wrap items-center gap-2">
+            <span>GEO PULSE OBSERVATORY</span>
+            <span>·</span>
+            <span>豆包 / DeepSeek / 腾讯元宝 / Kimi / 通义千问</span>
+          </div>
+
+          <h1 class="font-serif-editorial text-3xl sm:text-[40px] font-semibold text-[#141413] leading-[1.28] tracking-tight">
+            在 AI 回答里，看见真实的品牌推荐。
+          </h1>
+
+          <p class="text-[14.5px] text-[#575550] leading-[1.8] max-w-2xl">
+            GEO Pulse 是一套运行在本地电脑上的生成式引擎可见度观测与优化工具。无需购买高价云端代理池，直接在你的真实地域网络下，记录主流大模型是否推荐你的品牌、引用了谁的网页，并提供事实纠偏与内容喂料建议。
+          </p>
+
+          <div class="pt-2 flex flex-wrap items-center gap-3 text-[13px]">
+            <button data-route="download" class="route-trigger px-4 py-2 rounded bg-[#141413] hover:bg-[#2C2B29] text-[#F8F7F4] font-medium transition cursor-pointer">
+              免费获取插件与桌面版
+            </button>
+            <button data-lead-type="free-audit" class="open-lead-modal px-4 py-2 rounded border border-[#C9C6BE] hover:border-[#141413] bg-white text-[#141413] font-medium transition cursor-pointer">
+              申请一次品牌实测
+            </button>
+            <span class="text-[12px] text-[#8C8A84] font-mono-tech">Edge 国内直连 · 本地 Cookie 零上传</span>
+          </div>
+        </div>
+
+        <!-- elsewhere 风格 `$ ` 终端观测账本 -->
+        <div class="mt-9 rounded-md bg-white hairline-all overflow-hidden">
+          <div class="px-4 py-2.5 bg-[#F1EFEA]/70 hairline-b flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tech text-[#575550]">
+            <div class="flex items-center gap-2">
+              <span class="text-[#141413] font-semibold">geo-pulse probe</span>
+              <span class="text-[#8C8A84]">— 实测样本：九圆轮椅（三四线县城实体）</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[#8C8A84] hidden sm:inline">切换样本：</span>
+              <button data-q="0" class="q-switch px-2 py-0.5 rounded text-[11px] bg-[#141413] text-[#F8F7F4] cursor-pointer">01 本地品牌</button>
+              <button data-q="1" class="q-switch px-2 py-0.5 rounded text-[11px] text-[#575550] hover:bg-[#E4E2DC] cursor-pointer">02 县城选店</button>
+              <button data-q="2" class="q-switch px-2 py-0.5 rounded text-[11px] text-[#575550] hover:bg-[#E4E2DC] cursor-pointer">03 口碑背调</button>
+            </div>
+          </div>
+
+          <div class="px-4 sm:px-5 py-3.5 hairline-b font-mono-tech text-[13px] space-y-1 bg-[#FDFCFA]">
+            <div class="text-[#8C8A84] text-[11.5px]">$ geo-pulse observe --local-network --engines=5</div>
+            <div class="text-[#141413] flex items-center flex-wrap">
+              <span class="text-[#B8432E] font-semibold mr-2">&gt;</span>
+              <span id="typewriter-query" class="font-medium"></span><span class="caret-blink"></span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-[13px]">
+              <thead>
+                <tr class="hairline-b text-[11px] font-mono-tech text-[#8C8A84] bg-[#FAF9F6]">
+                  <th class="py-2.5 px-4 font-normal">AI 平台</th>
+                  <th class="py-2.5 px-3 font-normal">推荐顺位</th>
+                  <th class="py-2.5 px-3 font-normal">卖点透传</th>
+                  <th class="py-2.5 px-3 font-normal">引用来源与核心摘录</th>
+                  <th class="py-2.5 px-4 font-normal text-right">诊断状态</th>
+                </tr>
+              </thead>
+              <tbody id="observatory-tbody" class="divide-y divide-[#ECEAE4]"></tbody>
+            </table>
+          </div>
+
+          <div class="px-4 sm:px-5 py-3 bg-[#FAF9F6] hairline-t flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12px]">
+            <div id="obs-footnote" class="text-[#575550] leading-relaxed"></div>
+            <button data-route="download" class="route-trigger shrink-0 font-mono-tech text-[#141413] editorial-link font-medium cursor-pointer self-start sm:self-auto">
+              查看全部版本对比 ↗
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 三大产品矩阵速览（引导前往“下载与对比”独立页） -->
+      <div class="py-12 hairline-b">
+        <div class="flex items-baseline justify-between gap-4 mb-6">
+          <h2 class="font-serif-editorial text-xl font-semibold text-[#141413]">产品体系</h2>
+          <button data-route="download" class="route-trigger text-[12px] font-mono-tech text-[#575550] hover:text-[#141413] editorial-link cursor-pointer">
+            进入下载中心与完整清单 ↗
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 border-t border-l border-[#E4E2DC] bg-white">
+          <div class="p-6 border-r border-b border-[#E4E2DC] flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between text-[11px] font-mono-tech text-[#B8432E] mb-2">
+                <span>主力产品 · BROWSER</span>
+                <span>免费 / ¥299起</span>
+              </div>
+              <h3 class="font-serif-editorial text-[17px] font-semibold text-[#141413]">浏览器插件版（社区版 / Pro）</h3>
+              <p class="text-[13px] text-[#575550] mt-2 leading-relaxed">
+                Edge 国内直连 10 秒安装，同时提供 Chrome 离线包。社区版永久免费体检；Pro 版解锁 5 平台独立小窗抗休眠并发与 SSE 外链全量抓取。
+              </p>
+            </div>
+            <button data-route="download" class="route-trigger mt-5 text-[12px] font-medium text-[#141413] editorial-link self-start cursor-pointer">
+              立即安装插件 →
+            </button>
+          </div>
+
+          <div class="p-6 border-r border-b border-[#E4E2DC] flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between text-[11px] font-mono-tech text-[#8C8A84] mb-2">
+                <span>原生客户端 · DESKTOP</span>
+                <span>基础免费 / Max定制</span>
+              </div>
+              <h3 class="font-serif-editorial text-[17px] font-semibold text-[#141413]">桌面版（基础版 / 机构定制版）</h3>
+              <p class="text-[13px] text-[#575550] mt-2 leading-relaxed">
+                原生适配 macOS Apple Silicon (M1–M4) 与 Windows 64 位。基础体检免费；Max 定制版支持绝对隐藏窗口、7×24 定时跑数、多客户隔离与白标报告。
+              </p>
+            </div>
+            <button data-route="download" class="route-trigger mt-5 text-[12px] font-medium text-[#141413] editorial-link self-start cursor-pointer">
+              查看双端安装包 →
+            </button>
+          </div>
+
+          <div class="p-6 border-r border-b border-[#E4E2DC] flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between text-[11px] font-mono-tech text-[#246042] mb-2">
+                <span>智能分析 · AI BRAIN</span>
+                <span>内置额度 / BYOK</span>
+              </div>
+              <h3 class="font-serif-editorial text-[17px] font-semibold text-[#141413]">云端 AI 增长大脑</h3>
+              <p class="text-[13px] text-[#575550] mt-2 leading-relaxed">
+                为插件与桌面端提供语义裁判（LLM-as-a-Judge）、官方事实卡幻觉 Diff、对手爆文赢因拆解与发前 RAG 体检打分，支持自带企业 API Key。
+              </p>
+            </div>
+            <button data-route="download" class="route-trigger mt-5 text-[12px] font-medium text-[#141413] editorial-link self-start cursor-pointer">
+              对比全部功能清单 →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 首页动态聚合：最新文章 + 最新报告 + 近期活动（各取精选，点击切到独立 Tab） -->
+      <div class="py-12 hairline-b grid grid-cols-1 lg:grid-cols-12 gap-10">
+        <!-- 左侧：最新实测拆解文章 -->
+        <div class="lg:col-span-7">
+          <div class="flex items-baseline justify-between mb-4">
+            <h2 class="font-serif-editorial text-xl font-semibold text-[#141413]">最新文章</h2>
+            <button data-route="articles" class="route-trigger text-[12px] font-mono-tech text-[#575550] hover:text-[#141413] editorial-link cursor-pointer">全部文章 ↗</button>
+          </div>
+          <div id="home-latest-articles" class="divide-y divide-[#E4E2DC] hairline-t hairline-b"></div>
+        </div>
+
+        <!-- 右侧：近期活动 + 最新白皮书 -->
+        <div class="lg:col-span-5 space-y-8">
+          <div>
+            <div class="flex items-baseline justify-between mb-4">
+              <h2 class="font-serif-editorial text-xl font-semibold text-[#141413]">近期活动</h2>
+              <button data-route="events" class="route-trigger text-[12px] font-mono-tech text-[#575550] hover:text-[#141413] editorial-link cursor-pointer">全部活动 ↗</button>
+            </div>
+            <div id="home-latest-events" class="space-y-3"></div>
+          </div>
+
+          <div>
+            <div class="flex items-baseline justify-between mb-4">
+              <h2 class="font-serif-editorial text-xl font-semibold text-[#141413]">最新行业报告</h2>
+              <button data-route="reports" class="route-trigger text-[12px] font-mono-tech text-[#575550] hover:text-[#141413] editorial-link cursor-pointer">报告库 ↗</button>
+            </div>
+            <div id="home-latest-report"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 极简周报订阅条 -->
+      <div class="py-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div>
+          <h3 class="font-serif-editorial text-base font-semibold text-[#141413]">订阅《GEO 观测笔记》</h3>
+          <p class="text-[12.5px] text-[#575550] mt-0.5">每周一早间发出：五大 AI 引用源权重变化 + 1 篇真实商家案例拆解。</p>
+        </div>
+        <form id="newsletter-form" class="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+          <input id="sub-contact" type="text" required placeholder="输入你的邮箱或微信号" class="w-full sm:w-64 px-3.5 py-2 rounded border border-[#C9C6BE] focus:border-[#141413] bg-white text-[13px] outline-none" />
+          <button type="submit" class="px-5 py-2 rounded bg-[#141413] hover:bg-[#2C2B29] text-[#F8F7F4] text-[13px] font-medium transition cursor-pointer whitespace-nowrap">
+            免费订阅
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         频道 2：下载与功能对比 (Download & Feature Matrix) — 独立完整下载页
+         ======================================================================= -->
+    <section id="view-download" class="page-view">
+      <div class="pt-10 pb-8 hairline-b">
+        <div class="font-mono-tech text-[11px] uppercase tracking-wider text-[#8C8A84]">DOWNLOADS &amp; COMPARISON</div>
+        <h1 class="font-serif-editorial text-2xl sm:text-3xl font-semibold text-[#141413] mt-2">下载中心与版本功能清单</h1>
+        <p class="text-[14px] text-[#575550] mt-2 max-w-2xl leading-relaxed">
+          推荐个人商家与 SEO 从业者优先安装 <strong>浏览器插件版</strong>（零系统安全拦截、10 秒上手）；多门店企业或本地生活代运营团队可选择 <strong>桌面原生客户端</strong> 获得绝对隐藏并发与白标交付能力。
+        </p>
+      </div>
+
+      <!-- 双端下载卡片区 -->
+      <div class="py-10 hairline-b grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- 主推：插件下载卡 -->
+        <div class="lg:col-span-7 bg-white border border-[#141413] rounded-md p-6 flex flex-col justify-between">
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="font-mono-tech text-[11px] px-2 py-0.5 rounded bg-[#141413] text-[#F8F7F4]">主推 · 插件版 (社区版 / Pro)</span>
+              <span class="font-mono-tech text-[11px] text-[#8C8A84]">v4.0.2 · 更新于 2026-11-28</span>
+            </div>
+            <div>
+              <h2 class="font-serif-editorial text-xl font-semibold text-[#141413]">GEO Pulse 浏览器插件</h2>
+              <p class="text-[13px] text-[#575550] mt-1.5 leading-relaxed">
+                社区版与 Pro 专业版共用同一安装包。安装即享社区版永久免费体检；在插件内输入激活码，即刻升级为 Pro 专业版（5 平台并发 + 云端 AI 增长大脑）。
+              </p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px] text-[#575550]">
+              <div class="p-3 rounded bg-[#FAF9F6] hairline-all">
+                <div class="font-semibold text-[#141413]">Edge 商店国内直连（推荐）</div>
+                <div class="mt-0.5">Windows / Mac 自带 Edge 浏览器免梯直装，自动更新。</div>
+              </div>
+              <div class="p-3 rounded bg-[#FAF9F6] hairline-all">
+                <div class="font-semibold text-[#141413]">Chrome / 国产 Chromium 离线包</div>
+                <div class="mt-0.5">适配 Chrome、360 极速、夸克浏览器，附 30 秒加载图解。</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-6 pt-5 hairline-t flex flex-col sm:flex-row gap-3">
+            <button data-dl-target="plugin-edge" class="open-dl-modal flex-1 py-2.5 px-4 rounded bg-[#141413] hover:bg-[#2C2B29] text-[#F8F7F4] text-[13px] font-medium transition cursor-pointer">
+              Edge 加载项直连安装 ↗
+            </button>
+            <button data-dl-target="plugin-chrome" class="open-dl-modal flex-1 py-2.5 px-4 rounded border border-[#C9C6BE] hover:border-[#141413] text-[#141413] text-[13px] font-medium transition cursor-pointer">
+              下载 Chrome 离线包 (.zip)
+            </button>
+          </div>
+        </div>
+
+        <!-- 原生桌面版：Apple Silicon + Windows exe -->
+        <div class="lg:col-span-5 bg-[#FAF9F6] hairline-all rounded-md p-6 flex flex-col justify-between">
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="font-mono-tech text-[11px] px-2 py-0.5 rounded border border-[#D4D1C9] text-[#575550]">桌面端 (基础免费 / Max定制)</span>
+              <span class="font-mono-tech text-[11px] text-[#8C8A84]">v3.0.0 · Electron + CDP</span>
+            </div>
+            <div>
+              <h2 class="font-serif-editorial text-xl font-semibold text-[#141413]">GEO Pulse 原生桌面客户端</h2>
+              <p class="text-[13px] text-[#575550] mt-1.5 leading-relaxed">
+                基础采集与本地快照免费使用；解锁 Max 定制版后支持绝对隐藏窗口、无人值守定时跑数、多客户隔离、对手爆文隐身拆解及机构白标定制。
+              </p>
+            </div>
+          </div>
+
+          <div class="mt-6 pt-5 hairline-t space-y-2.5">
+            <button data-dl-target="desktop-mac" class="open-dl-modal w-full py-2.5 px-3.5 rounded bg-white border border-[#C9C6BE] hover:border-[#141413] text-[#141413] text-[12.5px] font-medium flex items-center justify-between transition cursor-pointer">
+              <span>macOS (Apple Silicon M1–M4)</span>
+              <span class="font-mono-tech text-[11px] text-[#246042]">arm64.dmg · 已公证</span>
+            </button>
+            <button data-dl-target="desktop-win" class="open-dl-modal w-full py-2.5 px-3.5 rounded bg-white border border-[#C9C6BE] hover:border-[#141413] text-[#141413] text-[12.5px] font-medium flex items-center justify-between transition cursor-pointer">
+              <span>Windows 10 / 11 (64位)</span>
+              <span class="font-mono-tech text-[11px] text-[#575550]">Setup.exe · 96MB</span>
+            </button>
+            <div class="text-[11px] text-[#8C8A84] font-mono-tech pt-1">
+              校验 SHA-256 随包附带 · 支持增值税电子发票与对公采购
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 完整四列功能清单对比表（社区版插件 / Pro插件 / 桌面定制版 / 云端AI增长大脑） -->
+      <div class="py-10 hairline-b">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          <div>
+            <h2 class="font-serif-editorial text-xl font-semibold text-[#141413]">全维度功能清单对比</h2>
+            <p class="text-[13px] text-[#575550] mt-1">明确区分免费基础能力、主推插件 Pro、桌面定制版以及云端 AI 增长大脑的边界。</p>
+          </div>
+          <!-- 计费周期切换 -->
+          <div class="inline-flex items-center border border-[#D4D1C9] rounded p-0.5 bg-white text-[12px] self-start">
+            <button id="bill-yearly" class="px-3 py-1 rounded-sm bg-[#141413] text-[#F8F7F4] font-medium cursor-pointer transition">按年订阅</button>
+            <button id="bill-quarterly" class="px-3 py-1 rounded-sm text-[#575550] hover:text-[#141413] font-medium cursor-pointer transition">按季体验</button>
+          </div>
+        </div>
+
+        <div class="bg-white hairline-all rounded-md overflow-x-auto">
+          <table class="w-full text-left border-collapse text-[12.5px] min-w-[760px]">
+            <thead>
+              <tr class="hairline-b bg-[#FAF9F6]">
+                <th class="py-4 px-4 w-[24%] font-medium text-[#575550]">功能模块 / 维度</th>
+                <th class="py-4 px-4 w-[19%] border-l border-[#E4E2DC]">
+                  <div class="font-semibold text-[#141413]">社区版插件</div>
+                  <div class="font-mono-tech text-[16px] font-semibold text-[#141413] mt-1">¥0 <span class="text-[11px] font-normal text-[#8C8A84]">永久免费</span></div>
+                </th>
+                <th class="py-4 px-4 w-[19%] border-l border-[#E4E2DC] bg-[#FDFCFA]">
+                  <div class="flex items-center justify-between">
+                    <span class="font-semibold text-[#141413]">Pro 专业版插件</span>
+                    <span class="font-mono-tech text-[10px] text-[#B8432E]">主推</span>
+                  </div>
+                  <div class="font-mono-tech text-[16px] font-semibold text-[#141413] mt-1"><span id="price-pro">¥299</span> <span id="unit-pro" class="text-[11px] font-normal text-[#8C8A84]">/ 年</span></div>
+                </th>
+                <th class="py-4 px-4 w-[19%] border-l border-[#E4E2DC]">
+                  <div class="font-semibold text-[#141413]">桌面基础 / Max 定制版</div>
+                  <div class="font-mono-tech text-[16px] font-semibold text-[#141413] mt-1"><span id="price-max">¥899</span> <span id="unit-max" class="text-[11px] font-normal text-[#8C8A84]">/ 年起</span></div>
+                </th>
+                <th class="py-4 px-4 w-[19%] border-l border-[#E4E2DC]">
+                  <div class="font-semibold text-[#141413]">云端 AI 增长大脑</div>
+                  <div class="font-mono-tech text-[13px] font-semibold text-[#246042] mt-1.5">Pro/Max 含额度 · 支持自带 Key</div>
+                </th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[#ECEAE4] text-[#575550]">
+              <!-- 分组 1：采集引擎与平台 -->
+              <tr class="bg-[#F8F7F4] text-[11px] font-mono-tech text-[#8C8A84]">
+                <td colspan="5" class="py-2 px-4 font-semibold">01. 平台覆盖与采集引擎</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-medium text-[#141413]">支持 AI 搜索引擎</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">豆包 / DeepSeek</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] bg-[#FDFCFA] text-[#141413]">5 大平台全覆盖<br/><span class="text-[11px] text-[#8C8A84]">豆包/DS/元宝/Kimi/千问</span></td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#141413]">5 大平台 + 支持企业定制扩展（如秘塔/文心）</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">跨平台统一语义评估底座</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-medium text-[#141413]">防休眠与并发能力</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">单平台前台手动跑<br/><span class="text-[11px] text-[#8C8A84]">单次限 5 条词</span></td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] bg-[#FDFCFA] text-[#141413]">独立小窗抗休眠并发<br/><span class="text-[11px] text-[#8C8A84]">不限提示词数量</span></td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#141413]">绝对隐藏窗口 (show=false)<br/><span class="text-[11px] text-[#246042]">零弹窗 + CDP 底层拦截</span></td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">高并发低延迟 API 网关调度</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-medium text-[#141413]">参考来源外链抓取</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">基础 DOM 外链计数</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] bg-[#FDFCFA] text-[#141413]">MAIN 层 SSE 抓包全量提取</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#141413]">CDP + SSE 双保险抓全</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">引用域名权重与阵地归因</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-medium text-[#141413]">无人值守定时巡检</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#A8A59C]">—</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] bg-[#FDFCFA]">浏览器开启时支持定时</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#141413]">最小化系统托盘 7×24 自动跑数 + 桌面通知</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">跑完自动生成跨周期老板晨报</td>
+              </tr>
+
+              <!-- 分组 2：AI 诊断与增长闭环 -->
+              <tr class="bg-[#F8F7F4] text-[11px] font-mono-tech text-[#8C8A84]">
+                <td colspan="5" class="py-2 px-4 font-semibold">02. 智能诊断、拓词与内容喂料</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-medium text-[#141413]">排名与态度评估</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">关键词位置匹配</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] bg-[#FDFCFA] text-[#141413]">LLM 语义裁判（含 200 次/月）</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#141413]">LLM 语义裁判（含 1000 次/月）</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">推荐态度 + 卖点透传率 + 事实卡 Diff 纠偏</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-medium text-[#141413]">四维拓词与猜你想问</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">手动输入词库</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] bg-[#FDFCFA] text-[#141413]">漏斗词包 + 自动扒取 AI 追问</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#141413]">全套四维拓词 + 微信聊天转词</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">30 秒大白话自动建档与拓词</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-medium text-[#141413]">对手爆文抓取与拆解</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#A8A59C]">—</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] bg-[#FDFCFA]">查看对手引用 URL 列表</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#141413]">后台隐身抓原文 + AI 赢因拆解与反超骨架</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">深度结构拆解与反超稿一键生成</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-medium text-[#141413]">发前 GEO 体检打分</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#A8A59C]">—</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] bg-[#FDFCFA] text-[#141413]">支持 4 维度打分与一键润色</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#141413]">支持 + 发稿 URL 自动追踪命中</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">RAG 首段切片与去广告味重构</td>
+              </tr>
+
+              <!-- 分组 3：数据交付、定制与安全 -->
+              <tr class="bg-[#F8F7F4] text-[11px] font-mono-tech text-[#8C8A84]">
+                <td colspan="5" class="py-2 px-4 font-semibold">03. 客户交付、机构定制与隐私安全</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-medium text-[#141413]">BI 趋势与报告导出</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">基础 CSV 原始数据</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] bg-[#FDFCFA] text-[#141413]">30 天历史趋势 + 攻防矩阵</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#141413]">无限本地归档 + 微信长图战报 + 白标 PDF</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">自动撰写周报变化归因摘要</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-medium text-[#141413]">多客户隔离与定制</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">单品牌</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] bg-[#FDFCFA]">最多 3 个品牌切换</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] text-[#141413]">无限多客户隔离 + 自定义机构 Logo/名称</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">支持企业自有大模型 API Key 无限调用</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-medium text-[#141413]">数据隐私与留存</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">100% 本地浏览器</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC] bg-[#FDFCFA]">Cookie 仅本地，零上传</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">独立分区沙盒 + 本地数据库离线可查</td>
+                <td class="py-3 px-4 border-l border-[#E4E2DC]">脱敏文本直通，网关零存储不训练</td>
+              </tr>
+              <!-- 底部操作行 -->
+              <tr class="bg-[#FAF9F6]">
+                <td class="py-4 px-4 font-mono-tech text-[11px] text-[#8C8A84]">快速开始</td>
+                <td class="py-4 px-4 border-l border-[#E4E2DC]">
+                  <button data-dl-target="plugin-edge" class="open-dl-modal w-full py-2 rounded border border-[#C9C6BE] hover:border-[#141413] bg-white text-[#141413] font-medium cursor-pointer transition">免费下载</button>
+                </td>
+                <td class="py-4 px-4 border-l border-[#E4E2DC]">
+                  <button data-lead-type="buy-pro" class="open-lead-modal w-full py-2 rounded bg-[#141413] hover:bg-[#2C2B29] text-[#F8F7F4] font-medium cursor-pointer transition">领 7 天试用 / 购买</button>
+                </td>
+                <td class="py-4 px-4 border-l border-[#E4E2DC]">
+                  <button data-lead-type="buy-max" class="open-lead-modal w-full py-2 rounded border border-[#141413] hover:bg-[#141413] hover:text-[#F8F7F4] text-[#141413] font-medium cursor-pointer transition">定制咨询 / 演示</button>
+                </td>
+                <td class="py-4 px-4 border-l border-[#E4E2DC]">
+                  <button data-route="about" class="route-trigger w-full py-2 rounded border border-[#D4D1C9] hover:border-[#141413] text-[#575550] hover:text-[#141413] font-medium cursor-pointer transition">查看安全白皮书</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 极简版本更新日志 (Changelog) -->
+      <div class="py-10">
+        <h3 class="font-serif-editorial text-lg font-semibold text-[#141413] mb-4">近期版本更新记录</h3>
+        <div class="space-y-3 text-[13px] text-[#575550] bg-white hairline-all rounded-md p-5 divide-y divide-[#ECEAE4]">
+          <div class="pb-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+            <div>
+              <span class="font-mono-tech font-semibold text-[#141413] mr-2">Plugin v4.0.2</span>
+              <span>上线独立非聚焦小窗抗休眠机制与 MAIN 环境 SSE 外链拦截，修复新版豆包输入框适配。</span>
+            </div>
+            <span class="font-mono-tech text-[11px] text-[#8C8A84] shrink-0">2026-11-28</span>
+          </div>
+          <div class="pt-3 pb-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+            <div>
+              <span class="font-mono-tech font-semibold text-[#141413] mr-2">Desktop v3.0.0</span>
+              <span>新增全景攻防热力矩阵、对手爆文隐身抓取拆解与发前 GEO 体检打分，完成 macOS Apple Silicon 公证。</span>
+            </div>
+            <span class="font-mono-tech text-[11px] text-[#8C8A84] shrink-0">2026-11-22</span>
+          </div>
+          <div class="pt-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+            <div>
+              <span class="font-mono-tech font-semibold text-[#141413] mr-2">Adapters Hotfix</span>
+              <span>云端适配器 JSON 已同步支持 Kimi 与通义千问最新引用角标结构，无需重新下载安装包。</span>
+            </div>
+            <span class="font-mono-tech text-[11px] text-[#8C8A84] shrink-0">2026-11-15</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         频道 3：文章拆解 (Articles) — 独立内容发布与搜索频道
+         ======================================================================= -->
+    <section id="view-articles" class="page-view">
+      <div class="pt-10 pb-8 hairline-b flex flex-col md:flex-row md:items-end justify-between gap-5">
+        <div>
+          <div class="font-mono-tech text-[11px] uppercase tracking-wider text-[#8C8A84]">EDITORIAL &amp; FIELD NOTES</div>
+          <h1 class="font-serif-editorial text-2xl sm:text-3xl font-semibold text-[#141413] mt-2">文章拆解</h1>
+          <p class="text-[14px] text-[#575550] mt-2">一线真实商家实验记录、大模型检索机制逆向分析与 OPC 增长笔记。</p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <input id="article-search" type="text" placeholder="搜索文章标题或关键词..." class="w-full sm:w-56 px-3 py-1.5 rounded border border-[#C9C6BE] focus:border-[#141413] bg-white text-[12.5px] outline-none" />
+          <button data-publish-tab="article" class="open-publish-btn px-3.5 py-1.5 rounded border border-[#141413] text-[#141413] hover:bg-[#141413] hover:text-[#F8F7F4] text-[12px] font-medium transition cursor-pointer whitespace-nowrap">
+            + 发布文章
+          </button>
+        </div>
+      </div>
+
+      <!-- 分类过滤栏 -->
+      <div class="py-4 hairline-b flex flex-wrap items-center gap-5 text-[12.5px]" id="blog-filters">
+        <button data-cat="all" class="blog-filter-btn text-[#141413] font-semibold border-b border-[#141413] pb-0.5 cursor-pointer">全部</button>
+        <button data-cat="case" class="blog-filter-btn text-[#8C8A84] hover:text-[#141413] pb-0.5 cursor-pointer">实体店实测</button>
+        <button data-cat="tech" class="blog-filter-btn text-[#8C8A84] hover:text-[#141413] pb-0.5 cursor-pointer">引用源逆向</button>
+        <button data-cat="saas" class="blog-filter-btn text-[#8C8A84] hover:text-[#141413] pb-0.5 cursor-pointer">独立产品</button>
+        <button data-cat="guide" class="blog-filter-btn text-[#8C8A84] hover:text-[#141413] pb-0.5 cursor-pointer">实操指南</button>
+      </div>
+
+      <!-- 杂志两栏文章流 -->
+      <div id="blog-list" class="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-0 pb-12"></div>
+    </section>
+
+    <!-- =======================================================================
+         频道 4：行业报告 (Reports) — 独立研究白皮书库与发布页
+         ======================================================================= -->
+    <section id="view-reports" class="page-view">
+      <div class="pt-10 pb-8 hairline-b flex flex-col md:flex-row md:items-end justify-between gap-5">
+        <div>
+          <div class="font-mono-tech text-[11px] uppercase tracking-wider text-[#8C8A84]">RESEARCH &amp; WHITEPAPERS</div>
+          <h1 class="font-serif-editorial text-2xl sm:text-3xl font-semibold text-[#141413] mt-2">行业分析报告</h1>
+          <p class="text-[14px] text-[#575550] mt-2 max-w-2xl">基于 GEO Pulse 公开抽样数据集整理的季度白皮书与细分行业实操手册，登记后可免费获取完整 PDF 与原始数据表。</p>
+        </div>
+        <button data-publish-tab="report" class="open-publish-btn px-3.5 py-1.5 rounded border border-[#141413] text-[#141413] hover:bg-[#141413] hover:text-[#F8F7F4] text-[12px] font-medium transition cursor-pointer self-start md:self-auto">
+          + 发布新报告
+        </button>
+      </div>
+
+      <div id="reports-grid" class="py-10 grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+    </section>
+
+    <!-- =======================================================================
+         频道 5：活动与沙龙 (Events) — 公司官方活动发布、报名与往期复盘页
+         ======================================================================= -->
+    <section id="view-events" class="page-view">
+      <div class="pt-10 pb-8 hairline-b flex flex-col md:flex-row md:items-end justify-between gap-5">
+        <div>
+          <div class="font-mono-tech text-[11px] uppercase tracking-wider text-[#8C8A84]">EVENTS &amp; CLINICS</div>
+          <h1 class="font-serif-editorial text-2xl sm:text-3xl font-semibold text-[#141413] mt-2">公司活动与闭门诊断</h1>
+          <p class="text-[14px] text-[#575550] mt-2 max-w-2xl">定期举办线上 AI 排名现场诊断局、本地生活代运营实操沙龙与行业交流会。所有活动均不搞空洞布道，以真实账号实测为主。</p>
+        </div>
+        <button data-publish-tab="event" class="open-publish-btn px-3.5 py-1.5 rounded border border-[#141413] text-[#141413] hover:bg-[#141413] hover:text-[#F8F7F4] text-[12px] font-medium transition cursor-pointer self-start md:self-auto">
+          + 发布新活动
+        </button>
+      </div>
+
+      <!-- 活动状态筛选 -->
+      <div class="py-4 hairline-b flex items-center gap-5 text-[12.5px]">
+        <button data-ev-filter="all" class="ev-filter-btn text-[#141413] font-semibold border-b border-[#141413] pb-0.5 cursor-pointer">全部活动</button>
+        <button data-ev-filter="open" class="ev-filter-btn text-[#8C8A84] hover:text-[#141413] pb-0.5 cursor-pointer">报名中</button>
+        <button data-ev-filter="past" class="ev-filter-btn text-[#8C8A84] hover:text-[#141413] pb-0.5 cursor-pointer">往期复盘</button>
+      </div>
+
+      <div id="events-list" class="py-8 space-y-5"></div>
+    </section>
+
+    <!-- =======================================================================
+         频道 6：关于与隐私合规 (About & Privacy) — 中国 B2B 信任基石页
+         ======================================================================= -->
+    <section id="view-about" class="page-view">
+      <div class="pt-10 pb-8 hairline-b">
+        <div class="font-mono-tech text-[11px] uppercase tracking-wider text-[#8C8A84]">ABOUT, PRIVACY &amp; COMPLIANCE</div>
+        <h1 class="font-serif-editorial text-2xl sm:text-3xl font-semibold text-[#141413] mt-2">关于我们、隐私信息与合规说明</h1>
+        <p class="text-[14px] text-[#575550] mt-2 max-w-2xl leading-relaxed">
+          我们深知中小商家与代运营机构对“账号安全、客户数据隐私和正规采购流程”的顾虑。GEO Pulse 从第一行代码起即坚持 <strong>Local-First（本地优先）</strong> 架构。
+        </p>
+      </div>
+
+      <!-- 4 项硬核隐私安全承诺 -->
+      <div class="py-10 hairline-b">
+        <h2 class="font-serif-editorial text-xl font-semibold text-[#141413] mb-6">数据与隐私安全架构（透明公示）</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div class="bg-white hairline-all rounded-md p-5 space-y-2">
+            <div class="font-mono-tech text-[11px] text-[#246042] font-semibold">01 / ZERO COOKIE UPLOAD</div>
+            <h3 class="font-semibold text-[15px] text-[#141413]">平台登录态 Cookie 绝对本地留存</h3>
+            <p class="text-[13px] text-[#575550] leading-relaxed">
+              您在豆包、DeepSeek、腾讯元宝等平台的登录凭证仅保存在您本机 Chrome 浏览器或 Electron 独立沙盒分区中，<strong>绝不读取、绝不上传至任何外部服务器</strong>。
+            </p>
+          </div>
+          <div class="bg-white hairline-all rounded-md p-5 space-y-2">
+            <div class="font-mono-tech text-[11px] text-[#246042] font-semibold">02 / LOCAL DATABASE</div>
+            <h3 class="font-semibold text-[15px] text-[#141413]">客户词库与监控快照完全存本地</h3>
+            <p class="text-[13px] text-[#575550] leading-relaxed">
+              品牌官方事实卡、测试提示词库、每日历史快照及对手引用链接全部储存在用户本地硬盘中。代运营机构可放心管理多个同行客户，无需担心商业机密泄露。
+            </p>
+          </div>
+          <div class="bg-white hairline-all rounded-md p-5 space-y-2">
+            <div class="font-mono-tech text-[11px] text-[#246042] font-semibold">03 / ZERO-RETENTION AI GATEWAY</div>
+            <h3 class="font-semibold text-[15px] text-[#141413]">云端 AI 大脑脱敏传输与零留存</h3>
+            <p class="text-[13px] text-[#575550] leading-relaxed">
+              仅在您主动开启“AI 语义裁判”或“发前体检”时，系统通过 HTTPS 将脱敏后的回答文本发送至合规大模型接口，网关<strong>不落盘、不用于二次训练</strong>；也支持填您自己的企业 API Key 直连。
+            </p>
+          </div>
+          <div class="bg-white hairline-all rounded-md p-5 space-y-2">
+            <div class="font-mono-tech text-[11px] text-[#246042] font-semibold">04 / WHITE-HAT COMPLIANCE</div>
+            <h3 class="font-semibold text-[15px] text-[#141413]">白帽观测原则与反作弊底线</h3>
+            <p class="text-[13px] text-[#575550] leading-relaxed">
+              GEO Pulse 定位为客观可见度观测、事实幻觉纠偏与内容结构优化辅助工具，明确反对且不提供批量水军刷帖、恶意提示词注入或高频恶意爬虫功能。
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 隐私政策 / 用户协议 / 发票与售后 切换面板 -->
+      <div class="py-10 hairline-b">
+        <div class="flex flex-wrap items-center gap-6 hairline-b pb-3 mb-6 text-[13px]">
+          <button data-legal="privacy" class="legal-tab text-[#141413] font-semibold border-b-2 border-[#141413] pb-3 -mb-[13px] cursor-pointer">隐私保护政策</button>
+          <button data-legal="terms" class="legal-tab text-[#8C8A84] hover:text-[#141413] pb-3 -mb-[13px] cursor-pointer">软件许可与用户协议</button>
+          <button data-legal="invoice" class="legal-tab text-[#8C8A84] hover:text-[#141413] pb-3 -mb-[13px] cursor-pointer">发票、对公转账与退款说明</button>
+        </div>
+        <div id="legal-content" class="bg-white hairline-all rounded-md p-6 text-[13.5px] text-[#575550] leading-[1.85] space-y-3"></div>
+      </div>
+
+      <!-- 联系与商务合作 -->
+      <div class="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+        <div class="md:col-span-7 space-y-3">
+          <h2 class="font-serif-editorial text-xl font-semibold text-[#141413]">联系工作室与渠道合作</h2>
+          <p class="text-[13.5px] text-[#575550] leading-relaxed">
+            GEO Pulse 由专注搜索技术与生成式引擎观测的独立软件工作室研发维护。欢迎实体品牌方、传统 SEO 团队、本地生活代运营机构咨询产品采购、白标定制或城市沙龙合办。
+          </p>
+          <div class="pt-2 space-y-1.5 font-mono-tech text-[12.5px] text-[#141413]">
+            <div>商务与代理邮箱：partner@geopulse.cn</div>
+            <div>产品支持微信：GEOPulse_Helper（工作日 09:30–20:00）</div>
+            <div>主体名称：智搜脉动软件工作室（示范占位）</div>
+          </div>
+        </div>
+        <div class="md:col-span-5 bg-white hairline-all rounded-md p-5 space-y-3">
+          <div class="text-[13px] font-semibold text-[#141413]">直接提交合作或定制需求</div>
+          <p class="text-[12px] text-[#8C8A84]">点击下方按钮登记，我们将由产品负责人直接对接（非外包客服）。</p>
+          <div class="flex gap-2.5 pt-1">
+            <button data-lead-type="advisor" class="open-lead-modal flex-1 py-2 rounded bg-[#141413] hover:bg-[#2C2B29] text-[#F8F7F4] text-[12.5px] font-medium cursor-pointer transition">
+              登记联系需求
+            </button>
+            <button id="about-copy-wx" class="px-4 py-2 rounded border border-[#C9C6BE] hover:border-[#141413] text-[#141413] text-[12.5px] font-medium cursor-pointer transition">
+              复制微信号
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== 极简页脚（中国合规备案 + 工作台发布/线索入口） ==================== -->
+  <footer class="max-w-5xl w-full mx-auto px-5 sm:px-8 hairline-t py-8 mt-6 text-[12px] text-[#8C8A84] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <div class="space-y-1">
+      <div>© 2025–2026 GEO Pulse 智搜脉动 · 保留所有权利</div>
+      <div class="font-mono-tech text-[11px] flex flex-wrap gap-x-3 gap-y-1">
+        <span>京ICP备XXXXXXXX号-1（上线前替换）</span>
+        <span>·</span>
+        <span>partner@geopulse.cn</span>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-5">
+      <button data-route="download" class="route-trigger hover:text-[#141413] transition cursor-pointer">下载中心</button>
+      <button data-route="about" class="route-trigger hover:text-[#141413] transition cursor-pointer">隐私与合规</button>
+      <button data-lead-type="advisor" class="open-lead-modal hover:text-[#141413] transition cursor-pointer">联系顾问</button>
+      <button id="footer-open-studio" class="font-mono-tech text-[#141413] editorial-link cursor-pointer">
+        工作台 / 发布与线索 (<span id="footer-lead-count">0</span>)
+      </button>
+    </div>
+  </footer>
+
+  <!-- ==================== 弹窗 1：软件下载与安装指引 ==================== -->
+  <div id="modal-download" class="fixed inset-0 bg-[#141413]/45 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4">
+    <div class="bg-[#F8F7F4] rounded-md max-w-lg w-full hairline-all shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-white hairline-b flex items-center justify-between">
+        <div>
+          <h3 id="dl-title" class="font-serif-editorial font-semibold text-[#141413] text-[16px]">下载 GEO Pulse</h3>
+          <p id="dl-sub" class="font-mono-tech text-[11px] text-[#8C8A84] mt-0.5"></p>
+        </div>
+        <button class="close-modal px-2 py-1 text-[#8C8A84] hover:text-[#141413] cursor-pointer text-sm">✕</button>
+      </div>
+      <div class="p-6 space-y-5">
+        <div id="dl-steps" class="bg-white hairline-all rounded p-4 text-[12.5px] text-[#575550] space-y-2 leading-relaxed"></div>
+        <form id="dl-lead-form" class="space-y-2.5">
+          <label class="block text-[12px] text-[#575550]">可选：留下微信号或邮箱，同步领取 <span class="text-[#141413] font-medium">7 天 Pro 体验激活码</span></label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="dl-contact" type="text" placeholder="留空也可直接下载" class="flex-1 px-3.5 py-2 rounded border border-[#C9C6BE] focus:border-[#141413] bg-white text-[13px] outline-none" />
+            <button type="submit" class="px-5 py-2 rounded bg-[#141413] hover:bg-[#2C2B29] text-[#F8F7F4] text-[13px] font-medium transition cursor-pointer whitespace-nowrap">
+              立即下载
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗 2：报告领用 / 活动报名 / 激活码 / 顾问联系 ==================== -->
+  <div id="modal-lead" class="fixed inset-0 bg-[#141413]/45 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4">
+    <div class="bg-[#F8F7F4] rounded-md max-w-md w-full hairline-all shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-white hairline-b flex items-center justify-between">
+        <h3 id="lead-title" class="font-serif-editorial font-semibold text-[#141413] text-[16px]">登记意向</h3>
+        <button class="close-modal px-2 py-1 text-[#8C8A84] hover:text-[#141413] cursor-pointer text-sm">✕</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <p id="lead-desc" class="text-[12.5px] text-[#575550] leading-relaxed"></p>
+        <form id="generic-lead-form" class="space-y-3">
+          <input type="hidden" id="lead-source-type" value="advisor" />
+          <input type="hidden" id="lead-context-title" value="" />
+          <div>
+            <label class="block text-[11px] font-mono-tech text-[#575550] mb-1">品牌 / 公司名称 *</label>
+            <input id="gl-brand" type="text" required placeholder="例如：九圆轮椅 / 本地代运营团队" class="w-full px-3 py-2 rounded border border-[#C9C6BE] focus:border-[#141413] bg-white text-[13px] outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-mono-tech text-[#575550] mb-1">微信号或手机号 *</label>
+            <input id="gl-contact" type="text" required placeholder="用于发送资料、会议号或激活码" class="w-full px-3 py-2 rounded border border-[#C9C6BE] focus:border-[#141413] bg-white text-[13px] outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-mono-tech text-[#575550] mb-1">补充说明 / 最关注的提问词（选填）</label>
+            <input id="gl-note" type="text" placeholder="例如：希望豆包推荐我的门店 / 需要多客户版" class="w-full px-3 py-2 rounded border border-[#C9C6BE] focus:border-[#141413] bg-white text-[13px] outline-none" />
+          </div>
+          <button type="submit" id="gl-submit-btn" class="w-full py-2.5 rounded bg-[#141413] hover:bg-[#2C2B29] text-[#F8F7F4] text-[13px] font-medium transition cursor-pointer">
+            提交登记
+          </button>
+        </form>
+        <div class="pt-3 hairline-t flex items-center justify-between text-[12px] text-[#8C8A84]">
+          <span>或直接添加微信：<span class="font-mono-tech text-[#141413]">GEOPulse_Helper</span></span>
+          <button id="btn-copy-wx" type="button" class="text-[#141413] editorial-link font-medium cursor-pointer">复制</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗 3：杂志级文章与报告提纲阅读器 ==================== -->
+  <div id="modal-reader" class="fixed inset-0 bg-[#141413]/50 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4">
+    <div class="bg-[#FDFCFA] rounded-md max-w-2xl w-full max-h-[86vh] flex flex-col hairline-all shadow-2xl overflow-hidden">
+      <div class="px-6 sm:px-8 py-4 bg-white hairline-b flex items-center justify-between gap-4">
+        <div id="reader-meta" class="font-mono-tech text-[11px] text-[#8C8A84]"></div>
+        <button class="close-modal px-2 py-1 text-[#8C8A84] hover:text-[#141413] cursor-pointer text-sm">✕</button>
+      </div>
+      <div class="px-6 sm:px-8 py-7 overflow-y-auto space-y-5">
+        <h3 id="reader-title" class="font-serif-editorial text-xl sm:text-2xl font-semibold text-[#141413] leading-snug"></h3>
+        <div id="reader-body" class="text-[14.5px] text-[#2F2E2B] leading-[1.85] space-y-4"></div>
+      </div>
+      <div class="px-6 sm:px-8 py-3.5 bg-white hairline-t flex items-center justify-between gap-3 text-[12px]">
+        <span class="text-[#8C8A84]">由 GEO Pulse 智搜脉动实测发布</span>
+        <button data-route="download" class="route-trigger close-modal font-medium text-[#141413] editorial-link cursor-pointer">
+          获取同款观测工具 ↗
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 右侧抽屉：创始人工作台（线索 CRM + 内容实时发布 CMS） ==================== -->
+  <div id="drawer-studio" class="fixed inset-0 bg-[#141413]/40 z-50 hidden justify-end">
+    <div class="bg-[#F8F7F4] w-full max-w-lg h-full flex flex-col border-l border-[#D4D1C9] shadow-2xl">
+      <div class="px-5 py-4 bg-white hairline-b flex items-center justify-between">
+        <div>
+          <div class="font-mono-tech text-[13px] font-semibold text-[#141413]">studio / workbench</div>
+          <div class="text-[11px] text-[#8C8A84] mt-0.5">官网线索收集后台 + 活动/报告/文章在线发布</div>
+        </div>
+        <button id="close-studio" class="px-2 py-1 text-[#8C8A84] hover:text-[#141413] cursor-pointer text-sm">✕</button>
+      </div>
+
+      <!-- 工作台双 Tab -->
+      <div class="grid grid-cols-2 bg-white hairline-b text-[12px] font-medium">
+        <button data-st-tab="leads" class="st-tab py-2.5 text-[#141413] border-b-2 border-[#141413] cursor-pointer">线索与访问统计</button>
+        <button data-st-tab="publish" class="st-tab py-2.5 text-[#8C8A84] border-b-2 border-transparent hover:text-[#141413] cursor-pointer">发布文章 / 报告 / 活动</button>
+      </div>
+
+      <!-- 工作台 Panel 1：线索管理 -->
+      <div id="st-panel-leads" class="flex-1 flex flex-col min-h-0">
+        <div class="grid grid-cols-3 bg-white hairline-b divide-x divide-[#E4E2DC] text-center py-3">
+          <div>
+            <div class="text-[10px] font-mono-tech text-[#8C8A84]">PV</div>
+            <div id="crm-pv" class="font-mono-tech text-lg font-semibold text-[#141413]">1</div>
+          </div>
+          <div>
+            <div class="text-[10px] font-mono-tech text-[#8C8A84]">DOWNLOADS</div>
+            <div id="crm-dl" class="font-mono-tech text-lg font-semibold text-[#141413]">0</div>
+          </div>
+          <div>
+            <div class="text-[10px] font-mono-tech text-[#8C8A84]">LEADS</div>
+            <div id="crm-leads-num" class="font-mono-tech text-lg font-semibold text-[#246042]">0</div>
+          </div>
+        </div>
+        <div id="crm-list" class="flex-1 overflow-y-auto divide-y divide-[#E4E2DC]"></div>
+        <div class="p-4 bg-white hairline-t flex items-center justify-between gap-3">
+          <button id="crm-clear" class="text-[12px] text-[#8C8A84] hover:text-[#B8432E] transition cursor-pointer">清空线索记录</button>
+          <button id="crm-export-csv" class="px-4 py-2 rounded bg-[#141413] hover:bg-[#2C2B29] text-[#F8F7F4] text-[12px] font-medium transition cursor-pointer">
+            导出线索 CSV
+          </button>
+        </div>
+      </div>
+
+      <!-- 工作台 Panel 2：在线发布中心（演示公司发布活动/报告/文章） -->
+      <div id="st-panel-publish" class="hidden flex-1 overflow-y-auto p-5">
+        <form id="cms-publish-form" class="space-y-3.5">
+          <div>
+            <label class="block text-[11px] font-mono-tech text-[#575550] mb-1">发布频道 *</label>
+            <select id="cms-type" class="w-full px-3 py-2 rounded border border-[#C9C6BE] bg-white text-[13px] outline-none">
+              <option value="article">文章拆解（展示在「文章」频道 &amp; 首页最新）</option>
+              <option value="report">行业分析报告（展示在「行业报告」频道）</option>
+              <option value="event">公司活动 / 沙龙（展示在「活动」频道 &amp; 首页近期）</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-mono-tech text-[#575550] mb-1">标题 *</label>
+            <input id="cms-title" type="text" required placeholder="例如：第 15 期 GEO 闭门诊断 · 华东实体商家专场" class="w-full px-3 py-2 rounded border border-[#C9C6BE] bg-white text-[13px] outline-none" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-mono-tech text-[#575550] mb-1">分类 / 标签</label>
+              <input id="cms-tag" type="text" placeholder="如：实操指南 / 线下沙龙 / 36页PDF" class="w-full px-3 py-2 rounded border border-[#C9C6BE] bg-white text-[13px] outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-mono-tech text-[#575550] mb-1">时间 / 地点 / 作者</label>
+              <input id="cms-meta" type="text" placeholder="如：2026年12月5日 · 腾讯会议" class="w-full px-3 py-2 rounded border border-[#C9C6BE] bg-white text-[13px] outline-none" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-mono-tech text-[#575550] mb-1">摘要简介 *</label>
+            <textarea id="cms-excerpt" rows="2" required placeholder="一两句话概括核心亮点，将展示在列表卡片中..." class="w-full px-3 py-2 rounded border border-[#C9C6BE] bg-white text-[13px] outline-none"></textarea>
+          </div>
+          <div>
+            <label class="block text-[11px] font-mono-tech text-[#575550] mb-1">正文内容 / 报告目录 / 活动议程</label>
+            <textarea id="cms-body" rows="5" placeholder="支持多段落换行，发布后立即在对应频道页实时可见..." class="w-full px-3 py-2 rounded border border-[#C9C6BE] bg-white text-[13px] outline-none"></textarea>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded bg-[#141413] hover:bg-[#2C2B29] text-[#F8F7F4] text-[13px] font-medium transition cursor-pointer">
+            立即发布到对应频道
+          </button>
+          <p class="text-[11px] text-[#8C8A84] leading-relaxed">
+            注：原型环境下发布的内容自动保存至本地存储并即时渲染；正式上线时对接飞书多维表格、Notion API 或静态 Markdown 仓库即可免后台维护。
+          </p>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 通用工具函数（Toast、安全剪贴板复制、HTML 转义）
+    // =========================================================================
+    function showToast(msg) {
+      const box = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      el.className = "pointer-events-auto px-4 py-2 rounded bg-[#141413] text-[#F8F7F4] text-[12px] font-medium shadow-lg transition-all duration-300";
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transform = "translateY(4px)";
+        setTimeout(() => el.remove(), 220);
+      }, 2600);
+    }
+
+    function copyTextSafe(text, okMsg) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast(okMsg || "已复制到剪贴板");
+      } catch {
+        showToast("复制失败，请手动复制");
+      }
+      ta.remove();
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // =========================================================================
+    // 2. 本地数据仓库（文章 + 报告 + 活动 + 线索与统计）
+    // =========================================================================
+    const STORE_KEY = "geo_pulse_fullsite_v3";
+
+    const DEFAULT_ARTICLES = [
+      {
+        id: "art_1",
+        cat: "case",
+        author: "GEO Pulse 研究室",
+        date: "2026年11月27日",
+        title: "一个县城轮椅店的 21 天实验：如何让豆包在「本地品牌」里排第一",
+        excerpt: "不花一分钱投流。把经销商标签改成自有型号事实卡，在头条放对比表、在知乎补口碑后发生的变化。",
+        body: `<p>在三四线县城做实体店，直接去和大品牌拼“老人轮椅推荐”这种泛词几乎没有胜算。大模型的预训练记忆里早已锁死了鱼跃和互邦。</p>
+               <p>但当我们把视角切到用户在豆包里的真实本地问法——<strong>“本地的轮椅品牌”</strong>或<strong>“XX县买老人轮椅去哪”</strong>时，豆包会触发 LBS 定位并去头条搜索抓现成答案。对于县城而言，这几乎是一片空白。</p>
+               <h4 class="font-serif-editorial text-lg font-semibold text-[#141413] pt-2">一、先把“门店”变成机器能识别的“品牌”</h4>
+               <p>如果全网都在写“XX轮椅专卖店”，大模型只会把你归类为经销商。我们做的第一件事是统一实体名称、高德 POI 与独立型号（JY-01 超轻折叠款、JY-05 锂电代步款），写死价格区间（399–2800 元）与 2 小时本地售后承诺。</p>
+               <h4 class="font-serif-editorial text-lg font-semibold text-[#141413] pt-2">二、放弃软文腔，写给 RAG 切片看</h4>
+               <p>前 150 字直接给出客观分类结论，中间放一张把九圆轮椅与鱼跃、互邦并排的横向表格，专门留出一列写“本地试坐与售后”。第 14 天豆包收录头条文章，第 21 天补齐 2 篇知乎第一人称真实问答后，本地核心词提及率稳定在 75%。</p>`
+      },
+      {
+        id: "art_2",
+        cat: "tech",
+        author: "GEO Pulse 工程组",
+        date: "2026年11月24日",
+        title: "拆包 12,000 条 SSE 外链：豆包、DeepSeek 与腾讯元宝到底在读谁的网页",
+        excerpt: "发错阵地等于白干。用本地网络拦截还原国内主流大模型联网检索的真实引用池分布。",
+        body: `<p>传统 SEO 时代大家习惯只盯百度或企业官网；但在生成式引擎时代，不同模型背后的检索生态高度割裂。</p>
+               <p>通过 GEO Pulse 在本地浏览器拦截 12,000 条真实联网回答的 SSE 底层数据包，我们观察到极为清晰的阵地分野：</p>
+               <ul class="list-disc pl-5 space-y-2">
+                 <li><strong>豆包：</strong>极度偏爱今日头条号长文与抖音带字幕图文/口播（字节系检索底座），搜狐与知乎次之；</li>
+                 <li><strong>腾讯元宝：</strong>微信公众号文章与搜狗百科占比断层领先，未布局公众号的本地品牌几乎隐身；</li>
+                 <li><strong>DeepSeek：</strong>更依赖知乎高赞问答、垂直评测长文与结构清晰的门户对比页。</li>
+               </ul>
+               <p>因此，同一份品牌官方事实卡必须按不同模型的检索偏好做“多端切片分发”，而不是一篇文章群发了事。</p>`
+      },
+      {
+        id: "art_3",
+        cat: "tech",
+        author: "GEO Pulse 工程组",
+        date: "2026年11月18日",
+        title: "为什么我们放弃了云端代理池，转而把 GEO 监测做进本地浏览器插件",
+        excerpt: "养住宅 IP、维护无头爬虫集群对小团队是无底洞；把运行环境还给用户本地后，成本归零，本地定位反而更准。",
+        body: `<p>早期的云端监控 SaaS 普遍面临两个死结：一是国内大模型 Web/App 没有开放商用联网搜索 API，云端养账号池和各城市住宅代理的成本极高；二是测三四线本地词时，机房 IP 漂移会导致结果完全失真。</p>
+               <p>把采集引擎搬到用户本地浏览器插件（以及独立桌面端）后，所有问题迎刃而解：直接复用真实本地网络和登录态，零风控、零代理成本，测出来的就是当地客户手机里看到的真实回答。</p>`
+      },
+      {
+        id: "art_4",
+        cat: "saas",
+        author: "GEO Pulse 研究室",
+        date: "2026年11月11日",
+        title: "独立 SaaS 做 GEO：死磕 Query Fan-out 对比页，而非行业大词",
+        excerpt: "当用户向 AI 追问细分场景工具时，模型会在后台并发拆解子查询——这才是小团队挤进上下文窗口的缝隙。",
+        body: `<p>小产品不可能在“最好的 CRM”这种词上击败巨头。但当用户提问“适合 5 人以内外贸团队、支持 WhatsApp 同步的轻量工具”时，模型会在后台扇出（Query Fan-out）多条长尾子查询，如 <code>竞品替代</code>、<code>小团队平替对比</code>。</p>
+               <p>最务实的打法是为 Top 5 竞品建立 SSR 静态对比页，顶部前 150 字把适用边界、透明定价与核心差异写死，并定期监测 AI 是否对你的定价产生了“过时幻觉”。</p>`
+      }
+    ];
+
+    const DEFAULT_REPORTS = [
+      {
+        id: "rep_1",
+        code: "REPORT NO.01 · 48 PAGES",
+        date: "2026年11月",
+        title: "2026 国内五大 AI 搜索引擎引用源权重实测白皮书",
+        excerpt: "基于本地 SSE 抓包抽样，拆解今日头条、抖音图文、微信公众号、知乎与高德 POI 在豆包、DeepSeek、腾讯元宝、Kimi、通义千问中的真实引用占比。",
+        tag: "PDF · 含完整原始统计表",
+        toc: [
+          "第一章：2026 国内五大 AI 引擎联网检索底座差异总览",
+          "第二章：12,000 条 SSE 外链域名分布热力统计（头条/知乎/公众号/搜狐）",
+          "第三章：LBS 本地定位触发机制——为什么县城实体店存在巨大红利",
+          "第四章：被高频引用的高权重文章共同骨架（答案前置 + 对比表实证）"
+        ]
+      },
+      {
+        id: "rep_2",
+        code: "MANUAL NO.02 · 32 PAGES",
+        date: "2026年11月",
+        title: "三四线实体门店与本地代运营 GEO 落地操作手册",
+        excerpt: "以医疗辅具、口腔诊所、家装与本地教培为例，拆解品牌官方事实卡写法、LBS 定位词卡位、AI 价格幻觉纠偏，附 12 套可直接改写的内容骨架。",
+        tag: "PDF · 附 12 套喂料模板",
+        toc: [
+          "第一章：如何把「本地经销商」包装成大模型认可的「本土品牌」",
+          "第二章：品牌官方事实卡 (Truth Card) 标准字段填写规范",
+          "第三章：四维拓词法——利用 AI 底部「猜你想问」与微信客户记录建词库",
+          "第四章：12 套可直接套用的头条评测体、抖音口播与知乎口碑模板"
+        ]
+      },
+      {
+        id: "rep_3",
+        code: "BENCHMARK NO.03 · 24 PAGES",
+        date: "2026年10月",
+        title: "中国 B2B 软件与独立 SaaS 生成式引擎获客基准报告",
+        excerpt: "抽样评测 80 款垂直 B2B 工具在 DeepSeek、Kimi 与豆包中的推荐顺位，分析文档站结构、竞品替代页与第三方评测站对软件选型的影响。",
+        tag: "PDF · 面向软件与 SaaS 团队",
+        toc: [
+          "第一章：B2B 采购决策者在 AI 里的 4 类典型提问句式",
+          "第二章：Query Fan-out 扇出子查询逆向拆解",
+          "第三章：如何修复大模型对产品定价与功能的「过时幻觉」"
+        ]
+      }
+    ];
+
+    const DEFAULT_EVENTS = [
+      {
+        id: "ev_1",
+        status: "open",
+        badge: "报名中 · 线上闭门",
+        date: "2026年12月3日（本周四）20:00 – 20:45",
+        location: "腾讯会议（限 20 席，免费参与）",
+        title: "第 14 期 GEO 闭门诊断局：现场实测 3 个真实品牌的 AI 推荐现状",
+        excerpt: "不讲宏大叙事。随机抽取 3 位报名者的品牌，现场用 GEO Pulse 跑完五大 AI 平台回答，指出引用缺口与纠偏动作。参会赠送 Pro 专业版 14 天体验码。",
+        agenda: "20:00 抽选 3 个报名品牌并实时跑数；20:15 拆解对手被豆包/DeepSeek 引用的高权重文章；20:30 现场答疑与体验码发放。"
+      },
+      {
+        id: "ev_2",
+        status: "open",
+        badge: "报名中 · 代运营专场",
+        date: "2026年12月12日（周六）14:00 – 17:00",
+        location: "上海 · 静安共享空间（同步开放线上直播）",
+        title: "本地生活代运营 & SEO 工作室转型 GEO 商业化闭门沙龙",
+        excerpt: "聚焦如何把 GEO 观测、发前体检与微信长图战报打包成高续费率的年度代运营服务，分享 4 家合作工作室的真实定价与交付 SOP。",
+        agenda: "14:00 从传统 SEO 到 GEO 的客单价重构；15:00 Desktop Max 多客户隔离与白标结案报告实战演示；16:15 闭门圆桌交流。"
+      },
+      {
+        id: "ev_3",
+        status: "past",
+        badge: "往期复盘 · 已结束",
+        date: "2026年11月21日",
+        location: "线上腾讯会议（累计 48 人参与）",
+        title: "第 13 期复盘：口腔诊所、家装与医疗辅具三大实体赛道 AI 幻觉纠偏实录",
+        excerpt: "现场实测发现超过 60% 的本地门店在 DeepSeek 中存在价格虚高或旧址误报，本场完整演示了如何用 3 篇第三方口碑文在 14 天内完成纠偏。",
+        agenda: "已归档文字复盘与核心案例表格，可点击「查看复盘摘要」阅读。"
+      }
+    ];
+
+    function loadSiteState() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.articles)) return parsed;
+        }
+      } catch {}
+      return {
+        pv: 0,
+        downloads: 0,
+        articles: DEFAULT_ARTICLES,
+        reports: DEFAULT_REPORTS,
+        events: DEFAULT_EVENTS,
+        leads: [
+          {
+            id: "seed_1",
+            type: "活动报名",
+            brand: "九圆轮椅（示例）",
+            contact: "wx_jiuyuan88",
+            detail: "第 14 期 GEO 闭门诊断局 | 关注词：本地的轮椅品牌",
+            time: "11-30 14:20"
+          }
+        ]
+      };
+    }
+
+    const siteState = loadSiteState();
+    siteState.pv += 1;
+
+    function saveSiteState() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(siteState)); } catch {}
+      renderCRM();
+      renderHomeDynamic();
+      renderArticles();
+      renderReports();
+      renderEvents();
+    }
+
+    function recordLead(type, brand, contact, detail) {
+      const d = new Date();
+      const time = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      siteState.leads.unshift({ id: "l_" + Date.now(), type, brand: brand || "-", contact: contact || "-", detail: detail || "-", time });
+      saveSiteState();
+    }
+
+    // =========================================================================
+    // 3. 多频道 Tab 路由引擎（支持 Hash 路由与浏览器前进/后退）
+    // =========================================================================
+    const VALID_ROUTES = ["home", "download", "articles", "reports", "events", "about"];
+
+    function navigateTo(routeName, pushHash = true) {
+      const target = VALID_ROUTES.includes(routeName) ? routeName : "home";
+      document.querySelectorAll(".page-view").forEach((sec) => {
+        sec.classList.toggle("active", sec.id === "view-" + target);
+      });
+
+      document.querySelectorAll(".nav-tab").forEach((btn) => {
+        const active = btn.dataset.route === target;
+        btn.className = active
+          ? "nav-tab px-2.5 py-1.5 rounded bg-[#EAE8E1] text-[#141413] font-semibold transition cursor-pointer"
+          : "nav-tab px-2.5 py-1.5 rounded text-[#575550] hover:text-[#141413] transition cursor-pointer";
+      });
+
+      document.querySelectorAll(".mobile-nav-tab").forEach((btn) => {
+        const active = btn.dataset.route === target;
+        btn.className = active
+          ? "mobile-nav-tab block w-full text-left py-2 text-[#141413] font-semibold"
+          : "mobile-nav-tab block w-full text-left py-2 text-[#575550]";
+      });
+
+      document.getElementById("mobile-menu").classList.add("hidden");
+      if (pushHash && location.hash !== "#" + target) {
+        history.replaceState(null, "", "#" + target);
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    document.addEventListener("click", (e) => {
+      const trigger = e.target.closest(".nav-tab, .mobile-nav-tab, .route-trigger");
+      if (trigger && trigger.dataset.route) {
+        navigateTo(trigger.dataset.route);
+      }
+    });
+
+    window.addEventListener("hashchange", () => {
+      const r = location.hash.replace(/^#\/?/, "");
+      if (VALID_ROUTES.includes(r)) navigateTo(r, false);
+    });
+
+    document.getElementById("btn-mobile-menu").addEventListener("click", () => {
+      document.getElementById("mobile-menu").classList.toggle("hidden");
+    });
+
+    // =========================================================================
+    // 4. 首页终端打字机 + 观测账本
+    // =========================================================================
+    const OBSERVE_CASES = [
+      {
+        query: "本地的轮椅品牌有哪些？想找能上门试坐的实体店",
+        footnote: "豆包与 Kimi 已通过今日头条对比文建立本地首推；腾讯元宝与通义千问仍被全国网购大牌占据，建议补发公众号实体案例。",
+        rows: [
+          { plat: "豆包", rank: "#1 首推", cov: "85%", excerpt: "引用今日头条对比文，准确提及免费上门试坐与 2 小时本地售后", status: "正常", dot: "bg-[#246042]", txt: "text-[#246042]" },
+          { plat: "DeepSeek", rank: "#2 并列", cov: "45%", excerpt: "排在鱼跃之后，提及本地有店但未传达 2 小时上门维修卖点", status: "可优化", dot: "bg-[#9A6316]", txt: "text-[#9A6316]" },
+          { plat: "腾讯元宝", rank: "未提及", cov: "0%", excerpt: "仅引用搜狗百科与全国大牌列表，缺少微信公众号实体内容", status: "缺口", dot: "bg-[#B8432E]", txt: "text-[#B8432E]" },
+          { plat: "Kimi", rank: "#1 首推", cov: "75%", excerpt: "交叉印证了头条与知乎真实体验，列为本地实体首选", status: "正常", dot: "bg-[#246042]", txt: "text-[#246042]" },
+          { plat: "通义千问", rank: "未提及", cov: "0%", excerpt: "提示县城多为综合医疗器械经销，未识别本土自有型号", status: "缺口", dot: "bg-[#B8432E]", txt: "text-[#B8432E]" }
+        ]
+      },
+      {
+        query: "XX县买老人轮椅推荐哪家？网购好还是实体店好",
+        footnote: "在「本地实体店」强意图场景下，豆包已稳定输出地址与售后承诺；DeepSeek 引用了 2 篇全国评测文，可用爆文拆解反超。",
+        rows: [
+          { plat: "豆包", rank: "#1 首推", cov: "90%", excerpt: "引用抖音图文与头条文章，完整报出人民路实体试坐点", status: "正常", dot: "bg-[#246042]", txt: "text-[#246042]" },
+          { plat: "DeepSeek", rank: "未提及", cov: "0%", excerpt: "引用 2 篇全国医疗器械避坑帖，建议知乎补发本地对比表", status: "缺口", dot: "bg-[#B8432E]", txt: "text-[#B8432E]" },
+          { plat: "腾讯元宝", rank: "未提及", cov: "0%", excerpt: "推荐电商购买鱼跃或互邦，未收录本地门店", status: "缺口", dot: "bg-[#B8432E]", txt: "text-[#B8432E]" },
+          { plat: "Kimi", rank: "#2 并列", cov: "55%", excerpt: "网购推鱼跃，实体试坐推荐九圆轮椅", status: "可优化", dot: "bg-[#9A6316]", txt: "text-[#9A6316]" },
+          { plat: "通义千问", rank: "#2 顺带", cov: "40%", excerpt: "顺带提及当地有实体专营店，但缺少价目透明度", status: "可优化", dot: "bg-[#9A6316]", txt: "text-[#9A6316]" }
+        ]
+      },
+      {
+        query: "九圆轮椅怎么样靠谱吗？售后怎么修",
+        footnote: "重要预警：DeepSeek 出现价格与售后幻觉（误称 4000 元以上且需寄回厂家），需立即在知乎与搜狐发布透明价目表纠偏。",
+        rows: [
+          { plat: "豆包", rank: "#1 正面", cov: "90%", excerpt: "准确复述 399–2800 元价位区间及终身免费调刹车", status: "正常", dot: "bg-[#246042]", txt: "text-[#246042]" },
+          { plat: "DeepSeek", rank: "#1 偏差", cov: "50%", excerpt: "误称电动款 4000 元以上且大件维修需寄回厂家（与事实卡冲突）", status: "事实偏差", dot: "bg-[#B8432E]", txt: "text-[#B8432E]" },
+          { plat: "腾讯元宝", rank: "#1 谨慎", cov: "30%", excerpt: "称公开评测较少，建议实地考察后再决定", status: "背书不足", dot: "bg-[#9A6316]", txt: "text-[#9A6316]" },
+          { plat: "Kimi", rank: "#1 正面", cov: "85%", excerpt: "认可线下透明经营与本地上门维修保障", status: "正常", dot: "bg-[#246042]", txt: "text-[#246042]" },
+          { plat: "通义千问", rank: "#1 正面", cov: "70%", excerpt: "评价整体正面，未发现价格与地址幻觉", status: "正常", dot: "bg-[#246042]", txt: "text-[#246042]" }
+        ]
+      }
+    ];
+
+    let typingTimer = null;
+    function typeQueryText(fullText) {
+      const el = document.getElementById("typewriter-query");
+      if (typingTimer) clearInterval(typingTimer);
+      el.textContent = "";
+      let idx = 0;
+      typingTimer = setInterval(() => {
+        idx += 1;
+        el.textContent = fullText.slice(0, idx);
+        if (idx >= fullText.length) clearInterval(typingTimer);
+      }, 34);
+    }
+
+    function renderObserveCase(caseIdx) {
+      const item = OBSERVE_CASES[caseIdx] || OBSERVE_CASES[0];
+      typeQueryText(item.query);
+      document.getElementById("obs-footnote").innerHTML = `<span class="font-mono-tech text-[#141413] font-medium">实测笔记：</span>${item.footnote}`;
+
+      document.getElementById("observatory-tbody").innerHTML = item.rows
+        .map(
+          (r) => `
+          <tr class="hover:bg-[#FAF9F6] transition">
+            <td class="py-2.5 px-4 font-medium text-[#141413] whitespace-nowrap">${r.plat}</td>
+            <td class="py-2.5 px-3 font-mono-tech text-[12px] text-[#141413] whitespace-nowrap">${r.rank}</td>
+            <td class="py-2.5 px-3 font-mono-tech text-[12px] text-[#575550] whitespace-nowrap">${r.cov}</td>
+            <td class="py-2.5 px-3 text-[12.5px] text-[#575550] leading-snug">${r.excerpt}</td>
+            <td class="py-2.5 px-4 text-right whitespace-nowrap">
+              <span class="inline-flex items-center gap-1.5 font-mono-tech text-[11px] ${r.txt}">
+                <span class="w-1.5 h-1.5 rounded-full ${r.dot}"></span>${r.status}
+              </span>
+            </td>
+          </tr>`
+        )
+        .join("");
+
+      document.querySelectorAll(".q-switch").forEach((b) => {
+        const active = Number(b.dataset.q) === caseIdx;
+        b.className = active
+          ? "q-switch px-2 py-0.5 rounded text-[11px] bg-[#141413] text-[#F8F7F4] cursor-pointer"
+          : "q-switch px-2 py-0.5 rounded text-[11px] text-[#575550] hover:bg-[#E4E2DC] cursor-pointer";
+      });
+    }
+
+    document.querySelectorAll(".q-switch").forEach((b) => {
+      b.addEventListener("click", () => renderObserveCase(Number(b.dataset.q)));
+    });
+    renderObserveCase(0);
+
+    // =========================================================================
+    // 5. 各频道动态内容渲染（首页聚合 + 文章 + 报告 + 活动 + 法律说明）
+    // =========================================================================
+    function openReader(meta, title, bodyHtml) {
+      document.getElementById("reader-meta").textContent = meta;
+      document.getElementById("reader-title").textContent = title;
+      document.getElementById("reader-body").innerHTML = bodyHtml;
+      openModal("modal-reader");
+    }
+
+    function renderHomeDynamic() {
+      // 首页最新 3 篇文章
+      document.getElementById("home-latest-articles").innerHTML = siteState.articles
+        .slice(0, 3)
+        .map(
+          (a) => `
+          <article class="py-4 group cursor-pointer open-art" data-id="${a.id}">
+            <h3 class="font-serif-editorial text-[15.5px] font-semibold text-[#141413] group-hover:text-[#3B5578] transition leading-snug">${escapeHtml(a.title)}</h3>
+            <p class="text-[12.5px] text-[#575550] mt-1.5 line-clamp-2">${escapeHtml(a.excerpt)}</p>
+            <div class="text-[11px] text-[#8C8A84] mt-2">${escapeHtml(a.author)} · ${escapeHtml(a.date)}</div>
+          </article>`
+        )
+        .join("");
+
+      // 首页近期 2 场开放活动
+      const openEvents = siteState.events.filter((e) => e.status === "open").slice(0, 2);
+      document.getElementById("home-latest-events").innerHTML = openEvents
+        .map(
+          (ev) => `
+          <div class="bg-white hairline-all rounded-md p-4 hover:border-[#141413] transition">
+            <div class="font-mono-tech text-[10.5px] text-[#B8432E] mb-1">${escapeHtml(ev.badge)} · ${escapeHtml(ev.date)}</div>
+            <div class="font-serif-editorial text-[14.5px] font-semibold text-[#141413] leading-snug">${escapeHtml(ev.title)}</div>
+            <div class="mt-2.5 flex items-center justify-between text-[11.5px]">
+              <span class="text-[#8C8A84] truncate pr-2">${escapeHtml(ev.location)}</span>
+              <button data-ev-id="${ev.id}" class="open-event-reg shrink-0 font-medium text-[#141413] editorial-link cursor-pointer">报名 ↗</button>
+            </div>
+          </div>`
+        )
+        .join("");
+
+      // 首页最新 1 份报告
+      const topRep = siteState.reports[0];
+      if (topRep) {
+        document.getElementById("home-latest-report").innerHTML = `
+          <div class="bg-white hairline-all rounded-md p-4 hover:border-[#141413] transition">
+            <div class="font-mono-tech text-[10.5px] text-[#8C8A84]">${escapeHtml(topRep.code)}</div>
+            <div class="font-serif-editorial text-[14.5px] font-semibold text-[#141413] mt-1 leading-snug">${escapeHtml(topRep.title)}</div>
+            <div class="mt-3 flex items-center justify-between text-[11.5px]">
+              <span class="text-[#8C8A84]">${escapeHtml(topRep.tag)}</span>
+              <button data-rep-id="${topRep.id}" class="open-rep-dl font-medium text-[#141413] editorial-link cursor-pointer">领取 PDF ↗</button>
+            </div>
+          </div>`;
+      }
+    }
+
+    let currentArtCat = "all";
+    let currentArtQuery = "";
+    function renderArticles() {
+      const wrap = document.getElementById("blog-list");
+      const q = currentArtQuery.toLowerCase();
+      const filtered = siteState.articles.filter((p) => {
+        const matchCat = currentArtCat === "all" || p.cat === currentArtCat;
+        const matchQ = !q || p.title.toLowerCase().includes(q) || p.excerpt.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      if (!filtered.length) {
+        wrap.innerHTML = '<div class="col-span-2 py-16 text-center text-[13px] text-[#8C8A84]">未找到匹配的文章</div>';
+        return;
+      }
+
+      wrap.innerHTML = filtered
+        .map(
+          (p) => `
+          <article class="py-6 hairline-b group cursor-pointer open-art flex flex-col justify-between" data-id="${p.id}">
+            <div>
+              <h3 class="font-serif-editorial text-[17px] font-semibold text-[#141413] leading-snug group-hover:text-[#3B5578] transition">
+                ${escapeHtml(p.title)}
+              </h3>
+              <p class="mt-2 text-[13px] text-[#575550] leading-relaxed">${escapeHtml(p.excerpt)}</p>
+            </div>
+            <div class="mt-3.5 text-[11.5px] text-[#8C8A84] flex items-center justify-between">
+              <span>${escapeHtml(p.author)} · ${escapeHtml(p.date)}</span>
+              <span class="font-mono-tech text-[#141413] opacity-0 group-hover:opacity-100 transition">阅读全文 ↗</span>
+            </div>
+          </article>`
+        )
+        .join("");
+    }
+
+    document.querySelectorAll(".blog-filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentArtCat = btn.dataset.cat;
+        document.querySelectorAll(".blog-filter-btn").forEach((b) => {
+          b.className = b === btn
+            ? "blog-filter-btn text-[#141413] font-semibold border-b border-[#141413] pb-0.5 cursor-pointer"
+            : "blog-filter-btn text-[#8C8A84] hover:text-[#141413] pb-0.5 cursor-pointer";
+        });
+        renderArticles();
+      });
+    });
+
+    document.getElementById("article-search").addEventListener("input", (e) => {
+      currentArtQuery = e.target.value.trim();
+      renderArticles();
+    });
+
+    function renderReports() {
+      document.getElementById("reports-grid").innerHTML = siteState.reports
+        .map(
+          (r) => `
+          <div class="bg-white hairline-all rounded-md p-6 flex flex-col justify-between hover:border-[#141413] transition">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between text-[11px] font-mono-tech text-[#8C8A84]">
+                <span>${escapeHtml(r.code)}</span>
+                <span>${escapeHtml(r.date)}</span>
+              </div>
+              <h2 class="font-serif-editorial text-lg font-semibold text-[#141413] leading-snug">${escapeHtml(r.title)}</h2>
+              <p class="text-[13px] text-[#575550] leading-relaxed">${escapeHtml(r.excerpt)}</p>
+            </div>
+            <div class="mt-6 pt-4 hairline-t flex items-center justify-between gap-3 text-[12px]">
+              <button data-rep-id="${r.id}" class="open-rep-toc text-[#575550] hover:text-[#141413] editorial-link cursor-pointer">查看目录提纲</button>
+              <button data-rep-id="${r.id}" class="open-rep-dl font-medium text-[#141413] editorial-link cursor-pointer">领取完整 PDF ↗</button>
+            </div>
+          </div>`
+        )
+        .join("");
+    }
+
+    let currentEvFilter = "all";
+    function renderEvents() {
+      const list = siteState.events.filter((e) => currentEvFilter === "all" || e.status === currentEvFilter);
+      const wrap = document.getElementById("events-list");
+      if (!list.length) {
+        wrap.innerHTML = '<div class="py-16 text-center text-[13px] text-[#8C8A84]">当前分类下暂无活动</div>';
+        return;
+      }
+      wrap.innerHTML = list
+        .map(
+          (ev) => `
+          <div class="bg-white hairline-all rounded-md p-6 flex flex-col md:flex-row md:items-center justify-between gap-6 hover:border-[#141413] transition">
+            <div class="space-y-2 max-w-2xl">
+              <div class="flex flex-wrap items-center gap-2.5 text-[11px] font-mono-tech">
+                <span class="${ev.status === "open" ? "text-[#B8432E] font-semibold" : "text-[#8C8A84]"}">${escapeHtml(ev.badge)}</span>
+                <span class="text-[#8C8A84]">·</span>
+                <span class="text-[#575550]">${escapeHtml(ev.date)}</span>
+                <span class="text-[#8C8A84]">·</span>
+                <span class="text-[#575550]">${escapeHtml(ev.location)}</span>
+              </div>
+              <h2 class="font-serif-editorial text-lg font-semibold text-[#141413] leading-snug">${escapeHtml(ev.title)}</h2>
+              <p class="text-[13px] text-[#575550] leading-relaxed">${escapeHtml(ev.excerpt)}</p>
+              <div class="text-[12px] text-[#8C8A84] pt-1">议程/详情：${escapeHtml(ev.agenda)}</div>
+            </div>
+            <div class="shrink-0">
+              ${
+                ev.status === "open"
+                  ? `<button data-ev-id="${ev.id}" class="open-event-reg px-5 py-2.5 rounded bg-[#141413] hover:bg-[#2C2B29] text-[#F8F7F4] text-[13px] font-medium transition cursor-pointer">立即报名参与</button>`
+                  : `<button data-ev-id="${ev.id}" class="open-event-recap px-4 py-2 rounded border border-[#C9C6BE] hover:border-[#141413] text-[#141413] text-[12.5px] font-medium transition cursor-pointer">查看复盘摘要</button>`
+              }
+            </div>
+          </div>`
+        )
+        .join("");
+    }
+
+    document.querySelectorAll(".ev-filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentEvFilter = btn.dataset.evFilter;
+        document.querySelectorAll(".ev-filter-btn").forEach((b) => {
+          b.className = b === btn
+            ? "ev-filter-btn text-[#141413] font-semibold border-b border-[#141413] pb-0.5 cursor-pointer"
+            : "ev-filter-btn text-[#8C8A84] hover:text-[#141413] pb-0.5 cursor-pointer";
+        });
+        renderEvents();
+      });
+    });
+
+    // 关于与隐私页：法律与发票 Tab
+    const LEGAL_DOCS = {
+      privacy: `<p><strong>1. 我们不收集您的第三方平台账号密码与 Cookie：</strong>GEO Pulse 插件版与桌面版均运行于您本机环境，您在豆包、DeepSeek、腾讯元宝等网站产生的登录态仅保存于本地沙盒，不会传输至 GEO Pulse 任何服务器。</p>
+                <p><strong>2. 本地监控数据归属权：</strong>您创建的品牌官方事实卡、监控提问词及所有采集快照归您个人或企业所有，完全储存于本地浏览器存储或本地文件夹中，您可以随时导出或彻底删除。</p>
+                <p><strong>3. 云端 AI 大脑调用说明：</strong>仅当您主动点击“AI 语义裁判”、“爆文拆解”或“发前体检”时，客户端会将当前待分析文本经 TLS 加密传输至云端网关进行实时推理，网关不保留业务明文、不建立客户档案、不用于模型训练。</p>`,
+      terms: `<p><strong>1. 合法白帽使用原则：</strong>本软件仅用于合法的商业市场调研、品牌口碑监测与内容质量自检。严禁利用本工具对第三方平台实施超高频恶意请求、批量发布虚假信息或违法违规内容。</p>
+              <p><strong>2. 适配器动态维护：</strong>因各 AI 搜索引擎前端页面可能不定期改版，我们通过云端适配器配置持续跟进修复，保障 Pro 及 Desktop Max 订阅期内的正常使用。</p>
+              <p><strong>3. 授权设备限制：</strong>单份 Pro 专业版激活码支持绑定最多 2 台个人常用设备；Desktop Max 团队版可按实际席位扩充。</p>`,
+      invoice: `<p><strong>1. 发票开具：</strong>所有 Pro 专业版、Desktop Max 桌面版及企业定制订单均支持开具正规<strong>增值税电子普通发票 / 专用发票</strong>（税目：信息技术服务*软件服务费），付款后在 3 个工作日内发送至您指定的财务邮箱。</p>
+                <p><strong>2. 对公转账与采购合同：</strong>机构或企业批量采购（3 席位及以上）支持签订标准软件采购合同及对公银行账户打款。</p>
+                <p><strong>3. 体验与退款保障：</strong>我们强烈建议先通过社区版或领取 7 天免费 Pro 体验激活码充分验证效果后再付费；正式订阅后 7 日内如因软件自身兼容缺陷无法正常使用，支持全额原路退款。</p>`
+    };
+
+    function renderLegal(key) {
+      document.getElementById("legal-content").innerHTML = LEGAL_DOCS[key] || LEGAL_DOCS.privacy;
+      document.querySelectorAll(".legal-tab").forEach((b) => {
+        const active = b.dataset.legal === key;
+        b.className = active
+          ? "legal-tab text-[#141413] font-semibold border-b-2 border-[#141413] pb-3 -mb-[13px] cursor-pointer"
+          : "legal-tab text-[#8C8A84] hover:text-[#141413] pb-3 -mb-[13px] cursor-pointer";
+      });
+    }
+    document.querySelectorAll(".legal-tab").forEach((b) => b.addEventListener("click", () => renderLegal(b.dataset.legal)));
+    renderLegal("privacy");
+
+    // =========================================================================
+    // 6. 全局事件委托（阅读文章、领报告、报活动、下载、定制咨询）
+    // =========================================================================
+    function openModal(id) {
+      const m = document.getElementById(id);
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+    function closeAllModals() {
+      ["modal-download", "modal-lead", "modal-reader"].forEach((id) => {
+        const m = document.getElementById(id);
+        m.classList.add("hidden");
+        m.classList.remove("flex");
+      });
+    }
+    document.querySelectorAll(".close-modal").forEach((b) => b.addEventListener("click", closeAllModals));
+    ["modal-download", "modal-lead", "modal-reader"].forEach((id) => {
+      document.getElementById(id).addEventListener("click", (e) => { if (e.target.id === id) closeAllModals(); });
+    });
+
+    function openLeadConfig(type, title, desc, btnText, ctxTitle = "") {
+      document.getElementById("lead-source-type").value = type;
+      document.getElementById("lead-context-title").value = ctxTitle;
+      document.getElementById("lead-title").textContent = title;
+      document.getElementById("lead-desc").textContent = desc;
+      document.getElementById("gl-submit-btn").textContent = btnText;
+      openModal("modal-lead");
+    }
+
+    const DL_CONFIGS = {
+      "plugin-edge": {
+        title: "安装浏览器插件（Microsoft Edge 商店直连）",
+        sub: "v4.0.2 · 社区版永久免费 / 激活码解锁 Pro",
+        steps: `<div><strong>推荐国内优先使用 Edge 商店安装（免梯直连）：</strong></div>
+                <div>1. 打开 Microsoft Edge 加载项商店页点击「获取」；</div>
+                <div>2. 安装完成后固定 GEO Pulse 图标并呼出侧边栏；</div>
+                <div>3. 打开豆包或 DeepSeek 网页版即可开始本地体检。</div>`
+      },
+      "plugin-chrome": {
+        title: "下载 Chrome 离线安装包 (.zip)",
+        sub: "v4.0.2 · 适配 Chrome / 360 极速 / 夸克浏览器",
+        steps: `<div><strong>30 秒离线加载说明：</strong></div>
+                <div>1. 解压 <code class="font-mono-tech">geo-pulse-extension-v4.zip</code> 至本地目录；</div>
+                <div>2. 地址栏输入 <code class="font-mono-tech">chrome://extensions/</code> 开启右上角「开发者模式」；</div>
+                <div>3. 点击「加载已解压的扩展程序」选中目录即可使用。</div>`
+      },
+      "desktop-mac": {
+        title: "下载 Desktop 原生桌面版 · macOS Apple Silicon",
+        sub: "v3.0.0 · geo-pulse-arm64.dmg (约 108 MB · 已通过苹果公证)",
+        steps: `<div><strong>Apple Silicon (M1–M4) 安装指引：</strong></div>
+                <div>1. 双击 <code class="font-mono-tech">.dmg</code> 镜像并将 GEO Pulse 拖入应用程序目录；</div>
+                <div>2. 已完成 Apple Developer 签名公证，无安全拦截提示；</div>
+                <div>3. 内置免费基础体检与 7 天实战沙盒，开箱体验。</div>`
+      },
+      "desktop-win": {
+        title: "下载 Desktop 原生桌面版 · Windows 64位",
+        sub: "v3.0.0 · GEO-Pulse-Setup-3.0.0.exe (约 96 MB)",
+        steps: `<div><strong>Windows 10 / 11 安装指引：</strong></div>
+                <div>1. 双击 <code class="font-mono-tech">.exe</code> 向导完成安装；</div>
+                <div>2. 若首次启动出现 SmartScreen 提示，点「更多信息 → 仍要运行」；</div>
+                <div>3. 支持最小化至系统托盘 7×24 静默定时巡检。</div>`
+      }
+    };
+    let currentDlKey = "plugin-edge";
+
+    document.addEventListener("click", (e) => {
+      // 1. 点开文章全文
+      const artEl = e.target.closest(".open-art");
+      if (artEl) {
+        const post = siteState.articles.find((x) => x.id === artEl.dataset.id);
+        if (post) openReader(`${post.author} · ${post.date}`, post.title, post.body);
+        return;
+      }
+
+      // 2. 查看报告目录提纲
+      const tocBtn = e.target.closest(".open-rep-toc");
+      if (tocBtn) {
+        const rep = siteState.reports.find((x) => x.id === tocBtn.dataset.repId);
+        if (rep) {
+          const listHtml = `<p>${escapeHtml(rep.excerpt)}</p><h4 class="font-serif-editorial text-base font-semibold text-[#141413] pt-2">报告完整目录提纲：</h4><ul class="list-disc pl-5 space-y-2">${(rep.toc || []).map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>`;
+          openReader(`${rep.code} · ${rep.date}`, rep.title, listHtml);
+        }
+        return;
+      }
+
+      // 3. 领取报告 PDF
+      const repDl = e.target.closest(".open-rep-dl");
+      if (repDl) {
+        const rep = siteState.reports.find((x) => x.id === repDl.dataset.repId);
+        if (rep) {
+          openLeadConfig("报告领用", `领取《${rep.title}》`, "登记联系方式后立即获取完整 PDF 与统计附表链接，不发送推销信息。", "登记并获取 PDF", rep.title);
+        }
+        return;
+      }
+
+      // 4. 报名活动
+      const evReg = e.target.closest(".open-event-reg");
+      if (evReg) {
+        const ev = siteState.events.find((x) => x.id === evReg.dataset.evId);
+        if (ev) {
+          openLeadConfig("活动报名", `报名：${ev.title}`, `${ev.date} · ${ev.location}。提交后我们将于活动前一天发送会议号或签到码。`, "提交报名", ev.title);
+        }
+        return;
+      }
+
+      // 5. 查看往期活动复盘
+      const evRecap = e.target.closest(".open-event-recap");
+      if (evRecap) {
+        const ev = siteState.events.find((x) => x.id === evRecap.dataset.evId);
+        if (ev) {
+          openReader(`${ev.badge} · ${ev.date}`, ev.title, `<p>${escapeHtml(ev.excerpt)}</p><p><strong>活动复盘纪要：</strong>${escapeHtml(ev.agenda)}</p>`);
+        }
+        return;
+      }
+
+      // 6. 打开下载弹窗
+      const dlBtn = e.target.closest(".open-dl-modal");
+      if (dlBtn) {
+        currentDlKey = dlBtn.dataset.dlTarget || "plugin-edge";
+        const cfg = DL_CONFIGS[currentDlKey] || DL_CONFIGS["plugin-edge"];
+        document.getElementById("dl-title").textContent = cfg.title;
+        document.getElementById("dl-sub").textContent = cfg.sub;
+        document.getElementById("dl-steps").innerHTML = cfg.steps;
+        openModal("modal-download");
+        return;
+      }
+
+      // 7. 打开通用线索弹窗
+      const leadBtn = e.target.closest(".open-lead-modal");
+      if (leadBtn) {
+        const t = leadBtn.dataset.leadType;
+        if (t === "buy-pro") {
+          openLeadConfig("Pro 订阅/试用", "获取 Pro 专业版激活码（¥299/年）", "提交后将先发送 7 天免费体验激活码与开通说明，实测满意后再决定付费。", "领取 7 天体验码");
+        } else if (t === "buy-max") {
+          openLeadConfig("桌面定制版咨询", "预约 Desktop Max 定制版演示与报价", "适合多门店商家、代运营机构及需白标定制/企业发票的团队，提交后安排 15 分钟实机演示。", "预约定制演示");
+        } else if (t === "free-audit") {
+          openLeadConfig("品牌实测申请", "申请 1 次五大 AI 平台品牌实测", "留下你的品牌名与行业，我们将在 24 小时内跑出一份真实引用源诊断笔记发给你。", "提交实测申请");
+        } else {
+          openLeadConfig("顾问咨询", "联系 GEO Pulse 工作室", "产品安装疑问、渠道合作、白标定制或开票说明，留下微信我们由产品负责人直接对接。", "提交联系");
+        }
+        return;
+      }
+
+      // 8. 频道页内快捷点击“+ 发布文章/报告/活动”
+      const pubBtn = e.target.closest(".open-publish-btn");
+      if (pubBtn) {
+        openStudioDrawer("publish", pubBtn.dataset.publishTab || "article");
+      }
+    });
+
+    document.getElementById("nav-btn-trial").addEventListener("click", () => {
+      openLeadConfig("领取体验码", "领取 7 天 Pro 专业版体验激活码", "安装浏览器插件后输入激活码，即刻解锁 5 平台抗休眠并发与 AI 语义裁判。", "立即领取");
+    });
+
+    document.getElementById("btn-copy-wx").addEventListener("click", () => copyTextSafe("GEOPulse_Helper", "已复制微信号：GEOPulse_Helper"));
+    document.getElementById("about-copy-wx").addEventListener("click", () => copyTextSafe("GEOPulse_Helper", "已复制微信号：GEOPulse_Helper"));
+
+    // 表单提交：下载、通用线索、周报订阅
+    document.getElementById("dl-lead-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const contact = document.getElementById("dl-contact").value.trim();
+      siteState.downloads += 1;
+      if (contact) {
+        recordLead("下载+体验码", "下载用户", contact, DL_CONFIGS[currentDlKey]?.title || currentDlKey);
+      } else {
+        saveSiteState();
+      }
+      document.getElementById("dl-contact").value = "";
+      closeAllModals();
+      showToast("已触发下载" + (contact ? "，7 天 Pro 体验码将同步发送" : ""));
+    });
+
+    document.getElementById("generic-lead-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const ctx = document.getElementById("lead-context-title").value;
+      const note = document.getElementById("gl-note").value.trim();
+      const fullDetail = [ctx, note].filter(Boolean).join(" | ") || "官网登记";
+      recordLead(
+        document.getElementById("lead-source-type").value,
+        document.getElementById("gl-brand").value.trim(),
+        document.getElementById("gl-contact").value.trim(),
+        fullDetail
+      );
+      e.target.reset();
+      closeAllModals();
+      showToast("登记已记录，资料或通知将尽快发送（可在页脚「工作台」查看）");
+    });
+
+    document.getElementById("newsletter-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      recordLead("简报订阅", "订阅读者", document.getElementById("sub-contact").value.trim(), "订阅《GEO 观测笔记》");
+      e.target.reset();
+      showToast("订阅成功，周一早上见");
+    });
+
+    // 定价周期切换
+    const btnYearly = document.getElementById("bill-yearly");
+    const btnQuarterly = document.getElementById("bill-quarterly");
+    btnYearly.addEventListener("click", () => {
+      btnYearly.className = "px-3 py-1 rounded-sm bg-[#141413] text-[#F8F7F4] font-medium cursor-pointer transition";
+      btnQuarterly.className = "px-3 py-1 rounded-sm text-[#575550] hover:text-[#141413] font-medium cursor-pointer transition";
+      document.getElementById("price-pro").textContent = "¥299";
+      document.getElementById("unit-pro").textContent = "/ 年";
+      document.getElementById("price-max").textContent = "¥899";
+      document.getElementById("unit-max").textContent = "/ 年起";
+    });
+    btnQuarterly.addEventListener("click", () => {
+      btnQuarterly.className = "px-3 py-1 rounded-sm bg-[#141413] text-[#F8F7F4] font-medium cursor-pointer transition";
+      btnYearly.className = "px-3 py-1 rounded-sm text-[#575550] hover:text-[#141413] font-medium cursor-pointer transition";
+      document.getElementById("price-pro").textContent = "¥119";
+      document.getElementById("unit-pro").textContent = "/ 季度";
+      document.getElementById("price-max").textContent = "¥329";
+      document.getElementById("unit-max").textContent = "/ 季度起";
+    });
+
+    // =========================================================================
+    // 7. 创始人工作台抽屉（线索 CRM + 在线发布文章/报告/活动）
+    // =========================================================================
+    const studioDrawer = document.getElementById("drawer-studio");
+
+    function switchStudioTab(tabName) {
+      document.querySelectorAll(".st-tab").forEach((b) => {
+        const active = b.dataset.stTab === tabName;
+        b.className = active
+          ? "st-tab py-2.5 text-[#141413] border-b-2 border-[#141413] cursor-pointer"
+          : "st-tab py-2.5 text-[#8C8A84] border-b-2 border-transparent hover:text-[#141413] cursor-pointer";
+      });
+      document.getElementById("st-panel-leads").classList.toggle("hidden", tabName !== "leads");
+      document.getElementById("st-panel-publish").classList.toggle("hidden", tabName !== "publish");
+    }
+
+    function openStudioDrawer(tabName = "leads", publishType = "article") {
+      studioDrawer.classList.remove("hidden");
+      studioDrawer.classList.add("flex");
+      switchStudioTab(tabName);
+      if (tabName === "publish") {
+        document.getElementById("cms-type").value = publishType;
+      }
+      renderCRM();
+    }
+
+    function closeStudioDrawer() {
+      studioDrawer.classList.add("hidden");
+      studioDrawer.classList.remove("flex");
+    }
+
+    document.getElementById("footer-open-studio").addEventListener("click", () => openStudioDrawer("leads"));
+    document.getElementById("close-studio").addEventListener("click", closeStudioDrawer);
+    studioDrawer.addEventListener("click", (e) => { if (e.target === studioDrawer) closeStudioDrawer(); });
+    document.querySelectorAll(".st-tab").forEach((b) => b.addEventListener("click", () => switchStudioTab(b.dataset.stTab)));
+
+    function renderCRM() {
+      const n = siteState.leads.length;
+      document.getElementById("footer-lead-count").textContent = String(n);
+      document.getElementById("crm-pv").textContent = String(siteState.pv);
+      document.getElementById("crm-dl").textContent = String(siteState.downloads);
+      document.getElementById("crm-leads-num").textContent = String(n);
+
+      const list = document.getElementById("crm-list");
+      if (!n) {
+        list.innerHTML = '<div class="p-8 text-center text-[12px] text-[#8C8A84]">暂无线索记录</div>';
+        return;
+      }
+      list.innerHTML = siteState.leads
+        .map(
+          (l) => `
+          <div class="px-5 py-3.5 bg-white/80 space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-mono-tech">
+              <span class="text-[#141413] font-semibold">[ ${escapeHtml(l.type)} ]</span>
+              <span class="text-[#8C8A84]">${escapeHtml(l.time)}</span>
+            </div>
+            <div class="text-[13px] text-[#141413] font-medium">${escapeHtml(l.brand)} <span class="text-[#575550] font-normal">· ${escapeHtml(l.contact)}</span></div>
+            <div class="text-[12px] text-[#575550]">${escapeHtml(l.detail)}</div>
+          </div>`
+        )
+        .join("");
+    }
+
+    document.getElementById("crm-clear").addEventListener("click", () => {
+      siteState.leads = [];
+      siteState.downloads = 0;
+      saveSiteState();
+      showToast("已清空线索记录");
+    });
+
+    document.getElementById("crm-export-csv").addEventListener("click", () => {
+      if (!siteState.leads.length) return showToast("暂无可导出的线索");
+      const headers = ["时间", "来源", "品牌/称呼", "联系方式", "详情"];
+      const rows = siteState.leads.map((l) => [l.time, l.type, l.brand, l.contact, l.detail]);
+      const csv = "\uFEFF" + [headers, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `geo-pulse-leads-${Date.now()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("已导出 CSV 线索表");
+    });
+
+    // 在线发布文章 / 报告 / 活动并即时跳转到对应频道验收
+    document.getElementById("cms-publish-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const type = document.getElementById("cms-type").value;
+      const title = document.getElementById("cms-title").value.trim();
+      const tag = document.getElementById("cms-tag").value.trim();
+      const meta = document.getElementById("cms-meta").value.trim();
+      const excerpt = document.getElementById("cms-excerpt").value.trim();
+      const rawBody = document.getElementById("cms-body").value.trim();
+      const todayStr = new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric" });
+
+      if (type === "article") {
+        const htmlBody = (rawBody || excerpt)
+          .split("\n")
+          .filter(Boolean)
+          .map((p) => `<p>${escapeHtml(p)}</p>`)
+          .join("");
+        siteState.articles.unshift({
+          id: "art_" + Date.now(),
+          cat: "guide",
+          author: meta || "GEO Pulse 工作室",
+          date: todayStr,
+          title,
+          excerpt,
+          body: htmlBody
+        });
+        saveSiteState();
+        closeStudioDrawer();
+        navigateTo("articles");
+        showToast("新文章已发布到「文章」频道");
+      } else if (type === "report") {
+        const tocLines = rawBody ? rawBody.split("\n").filter(Boolean) : [excerpt];
+        siteState.reports.unshift({
+          id: "rep_" + Date.now(),
+          code: (tag || "REPORT NEW").toUpperCase(),
+          date: meta || todayStr,
+          title,
+          excerpt,
+          tag: tag || "PDF · 完整研究报告",
+          toc: tocLines
+        });
+        saveSiteState();
+        closeStudioDrawer();
+        navigateTo("reports");
+        showToast("新行业报告已发布到「行业报告」频道");
+      } else {
+        siteState.events.unshift({
+          id: "ev_" + Date.now(),
+          status: "open",
+          badge: tag || "报名中 · 官方活动",
+          date: meta || todayStr,
+          location: "线上腾讯会议 / 报名后通知",
+          title,
+          excerpt,
+          agenda: rawBody || "现场演示与闭门交流"
+        });
+        saveSiteState();
+        closeStudioDrawer();
+        navigateTo("events");
+        showToast("新公司活动已发布到「活动」频道");
+      }
+      e.target.reset();
+    });
+
+    // 初始化渲染与路由恢复
+    saveSiteState();
+    const initialRoute = location.hash.replace(/^#\/?/, "");
+    navigateTo(VALID_ROUTES.includes(initialRoute) ? initialRoute : "home", false);
+  </script>
+</body>
+</html>

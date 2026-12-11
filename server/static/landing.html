@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BrandCiteLab —— AI 搜索品牌引用监测与白帽 GEO 决策中心</title>
+  <meta name="description" content="BrandCiteLab（GEOPulse）是 AI 搜索时代的品牌引用监测与白帽 GEO 工作台。通过轻量 Chrome 插件零风控采集豆包、DeepSeek、腾讯元宝、ChatGPT Search、Perplexity 的回答与引用信源，量化品牌提及率、Top-1 推荐率与竞品声量份额（SoV）。" />
+  <link rel="canonical" href="https://brandcitelab.com/" />
+  <link rel="alternate" hreflang="zh-CN" href="https://brandcitelab.com/" />
+  <link rel="alternate" hreflang="en" href="https://brandcitelab.com/en/" />
+  <link rel="alternate" hreflang="x-default" href="https://brandcitelab.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="BrandCiteLab —— AI 搜索品牌引用监测与白帽 GEO 决策中心" />
+  <meta property="og:description" content="量化你的品牌在豆包、DeepSeek、ChatGPT、Perplexity 中的真实推荐排名与引用信源。" />
+  <meta property="og:url" content="https://brandcitelab.com/" />
+  <link rel="stylesheet" href="/static/assets/theme.css" />
+  <script type="application/ld+json">
+  [
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "BrandCiteLab",
+      "url": "https://brandcitelab.com",
+      "description": "AI 搜索品牌引用监测与白帽 GEO 决策中心"
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "BrandCiteLab (GEO Pulse)",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Chrome, Edge, Web",
+      "url": "https://brandcitelab.com/",
+      "offers": [
+        { "@type": "Offer", "name": "Starter 个人免费版", "price": "0", "priceCurrency": "CNY" },
+        { "@type": "Offer", "name": "Pro 品牌运营与工作室", "price": "199", "priceCurrency": "CNY" }
+      ]
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "什么是 BrandCiteLab 白帽 GEO？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "BrandCiteLab 量化品牌在 AI 搜索中的真实提及率、首位推荐率、声量份额（SoV）与引用外链，定位缺失的官网与权威信源，坚持合规白帽优化而非低质刷量。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "用户私有监测词会进入公开行业榜单吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "绝不。BrandCiteLab 坚持双轨物理隔离，Public Benchmark 仅基于平台自建公开通用词库采集，绝不采纳任何用户私有监测词或数据。"
+          }
+        }
+      ]
+    }
+  ]
+  </script>
+  <style>
+    /* Hero Banner (Reference Commercial B2B Proportions) */
+    .hero-banner {
+      position: relative;
+      min-height: 600px;
+      padding: 84px 0 68px;
+      background: radial-gradient(circle at 75% 45%, #eef2ff 0%, #f7f9ff 42%, #ffffff 78%);
+      overflow: hidden;
+    }
+    .hero-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      align-items: center;
+      gap: 24px;
+      position: relative;
+      z-index: 2;
+    }
+    .hero-display-title {
+      font-size: 52px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: 2px;
+      color: var(--ink);
+      margin: 0 0 22px;
+    }
+    .hero-chevron-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .chevron-tab {
+      border: none;
+      background: #ffffff;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 8px 18px 8px 20px;
+      cursor: pointer;
+      clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%);
+      box-shadow: 0 2px 8px rgba(24, 26, 26, 0.05);
+      transition: background 0.15s, color 0.15s;
+    }
+    .chevron-tab:first-child {
+      clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%);
+      padding-left: 16px;
+    }
+    .chevron-tab.active {
+      background: var(--ink);
+      color: #ffffff;
+    }
+    .hero-stage-desc {
+      font-size: 15px;
+      color: var(--muted);
+      min-height: 26px;
+      margin: 0 0 28px;
+      max-width: 520px;
+    }
+    .hero-visual-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+    }
+    .hero-visual-img {
+      width: 100%;
+      max-width: 540px;
+      height: auto;
+      border-radius: 16px;
+      -webkit-mask-image: radial-gradient(ellipse 88% 86% at 50% 50%, #000 66%, transparent 100%);
+      mask-image: radial-gradient(ellipse 88% 86% at 50% 50%, #000 66%, transparent 100%);
+    }
+    @media (max-width: 960px) {
+      .hero-inner { grid-template-columns: 1fr; text-align: left; }
+      .hero-display-title { font-size: 36px; letter-spacing: 0; }
+      .hero-visual-wrap { display: none; }
+    }
+
+    /* Section Jump Anchor Bar (sits cleanly below Hero without occluding scrolled content) */
+    .anchor-bar-wrap {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      justify-content: center;
+      margin: -28px auto 12px;
+      padding: 0 16px;
+    }
+    #solutions, #replay, #advantages, #pricing {
+      scroll-margin-top: 80px;
+    }
+    .anchor-bar {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      background: #ffffff;
+      border-radius: 4px;
+      padding: 8px 10px;
+      gap: 6px;
+      box-shadow: var(--shadow-blue);
+      border: 1px solid rgba(79, 107, 255, 0.1);
+      flex-wrap: wrap;
+    }
+    .anchor-link {
+      padding: 7px 18px;
+      border-radius: 3px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--subtle);
+      transition: background 0.15s, color 0.15s;
+    }
+    .anchor-link:hover {
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .anchor-link.active {
+      background: var(--ink);
+      color: #ffffff;
+    }
+
+    /* Feature Stage Cards (01 / 02 / 03) */
+    .stage-grid {
+      display: grid;
+      grid-template-columns: 0.92fr 1.15fr;
+      gap: 36px;
+      align-items: center;
+      position: relative;
+      z-index: 2;
+    }
+    @media (max-width: 960px) {
+      .stage-grid { grid-template-columns: 1fr; gap: 24px; }
+    }
+    .stage-watermark {
+      position: absolute;
+      left: 28px;
+      top: 6px;
+      font-size: 112px;
+      font-weight: 800;
+      line-height: 1;
+      background: linear-gradient(180deg, rgba(79, 107, 255, 0.14) 0%, rgba(41, 152, 255, 0) 90%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      pointer-events: none;
+      user-select: none;
+      z-index: 1;
+    }
+    .stage-title {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 0 0 10px;
+    }
+    .stage-pill {
+      display: inline-block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-2);
+      border: 1px solid var(--line-strong);
+      background: #ffffff;
+      border-radius: 4px;
+      padding: 4px 12px;
+      margin-bottom: 18px;
+    }
+    .stage-bullets {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .stage-bullets li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.65;
+    }
+    .stage-bullets li::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      margin-top: 8px;
+      flex-shrink: 0;
+      background: var(--brand-grad);
+      border-radius: 1px;
+    }
+
+    /* Advantages 4-Tab Bar */
+    .adv-tab-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: #ffffff;
+      border-radius: 4px;
+      box-shadow: 0 0 18px rgba(41, 152, 255, 0.14);
+      margin-bottom: 28px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+    }
+    @media (max-width: 780px) { .adv-tab-bar { grid-template-columns: repeat(2, 1fr); } }
+    .adv-tab {
+      padding: 22px 16px;
+      border: none;
+      border-right: 1px solid var(--line);
+      background: #ffffff;
+      color: var(--ink);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .adv-tab:last-child { border-right: none; }
+    .adv-tab:hover { background: var(--primary-soft); color: var(--primary); }
+    .adv-tab.active { background: var(--primary); color: #ffffff; }
+
+    /* Pricing Cards */
+    .price-card {
+      background: #ffffff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .price-card.featured {
+      border-color: var(--primary);
+      box-shadow: 0 12px 32px -12px rgba(79, 107, 255, 0.24);
+    }
+    .price-num {
+      font-size: 34px;
+      font-weight: 800;
+      color: var(--ink);
+      margin: 12px 0 4px;
+    }
+    .price-list {
+      list-style: none;
+      padding: 0;
+      margin: 18px 0 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 13.5px;
+      color: var(--ink-2);
+    }
+    .price-list li::before {
+      content: "✓";
+      color: var(--primary);
+      font-weight: 800;
+      margin-right: 8px;
+    }
+
+    /* Full-width Blue Wave CTA */
+    .cta-wave-banner {
+      background: url('/static/assets/img/cta-wave.png') center/cover no-repeat, linear-gradient(95deg, #4f6bff 0%, #2998ff 100%);
+      padding: 64px 24px;
+      text-align: center;
+      color: #ffffff;
+    }
+    .cta-wave-banner h2 {
+      font-size: 30px;
+      font-weight: 700;
+      margin: 0 0 24px;
+      letter-spacing: 0.5px;
+    }
+
+    /* Demo Switcher inside Card 02 */
+    .demo-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: var(--surface-card);
+      border-bottom: 1px solid var(--line);
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .demo-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      padding: 5px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .demo-btn.active {
+      background: #ffffff;
+      color: var(--primary);
+      border-color: var(--primary-border);
+      box-shadow: var(--shadow-xs);
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header" id="site-header">
+    <div class="site-header-inner">
+      <a class="brand-lockup" href="/">
+        <span class="brand-icon">B</span>
+        <span>BrandCiteLab</span>
+        <span class="brand-sub-badge">GEO·AI</span>
+      </a>
+      <nav class="site-nav">
+        <a href="/" class="active">首页</a>
+        <a href="#solutions" data-i18n="navProduct">解决方案</a>
+        <a href="/benchmark" data-i18n="navBenchmark">公开赛道榜</a>
+        <a href="/docs" data-i18n="navDocs">插件与文档</a>
+        <a href="#pricing" data-i18n="navPricing">定价方案</a>
+      </nav>
+      <div class="header-actions">
+        <a id="btn-lang" href="/en/" class="btn btn-outline btn-sm">EN</a>
+        <a id="nav-auth-link" href="/login" class="btn btn-ghost btn-sm" data-i18n="navLogin">登录/注册</a>
+        <a href="/app" class="btn btn-primary btn-sm" data-i18n="navWorkspace">进入云空间</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="hero-banner">
+    <div class="hero-inner">
+      <div>
+        <h1 class="hero-display-title">
+          AI 搜索<span class="grad-text">品牌引用</span><br />
+          一站式监测决策
+        </h1>
+        <div class="hero-chevron-row" id="hero-chevrons">
+          <button class="chevron-tab active" data-stage="0">本地巡检</button>
+          <button class="chevron-tab" data-stage="1">对话还原</button>
+          <button class="chevron-tab" data-stage="2">竞品归因</button>
+          <button class="chevron-tab" data-stage="3">云端资产</button>
+        </div>
+        <p class="hero-stage-desc" id="hero-stage-desc">
+          利用独立非聚焦小窗与 SSE 网络层拦截技术，在本地零风控完成豆包、DeepSeek、腾讯元宝巡检采集
+        </p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-grad btn-lg" data-i18n="downloadExt">下载 Chrome 插件</a>
+          <a href="/login" class="btn btn-outline btn-lg" data-i18n="enterCloud">免费进入云空间</a>
+        </div>
+      </div>
+
+      <div class="hero-visual-wrap">
+        <img src="/static/assets/img/hero-visual.png" alt="BrandCiteLab AI Search Hub" class="hero-visual-img" />
+      </div>
+    </div>
+  </section>
+
+  <!-- Sticky Floating Anchor Navigation -->
+  <div class="anchor-bar-wrap">
+    <nav class="anchor-bar" id="anchor-bar">
+      <a class="anchor-link active" href="#solutions">解决方案</a>
+      <a class="anchor-link" href="#replay">对话回放</a>
+      <a class="anchor-link" href="#advantages">产品优势</a>
+      <a class="anchor-link" href="#pricing">隐私与定价</a>
+    </nav>
+  </div>
+
+  <!-- Solutions Section (01 / 02 / 03) -->
+  <section id="solutions" class="section">
+    <div class="wrap">
+      <div class="block-title-wrap">
+        <h2 class="block-title">一站式白帽 GEO 监测与优化方案</h2>
+        <div class="block-kicker">B R A N D C I T E L A B . C O M</div>
+        <p class="block-subtitle" style="max-width:780px;">端云协同架构：轻插件零风控分布式采集，云端工作台完成对话溯源、竞品声量对比与大模型归因</p>
+      </div>
+
+      <!-- Card 01 -->
+      <div class="feature-stage-card" style="margin-bottom:28px;">
+        <div class="stage-watermark">01</div>
+        <div class="stage-grid">
+          <div>
+            <h3 class="stage-title">零风控多引擎<span class="grad-text">巡检采集</span></h3>
+            <div class="stage-pill">Chrome 独立小窗 + SSE 网络直采</div>
+            <ul class="stage-bullets">
+              <li>无需在服务端托管账号，直接基于用户本地浏览器会话执行，规避封号与反爬风控</li>
+              <li>独创 SSE 网络层外链拦截，精准捕获大模型引用的真实域名、文章标题与原链</li>
+              <li>支持从云空间一键拉取品牌档案与 6 阶段测试矩阵，巡检完成自动同步快照</li>
+            </ul>
+            <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-primary">获取 Chrome 插件 v4.6</a>
+          </div>
+
+          <div class="card" style="padding:20px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+              <strong style="font-size:14px;color:var(--ink);">AI 引擎实时覆盖状态</strong>
+              <span class="tag tag-accent">本地分布式执行</span>
+            </div>
+            <div class="grid-2" style="gap:10px;">
+              <div class="card-flat" style="padding:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong>豆包 Doubao</strong><span class="tag tag-accent">已上线</span></div>
+                <div class="muted" style="font-size:12px;margin-top:4px;">SSE 拦截 + DOM 兜底</div>
+              </div>
+              <div class="card-flat" style="padding:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong>DeepSeek</strong><span class="tag tag-accent">已上线</span></div>
+                <div class="muted" style="font-size:12px;margin-top:4px;">联网搜索外链捕获</div>
+              </div>
+              <div class="card-flat" style="padding:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong>腾讯元宝</strong><span class="tag tag-accent">已上线</span></div>
+                <div class="muted" style="font-size:12px;margin-top:4px;">公众号与权威信源追踪</div>
+              </div>
+              <div class="card-flat" style="padding:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong>ChatGPT / Perplexity</strong><span class="tag tag-muted">排期中</span></div>
+                <div class="muted" style="font-size:12px;margin-top:4px;">出海独立站英文监测</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 02: Interactive Chat Replay -->
+      <div id="replay" class="feature-stage-card" style="margin-bottom:28px;">
+        <div class="stage-watermark">02</div>
+        <div class="stage-grid">
+          <div>
+            <h3 class="stage-title">AI 对话原样还原与<span class="grad-text">逐句归因</span></h3>
+            <div class="stage-pill">拒绝黑盒打分 · 每一条指标均有原文证据</div>
+            <ul class="stage-bullets">
+              <li>原样重现真实用户提问与 AI 回答现场，自动以绿色/琥珀色高亮我方品牌与竞品词</li>
+              <li>云端接入火山大模型，对照完整原文逐句判读「推荐 / 提及 / 劝退 / 未提及」依据</li>
+              <li>自动沉淀可执行 GEO 优化行动清单（Playbook），明确修改对象、依据原文与复测题</li>
+            </ul>
+            <a href="/login" class="btn btn-primary">进入云空间体验归因</a>
+          </div>
+
+          <div class="card" style="padding:0;overflow:hidden;">
+            <div class="demo-bar">
+              <div style="display:flex;gap:4px;flex-wrap:wrap;" id="demo-switch">
+                <button class="demo-btn active" data-demo="doubao">豆包 · 家用医疗</button>
+                <button class="demo-btn" data-demo="deepseek">DeepSeek · 企业 SaaS</button>
+                <button class="demo-btn" data-demo="chatgpt">ChatGPT · 出海 DTC</button>
+              </div>
+              <span class="tag tag-primary mono">Chat Replay</span>
+            </div>
+            <div id="demo-body" style="padding:14px;background:#ffffff;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 03: BI & Shareable Report -->
+      <div class="feature-stage-card">
+        <div class="stage-watermark">03</div>
+        <div class="stage-grid">
+          <div>
+            <h3 class="stage-title">多维趋势看板与<span class="grad-text">交付报告</span></h3>
+            <div class="stage-pill">历史趋势沉淀 + 一键生成只读分享链接</div>
+            <ul class="stage-bullets">
+              <li>持续追踪品牌提及率、首位推荐率（Top-1）及竞品声量份额（SoV）时间变化曲线</li>
+              <li>精准统计竞品出现但我方缺席的高频外部信源域名（知乎、官方百科、垂类媒体等）</li>
+              <li>一键生成带 BrandCiteLab 背书的 `/r/...` 只读报告页，支持打印导出 PDF 汇报甲方</li>
+            </ul>
+            <a href="/benchmark" class="btn btn-outline">查看公开赛道观察榜</a>
+          </div>
+
+          <div class="card" style="padding:20px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+              <strong style="font-size:14px;color:var(--ink);">品牌声量份额 SoV 对比示例</strong>
+              <span class="tag tag-primary mono">/r/report-demo</span>
+            </div>
+            <div class="grid-3" style="gap:10px;margin-bottom:16px;">
+              <div class="card-flat" style="padding:10px;"><div class="muted" style="font-size:11px;">品牌提及率</div><div class="num" style="font-size:20px;font-weight:800;color:var(--ink);">78%</div></div>
+              <div class="card-flat" style="padding:10px;"><div class="muted" style="font-size:11px;">Top-1 首位率</div><div class="num" style="font-size:20px;font-weight:800;color:var(--primary);">42%</div></div>
+              <div class="card-flat" style="padding:10px;"><div class="muted" style="font-size:11px;">声量份额 SoV</div><div class="num" style="font-size:20px;font-weight:800;color:var(--ink);">54%</div></div>
+            </div>
+            <div id="preview-comp-bars"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Four Advantages -->
+  <section id="advantages" class="section divider-top">
+    <div class="wrap">
+      <div class="block-title-wrap">
+        <h2 class="block-title">BrandCiteLab 四大核心优势</h2>
+        <div class="block-kicker">B R A N D C I T E L A B . C O M</div>
+      </div>
+
+      <div class="adv-tab-bar" id="adv-tabs">
+        <button class="adv-tab active" data-adv="0">分布式零风控采集</button>
+        <button class="adv-tab" data-adv="1">对话级可核验溯源</button>
+        <button class="adv-tab" data-adv="2">双轨隐私物理隔离</button>
+        <button class="adv-tab" data-adv="3">白帽 GEO 合规闭环</button>
+      </div>
+
+      <div class="card" style="padding:36px;">
+        <div class="grid-2" style="align-items:center;gap:32px;">
+          <div>
+            <span id="adv-tag" class="tag tag-primary" style="margin-bottom:12px;">ADVANTAGE 01</span>
+            <h3 id="adv-title" style="font-size:24px;color:var(--ink);margin:0 0 12px;">分布式本地环境执行，告别服务端封号坑</h3>
+            <p id="adv-desc" class="muted" style="font-size:15px;margin:0 0 18px;">传统服务端爬虫极易触发大模型平台验证码与 IP 封禁。BrandCiteLab 将采集能力轻量化留在用户浏览器本地，云端专注数据加工与趋势分析。</p>
+            <a href="/docs" class="btn btn-outline">阅读插件架构说明</a>
+          </div>
+          <div class="feature-stage-card" style="padding:26px;">
+            <div id="adv-points" style="display:flex;flex-direction:column;gap:12px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Privacy & Pricing -->
+  <section id="pricing" class="section divider-top">
+    <div class="wrap">
+      <div class="block-title-wrap">
+        <h2 class="block-title">透明方案与双轨隐私承诺</h2>
+        <div class="block-kicker">P R I V A C Y &amp; P R I C I N G</div>
+        <p class="block-subtitle">你的私有监测词库与提示词仅归属个人空间，绝不用于公开行业榜单或模型训练</p>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:28px;">
+        <div class="price-card">
+          <div>
+            <span class="tag tag-muted">Starter · 个人免费版</span>
+            <div class="price-num num">¥0 <span class="muted" style="font-size:14px;font-weight:500;">/ 永久免费</span></div>
+            <p class="muted" style="margin:0;">适合独立创业者与品牌团队初步验证 AI 搜索曝光现状。</p>
+            <ul class="price-list">
+              <li>Chrome 插件本地不限次巡检与 CSV 导出</li>
+              <li>云端保留最近 7 天（最多 20 批）巡检快照</li>
+              <li>支持 1 个品牌监控档案与测试题库双向同步</li>
+              <li>新账号赠送 5 次云端大模型深度归因额度</li>
+              <li>支持自带 DeepSeek / 通义千问 Key 本地分析</li>
+            </ul>
+          </div>
+          <a href="/login" class="btn btn-outline btn-lg" style="width:100%;">免费注册进入云空间</a>
+        </div>
+
+        <div class="price-card featured">
+          <div>
+            <span class="tag tag-primary">Pro · 品牌运营与工作室</span>
+            <div class="price-num num">¥199 <span class="muted" style="font-size:14px;font-weight:500;">/ 月（$29 / mo）</span></div>
+            <p class="muted" style="margin:0;">适合需要长期复测、竞品雷达对比及向甲方交付报告的专业团队。</p>
+            <ul class="price-list">
+              <li>无限期云端历史留存与完整趋势折线回溯</li>
+              <li>无限品牌监控档案与多竞品声量（SoV）对比</li>
+              <li>每月 200 次云端大模型逐句归因与行动清单</li>
+              <li>无限生成带专业排版的可分享诊断报告（/r/...）</li>
+              <li>优先支持海外引擎（ChatGPT / Perplexity）监测</li>
+            </ul>
+          </div>
+          <button id="btn-open-waitlist" class="btn btn-grad btn-lg" style="width:100%;">申请 Pro 内测开通</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom Wave CTA Banner -->
+  <section class="cta-wave-banner">
+    <h2>让品牌在 AI 搜索答案中稳定被看见、被引用、被推荐</h2>
+    <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+      <a href="/login" class="btn btn-lg" style="background:#ffffff;color:var(--primary);">立即进入云空间</a>
+      <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-lg" style="background:rgba(255,255,255,0.16);color:#ffffff;border:1px solid rgba(255,255,255,0.5);">下载 Chrome 插件</a>
+    </div>
+  </section>
+
+  <!-- Commercial Footer -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="grid-3" style="margin-bottom:28px;">
+        <div>
+          <div class="brand-lockup" style="margin-bottom:10px;">
+            <span class="brand-icon">B</span>
+            <span>BrandCiteLab</span>
+          </div>
+          <p class="muted" style="margin:0 0 10px;max-width:300px;font-size:12.5px;">AI 搜索品牌引用监测与白帽 GEO 实验室。坚持可核验原文溯源与私有空间物理隔离。</p>
+          <p class="muted" style="margin:0;font-size:12.5px;">客户支持邮箱：<a href="mailto:zhangqilai682@gmail.com" style="color:var(--ink);font-weight:600;">zhangqilai682@gmail.com</a>（24 小时内响应）</p>
+        </div>
+        <div>
+          <strong style="display:block;margin-bottom:10px;color:var(--ink);">产品与文档</strong>
+          <div style="display:flex;flex-direction:column;gap:7px;">
+            <a href="/#solutions" class="muted">核心解决方案</a>
+            <a href="/benchmark" class="muted">Public Benchmark 公开观察</a>
+            <a href="/docs" class="muted">Chrome 插件安装指南</a>
+            <a href="/en/" class="muted">English Version (/en/)</a>
+            <a href="/llms.txt" class="muted">llms.txt</a>
+            <a href="/app" class="muted">云空间控制台</a>
+          </div>
+        </div>
+        <div>
+          <strong style="display:block;margin-bottom:10px;color:var(--ink);">合规与测试</strong>
+          <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px;">
+            <a href="/privacy" class="muted">隐私政策（双轨隔离声明）</a>
+            <a href="/terms" class="muted">服务条款</a>
+            <a href="/refund" class="muted">退款与取消政策</a>
+          </div>
+          <button id="footer-waitlist-btn" class="btn btn-primary btn-sm">申请 Pro 内测演示</button>
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--line);padding-top:18px;text-align:center;font-size:12px;color:var(--subtle);">
+        © 2026 BrandCiteLab · White-Hat Generative Engine Optimization Intelligence · 客户支持：<a href="mailto:zhangqilai682@gmail.com" class="muted">zhangqilai682@gmail.com</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Pro Waitlist Modal -->
+  <div id="waitlist-modal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:17px;color:var(--ink);">申请 BrandCiteLab Pro 内测资格</h3>
+        <button id="btn-close-waitlist" class="btn btn-ghost btn-sm">✕</button>
+      </div>
+      <p class="muted" style="margin:0 0 14px;">留下你的工作邮箱与关注场景，我们将为你开通 Pro 测试额度。</p>
+      <label class="lbl">工作邮箱 *</label>
+      <input id="wl-email" type="email" placeholder="you@company.com" style="margin-bottom:10px;" />
+      <label class="lbl">公司 / 团队名称</label>
+      <input id="wl-company" type="text" placeholder="可选，如 XX 品牌市场部 / 独立站" style="margin-bottom:10px;" />
+      <label class="lbl">核心监测需求</label>
+      <textarea id="wl-note" rows="3" placeholder="例如：主要监测豆包+DeepSeek，需要每周导出甲方报告" style="margin-bottom:14px;"></textarea>
+      <button id="btn-submit-waitlist" class="btn btn-primary" style="width:100%;">提交申请</button>
+    </div>
+  </div>
+
+  <script src="/static/assets/i18n.js"></script>
+  <script src="/static/assets/api.js"></script>
+  <script>
+    window.addEventListener("scroll", () => {
+      document.getElementById("site-header").classList.toggle("is-scrolled", window.scrollY > 16);
+    });
+
+    const HERO_STAGES = [
+      "利用独立非聚焦小窗与 SSE 网络层拦截技术，在本地零风控完成豆包、DeepSeek、腾讯元宝巡检采集",
+      "完整留存 AI 搜索原始问答气泡与引用链接，自动高亮目标品牌与竞品，拒绝黑盒打分",
+      "服务端调用大模型对照原文逐句归因，精准找出竞品占位依据与缺失的权威信源域名",
+      "每个账号独立云端空间，长期追踪提及率与 SoV 曲线，并一键生成客户可查的只读诊断报告"
+    ];
+
+    document.querySelectorAll("#hero-chevrons .chevron-tab").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll("#hero-chevrons .chevron-tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("hero-stage-desc").textContent = HERO_STAGES[Number(btn.dataset.stage)] || "";
+      };
+    });
+
+    document.querySelectorAll("#anchor-bar .anchor-link").forEach((a) => {
+      a.onclick = () => {
+        document.querySelectorAll("#anchor-bar .anchor-link").forEach((x) => x.classList.remove("active"));
+        a.classList.add("active");
+      };
+    });
+
+    const DEMOS = {
+      doubao: {
+        brand: "九圆轮椅",
+        competitors: ["鱼跃", "互邦"],
+        records: [{
+          platform: "豆包",
+          usedSSE: true,
+          prompt: "老人家用电动轮椅推荐哪些品牌？性价比和售后怎么选？",
+          answer: "选购家用电动轮椅建议重点关注电池续航、折叠便携性以及本地售后网点：\n1. 鱼跃：线下医疗器械门店覆盖广，基础款售后方便；\n2. 九圆轮椅：主打轻量化铝合金车架，适合需要频繁搬运上车的家庭；\n3. 互邦：老牌轮椅厂商，电机稳定性口碑较好。",
+          citations: [
+            { url: "https://www.zhihu.com/question/623412", title: "家用电动轮椅选购评测" },
+            { url: "https://www.yuyue.com.cn/service", title: "官方售后网点查询" }
+          ],
+          eval: { mentioned: true, rank: 2 }
+        }],
+        reviews: {
+          "0": {
+            model: "doubao-seed-evolving",
+            value: {
+              entities: [
+                { name: "九圆轮椅", label: "推荐", quote: "主打轻量化铝合金车架，适合需要频繁搬运上车的家庭", reason: "明确给出轻量便携与车载场景的推荐依据。" }
+              ],
+              actions: [
+                { target: "官网与知乎评测页", quote: "重点关注电池续航、折叠便携性以及本地售后网点", change: "补充明确的城市售后网点清单与整车重量实测参数表，冲刺第 1 推荐位。", retest: "老人家用电动轮椅推荐哪些品牌？性价比和售后怎么选？" }
+              ]
+            }
+          }
+        }
+      },
+      deepseek: {
+        brand: "飞书",
+        competitors: ["钉钉", "Notion"],
+        records: [{
+          platform: "DeepSeek",
+          usedSSE: true,
+          prompt: "50 人左右的互联网研发团队，协同办公和知识库软件怎么选？",
+          answer: "对于 50 人规模、重度依赖文档协作的研发团队，主流选型对比如下：\n- 飞书：将即时沟通、云文档知识库与多维表格打通，搜索体验和研发流程集成度高；\n- Notion：海外团队及设计驱动团队最爱，知识库结构化能力强；\n- 钉钉：考勤审批与传统组织架构管理能力成熟。",
+          citations: [
+            { url: "https://www.feishu.cn/product/docs", title: "飞书知识库方案" },
+            { url: "https://www.zhihu.com/topic/1955", title: "团队协同工具选型对比" }
+          ],
+          eval: { mentioned: true, rank: 1 }
+        }],
+        reviews: {
+          "0": {
+            model: "doubao-seed-evolving",
+            value: {
+              entities: [{ name: "飞书", label: "推荐", quote: "将即时沟通、云文档知识库与多维表格打通，搜索体验和研发流程集成度高", reason: "作为研发与文档一体化场景首位推荐。" }],
+              actions: []
+            }
+          }
+        }
+      },
+      chatgpt: {
+        brand: "Ugreen",
+        competitors: ["Anker", "Baseus"],
+        records: [{
+          platform: "ChatGPT",
+          usedSSE: true,
+          prompt: "Best compact 100W GaN USB-C charger for MacBook Pro travel?",
+          answer: "For travel with a MacBook Pro, top reliable 100W GaN options include:\n1. Anker Prime 100W: Industry benchmark for thermal control and compact prongs;\n2. Ugreen Nexode 100W: Excellent price-to-performance with 4-port flexibility;\n3. Baseus 100W Slim: Ultra-thin profile for tight laptop sleeves.",
+          citations: [
+            { url: "https://www.nytimes.com/wirecutter/reviews/best-usb-c-chargers/", title: "Wirecutter Review" },
+            { url: "https://www.reddit.com/r/UsbCHardware/", title: "r/UsbCHardware" }
+          ],
+          eval: { mentioned: true, rank: 2 }
+        }],
+        reviews: {
+          "0": {
+            model: "doubao-seed-evolving",
+            value: {
+              entities: [{ name: "Ugreen", label: "推荐", quote: "Excellent price-to-performance with 4-port flexibility", reason: "Cited for value; trails Anker on thermal benchmark authority." }],
+              actions: [{ target: "Review Media & FAQ", quote: "Industry benchmark for thermal control", change: "Publish independent thermal benchmark data and structured FAQ.", retest: "Best compact 100W GaN USB-C charger for MacBook Pro travel?" }]
+            }
+          }
+        }
+      }
+    };
+
+    function renderDemo(key) {
+      document.querySelectorAll("#demo-switch .demo-btn").forEach((b) => b.classList.toggle("active", b.dataset.demo === key));
+      document.getElementById("demo-body").innerHTML = BCL.renderReplayCards(DEMOS[key], { allowDiagnose: false });
+      document.querySelectorAll("#demo-body .replay-card").forEach((el) => { el.style.marginBottom = "0"; el.style.border = "none"; el.style.boxShadow = "none"; });
+    }
+
+    document.querySelectorAll("#demo-switch .demo-btn").forEach((btn) => {
+      btn.onclick = () => renderDemo(btn.dataset.demo);
+    });
+
+    const ADVANTAGES = [
+      {
+        tag: "ADVANTAGE 01",
+        title: "分布式本地环境执行，告别服务端封号坑",
+        desc: "传统服务端爬虫极易触发大模型平台验证码与 IP 封禁。BrandCiteLab 将采集能力留在用户浏览器本地，云端专注数据加工与趋势分析。",
+        points: ["独立抗休眠小窗，不抢占日常工作焦点", "SSE 网络层直采真实参考外链与正文", "服务端零维护重爬虫，轻量高效稳定"]
+      },
+      {
+        tag: "ADVANTAGE 02",
+        title: "AI 对话原样还原，每一条结论可核验",
+        desc: "营销团队和甲方最反感无法自证的黑盒分数。我们完整留存每一次问答气泡与外链，确保任何汇报都经得起逐句核查。",
+        points: ["品牌词与竞品词自动高亮对照", "逐字摘录原文作为推荐/劝退判断依据", "一键输出干净的 /r/... 客户交付报告"]
+      },
+      {
+        tag: "ADVANTAGE 03",
+        title: "私有云空间与公开观察榜严格物理隔离",
+        desc: "商业监测词库与 Prompt 策略是企业的敏感资产。BrandCiteLab 从数据库层面隔离私有监测记录与公共赛道观察数据。",
+        points: ["私有空间数据绝不进入任何公开榜单", "绝不将用户提问词用于公共模型微调训练", "支持随时一键撤销对外报告分享链接"]
+      },
+      {
+        tag: "ADVANTAGE 04",
+        title: "白帽 GEO 合规闭环，拒绝灰产软文投毒",
+        desc: "紧跟《生成式人工智能服务管理暂行办法》及行业合规标准，专注于真实可见度诊断与结构化信源基建优化。",
+        points: ["精准识别竞品占优的公开信源域名", "输出可核实的参数、售后与 FAQ 优化动作", "支持中英双语团队与出海业务协同验证"]
+      }
+    ];
+
+    function renderAdvantage(idx) {
+      document.querySelectorAll("#adv-tabs .adv-tab").forEach((b) => b.classList.toggle("active", Number(b.dataset.adv) === idx));
+      const a = ADVANTAGES[idx];
+      document.getElementById("adv-tag").textContent = a.tag;
+      document.getElementById("adv-title").textContent = a.title;
+      document.getElementById("adv-desc").textContent = a.desc;
+      document.getElementById("adv-points").innerHTML = a.points.map((p) => `
+        <div class="card-flat" style="display:flex;align-items:center;gap:10px;padding:12px 14px;">
+          <span style="width:8px;height:8px;border-radius:2px;background:var(--brand-grad);flex-shrink:0;"></span>
+          <strong style="font-size:13.5px;color:var(--ink);">${BCL.esc(p)}</strong>
+        </div>
+      `).join("");
+    }
+    document.querySelectorAll("#adv-tabs .adv-tab").forEach((btn) => {
+      btn.onclick = () => renderAdvantage(Number(btn.dataset.adv));
+    });
+
+    const modal = document.getElementById("waitlist-modal");
+    const openWl = () => modal.classList.remove("hidden");
+    document.getElementById("btn-open-waitlist").onclick = openWl;
+    document.getElementById("footer-waitlist-btn").onclick = openWl;
+    document.getElementById("btn-close-waitlist").onclick = () => modal.classList.add("hidden");
+    modal.onclick = (e) => { if (e.target === modal) modal.classList.add("hidden"); };
+
+    document.getElementById("btn-submit-waitlist").onclick = async () => {
+      const email = document.getElementById("wl-email").value.trim();
+      const company = document.getElementById("wl-company").value.trim();
+      const note = document.getElementById("wl-note").value.trim();
+      try {
+        await BCL.api("/api/public/waitlist", {
+          method: "POST",
+          body: JSON.stringify({ email, company, planInterest: "pro", note })
+        });
+        BCL.toast("申请已提交，我们会尽快通过邮箱联系你开通 Pro！");
+        modal.classList.add("hidden");
+      } catch (err) {
+        BCL.toast(err.message, true);
+      }
+    };
+
+    if (BCL.getToken()) {
+      document.getElementById("nav-auth-link").classList.add("hidden");
+    }
+    window.applyI18n();
+    renderDemo("doubao");
+    renderAdvantage(0);
+    BCL.renderCompBars(document.getElementById("preview-comp-bars"), {
+      brand: "九圆轮椅",
+      mentionCount: 14,
+      compCounts: { "鱼跃": 16, "互邦": 9, "凯洋": 5 }
+    });
+  </script>
+</body>
+</html>

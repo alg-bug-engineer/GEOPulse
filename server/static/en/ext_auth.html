@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Connect Chrome extension · BrandCiteLab</title>
+  <link rel="stylesheet" href="/static/assets/theme.css" />
+</head>
+<body style="background:#f6f8ff;">
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand-lockup" href="/en/">
+        <span class="brand-icon">B</span>
+        <span>BrandCiteLab</span>
+        <span class="brand-sub-badge">EXTENSION SYNC</span>
+      </a>
+      <div class="header-actions">
+        <button class="btn btn-outline btn-sm" id="btn-lang" type="button">EN</button>
+        <a href="/app" class="btn btn-outline btn-sm">Back to workspace</a>
+      </div>
+    </div>
+  </header>
+  <div class="header-spacer"></div>
+
+  <main class="wrap section" style="max-width:560px;">
+    <div class="card" style="padding:30px;">
+      <span class="tag tag-primary">CHROME EXTENSION BINDING</span>
+      <h1 style="font-size:24px;margin:12px 0 8px;color:var(--ink);">Authorize Chrome extension</h1>
+      <p id="ext-user-line" class="muted" style="margin:0 0 18px;font-size:13.5px;">Checking your sign-in status…</p>
+
+      <div id="ext-bind-status" class="card-flat" style="margin-bottom:16px;font-size:13px;">
+        Waiting to connect the BrandCiteLab Chrome extension…
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px;">
+        <button id="btn-retry-bind" class="btn btn-grad">Retry connection</button>
+        <button id="btn-copy-tok" class="btn btn-outline">Copy token manually</button>
+        <a href="/app" class="btn btn-ghost">Open workspace</a>
+      </div>
+
+      <details>
+        <summary class="muted" style="cursor:pointer;font-size:12.5px;">Extension not detected? Show token for manual setup (v4.6 or earlier).</summary>
+        <div id="manual-tok-box" class="mono" style="margin-top:8px;padding:10px;background:#1e222d;color:#f3f4f6;border-radius:6px;font-size:12px;word-break:break-all;"></div>
+      </details>
+    </div>
+  </main>
+
+  <script src="/static/assets/i18n.js?v=8"></script>
+  <script>applyI18n(); document.getElementById("btn-lang").onclick = toggleLang;</script>
+  <script src="/static/en/assets/api.js?v=8"></script>
+  <script>
+    const token = BCL.getToken();
+    if (!token) {
+      location.href = "/login?next=" + encodeURIComponent("/auth/extension");
+    }
+
+    let currentEmail = "";
+    let acked = false;
+
+    function pushTokenToExtension() {
+      if (!token) return;
+      acked = false;
+      window.postMessage(
+        { type: "BCL_EXT_AUTH_TOKEN", token, email: currentEmail },
+        window.location.origin
+      );
+      setTimeout(() => {
+        if (!acked) {
+          document.getElementById("ext-bind-status").innerHTML =
+            "No response from the extension. Install <b>BrandCiteLab v4.7+</b> or choose Copy token manually and paste it into the extension.";
+        }
+      }, 1200);
+    }
+
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === "BCL_EXT_AUTH_ACK" && event.data?.ok) {
+        acked = true;
+        const box = document.getElementById("ext-bind-status");
+        box.style.borderColor = "#10b981";
+        box.style.background = "#ecfdf5";
+        box.innerHTML = `<strong style="color:#047857;">✅ Account ${BCL.esc(currentEmail)} connected to Chrome.</strong> Open the browser side panel to run a check and sync results.`;
+      }
+    });
+
+    async function init() {
+      try {
+        const me = await BCL.api("/api/me");
+        currentEmail = me.user.email;
+        document.getElementById("ext-user-line").textContent = `Signed in as: ${currentEmail} (${me.user.plan.toUpperCase()} · Balance: ${me.user.credits} cloud AI credits)`;
+        document.getElementById("manual-tok-box").textContent = token;
+        pushTokenToExtension();
+      } catch {
+        BCL.setToken("");
+        location.href = "/login?next=" + encodeURIComponent("/auth/extension");
+      }
+    }
+
+    document.getElementById("btn-retry-bind").onclick = pushTokenToExtension;
+    document.getElementById("btn-copy-tok").onclick = async () => {
+      await navigator.clipboard.writeText(token).catch(() => {});
+      BCL.toast("Token copied. Paste it into the extension.");
+    };
+    init();
+  </script>
+</body>
+</html>

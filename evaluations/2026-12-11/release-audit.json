@@ -1,0 +1,29 @@
+{
+  "checked_at": "2026-12-11 18:42 UTC+8",
+  "source_version": "4.8.6",
+  "download_version": "4.8.6",
+  "download_sha256": "204e10e3ed79c46bd8dbff64700aae91697dfbaceb3357bfaaaeaf55378144cf",
+  "snapshot_id": "run_1796970429814",
+  "planned": 18,
+  "cloud_records": 15,
+  "matched_records": 15,
+  "matched_urls": 136,
+  "missing": [
+    {
+      "platform": "kimi",
+      "prompt_id": "B01",
+      "last_observed_reason": "provider_capacity"
+    },
+    {
+      "platform": "kimi",
+      "prompt_id": "B11",
+      "last_observed_reason": "provider_capacity"
+    },
+    {
+      "platform": "kimi",
+      "prompt_id": "B08",
+      "last_observed_reason": "provider_capacity"
+    }
+  ],
+  "acceptance": "incomplete"
+}

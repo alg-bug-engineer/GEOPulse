@@ -1,0 +1,12 @@
+[Unit]
+Description=BrandCiteLab Caddy Log Telemetry Ingest
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/brandcitelab
+Environment="PATH=/opt/brandcitelab/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+EnvironmentFile=-/opt/brandcitelab/.env
+ExecStartPre=+/bin/sh -c 'test -f /var/log/caddy/brandcitelab-access.json && chmod 644 /var/log/caddy/brandcitelab-access.json || true'
+ExecStart=/opt/brandcitelab/.venv/bin/python /opt/brandcitelab/ops/parse_caddy_logs.py

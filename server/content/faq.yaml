@@ -1,0 +1,51 @@
+- id: basics
+  title_zh: "基础概念：什么是 GEO 与品牌引用监测"
+  title_en: "Fundamentals of GEO & AI Citation Monitoring"
+  items:
+    - q_zh: "什么是 GEO（生成式引擎优化），它和传统 SEO 有什么区别？"
+      a_zh: "GEO（Generative Engine Optimization）是面向豆包、DeepSeek、ChatGPT Search、Perplexity 等 AI 搜索引擎的品牌可见度优化方法。传统 SEO 争夺“网页链接排名”，而 GEO 争夺“AI 合成答案中的直接提及、Top-1 首选推荐位置以及权威信源引用”。"
+      q_en: "What is GEO (Generative Engine Optimization) and how does it differ from SEO?"
+      a_en: "GEO optimizes how brands appear inside synthesized answers from AI search engines like ChatGPT Search, Perplexity, DeepSeek, and Doubao. While SEO competes for blue-link rankings, GEO focuses on brand mention rate, Top-1 placement, Share of Voice (SoV), and verifiable source citations."
+    - q_zh: "衡量一个品牌 GEO 效果的核心指标有哪些？"
+      a_zh: "建议关注四个可量化指标：1）品牌提及率（Mention Rate）；2）首位推荐率（Top-1 Rate，品牌是否排在所有竞品之前出场）；3）竞品声量份额（SoV）；4）引用信源域名分布（AI 答案到底采信了官网、知乎、行业评测还是百科）。"
+      q_en: "What core metrics measure GEO performance?"
+      a_en: "Four metrics matter most: Mention Rate, Top-1 Recommendation Rate (whether your brand appears first), Share of Voice (SoV) against named competitors, and Citation Source Distribution across official sites and third-party media."
+
+- id: whitehat
+  title_zh: "合规与白帽 GEO 原则"
+  title_en: "Compliance & White-Hat GEO Principles"
+  items:
+    - q_zh: "什么是“白帽 GEO”？为什么不能用群发软文或语料投毒？"
+      a_zh: "白帽 GEO 指通过公开透明的官网产品参数、结构化 FAQ、Schema.org 标记、可核验评测与官方权威信源来提升 AI 理解度与信任度。群发低质软文或隐藏文本注入（黑帽 GEO）不仅违反平台与监管合规要求，还会触发 AI 引擎的信源降权或品牌负面风控。"
+      q_en: "What is White-Hat GEO and why avoid bulk spam publishing?"
+      a_en: "White-Hat GEO improves AI understanding through verifiable official documentation, structured FAQs, Schema markup, and authoritative third-party benchmarks. Corpus poisoning or bulk spam triggers spam filters, regulatory compliance issues, and brand-trust penalties."
+    - q_zh: "官网本身如何配置才能让 AI 爬虫更容易抓取和引用？"
+      a_zh: "至少做到四点：1）公开内容采用服务端直出 HTML（SSR）而非纯客户端 JS 渲染；2）配置规范的 robots.txt、动态 sitemap.xml 与 llms.txt；3）使用 JSON-LD 声明 Organization、FAQPage、Dataset、VideoObject 等实体；4）持续观测 AI 爬虫访问日志并修复 404/超时页面。"
+      q_en: "How should a website be structured for AI crawlers to read and cite it?"
+      a_en: "Serve public pages via SSR HTML rather than client-only JS, publish clean robots.txt, sitemap.xml, and llms.txt, add JSON-LD schema (Organization, FAQPage, Dataset, VideoObject), and monitor AI crawler logs for errors."
+
+- id: capture
+  title_zh: "采集原理与产品功能"
+  title_en: "Capture Architecture & Product Usage"
+  items:
+    - q_zh: "为什么 BrandCiteLab 采用浏览器插件本地采集，而不是后端调用大模型 API？"
+      a_zh: "因为开发者 API 通常不包含面向普通消费者的联网检索链路、引用卡片与真实推荐排序。BrandCiteLab 通过 Chrome 插件在用户本地真实会话中运行，并拦截底层 SSE 网络流，既还原真实用户看到的答案与外链，又规避服务端爬虫集群封号与代理成本。"
+      q_en: "Why use a local Chrome extension instead of polling LLM APIs?"
+      a_en: "Raw developer APIs strip consumer web-search retrieval, citation cards, and real UI ranking behavior. Local Chrome capture records the exact consumer experience via SSE network interception without proxy-farm bans."
+    - q_zh: "关掉 Chrome 插件侧边栏后，后台巡检和云端同步还会继续吗？"
+      a_zh: "会。BrandCiteLab v4.8 使用独立的非聚焦工作小窗执行巡检并配合 Service Worker 后台自动同步；只要插件已绑定云端 Token，即使关闭侧边栏，跑完后也会自动把快照回传到你的云空间。"
+      q_en: "Will inspections and cloud sync finish if I close the Chrome side panel?"
+      a_en: "Yes. Starting in v4.8, background runs execute in dedicated anti-throttling popup windows and sync snapshots directly from the Service Worker to your BrandCiteLab cloud workspace upon completion."
+
+- id: privacy_pricing
+  title_zh: "数据隔离、隐私与定价"
+  title_en: "Data Isolation, Privacy & Pricing"
+  items:
+    - q_zh: "我在云空间测的品牌词和提示词会被用来生成公开榜单吗？"
+      a_zh: "绝对不会。BrandCiteLab 从数据库与业务架构第一天就实行双轨物理隔离：公开赛道榜（Public Benchmark）完全基于平台自建公开通用词库采集，用户私有品牌档案、题库、快照与诊断报告仅归属本人账号，绝不用于公开榜单或公共模型训练。"
+      q_en: "Are my private brand prompts ever mixed into Public Benchmarks?"
+      a_en: "Never. BrandCiteLab enforces strict two-track physical isolation. Public Benchmarks are generated exclusively from our own generic prompt sets; private user prompts and snapshots never leave your private vault."
+    - q_zh: "免费版和 Pro 版有什么区别？支持单次购买或兑换码吗？"
+      a_zh: "免费版插件本地巡检与 CSV 导出永久免费，云端保留近 7 天（最多 20 批）快照、1 个品牌档案与 5 次云端 AI 归因额度；Pro 版解锁无限期云端历史、无限品牌档案、可分享只读报告与每周期 200 次云端归因额度，支持包月订阅、单次 30/90 天时长卡及兑换码自助激活。"
+      q_en: "What is the difference between Free and Pro plans?"
+      a_en: "Free includes unlimited local runs, CSV export, 7-day cloud history (up to 20 snapshots), 1 brand profile, and 5 AI credits. Pro unlocks unlimited cloud history, unlimited brands, client share links, and 200 monthly AI credits via subscription, one-time passes, or redeem codes."

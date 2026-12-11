@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>平台运营后台 · BrandCiteLab Admin</title>
+  <link rel="stylesheet" href="/static/assets/theme.css" />
+  <link rel="stylesheet" href="/static/assets/console.css?v=5" />
+</head>
+<body class="adm-body adm-shell">
+  <header class="adm-topbar">
+    <div class="adm-top-left">
+      <a class="adm-logo" href="/">
+        <span class="adm-logo-mark">B</span>
+        <span>BrandCiteLab</span>
+      </a>
+      <span class="adm-pill">PLATFORM ADMIN</span>
+      <span class="adm-top-crumb">官网自 GEO 遥测与全站运营管理</span>
+    </div>
+    <div class="adm-top-right">
+      <a href="/llms.txt" target="_blank" class="adm-top-link">llms.txt ↗</a>
+      <a href="/sitemap.xml" target="_blank" class="adm-top-link">sitemap.xml ↗</a>
+      <span id="adm-email" class="adm-email-chip">-</span>
+      <button class="btn btn-outline btn-sm" id="btn-lang" type="button">EN</button>
+        <a href="/app" class="adm-back-btn">← 返回用户云空间</a>
+    </div>
+  </header>
+
+  <main class="adm-main">
+    <div class="adm-head">
+      <div>
+        <h1>官网自 GEO 遥测与运营面板</h1>
+        <p>来自 Caddy 访问日志增量解析与实时中间件捕获的爬虫抓取、AI 引流及全站商业化工具。</p>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <div class="cx-segment" aria-label="后台模块切换">
+          <button class="adm-mod-tab active" data-mod="all">全部模块</button>
+          <button class="adm-mod-tab" data-mod="users">用户与付费订阅</button>
+          <button class="adm-mod-tab" data-mod="telemetry">官网 AI 爬虫遥测</button>
+          <button class="adm-mod-tab" data-mod="llm">大模型配置与成本</button>
+          <button class="adm-mod-tab" data-mod="codes">全站兑换码管理</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Module 0: Users, Subscriptions, Orders & Webhooks -->
+    <section id="adm-mod-users">
+      <div class="adm-kpis">
+        <div class="adm-kpi"><div class="adm-kpi-label">注册总用户（近 7 天新增）</div><div id="usr-kpi-total" class="kpi-val">0 (+0)</div></div>
+        <div class="adm-kpi"><div class="adm-kpi-label">Pro 付费 / Free 免费（付费率）</div><div id="usr-kpi-plan" class="kpi-val">0 / 0</div></div>
+        <div class="adm-kpi"><div class="adm-kpi-label">累计实收营收（付费订单数）</div><div id="usr-kpi-rev" class="kpi-val">¥0</div></div>
+        <div class="adm-kpi"><div class="adm-kpi-label">全站活跃资产（品牌 / 快照）</div><div id="usr-kpi-assets" class="kpi-val">0 / 0</div></div>
+      </div>
+
+      <div class="adm-card">
+        <div class="adm-card-head">
+          <div>
+            <h2>全站用户列表与权益管理</h2>
+            <p class="muted" style="margin:2px 0 0;font-size:12px;">支持按 Pro / Free 筛选与邮箱搜索，直接操作开通 Pro、增发额度或恢复 Free。</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <select id="usr-filter-plan" style="width:128px;padding:0 10px;">
+              <option value="all">全部用户</option>
+              <option value="pro">仅 Pro 付费</option>
+              <option value="free">仅 Free 免费</option>
+            </select>
+            <input id="usr-search-q" type="text" placeholder="搜索用户邮箱…" style="width:210px;padding:0 10px;" />
+            <button id="btn-refresh-users" class="btn btn-outline">刷新</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>用户邮箱 / 来源</th>
+                <th>当前套餐 &amp; 到期时间</th>
+                <th class="num">剩余 AI 额度</th>
+                <th class="num">品牌 / 快照</th>
+                <th>注册时间</th>
+                <th>快捷操作</th>
+              </tr>
+            </thead>
+            <tbody id="adm-users-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="adm-grid-2">
+        <div class="adm-card">
+          <div class="adm-card-head"><h2>最近订单与订阅流水（近 30 条）</h2></div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>时间</th><th>用户</th><th>渠道 / 订单号</th><th class="num">金额</th><th>状态</th></tr></thead>
+              <tbody id="adm-orders-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="adm-card">
+          <div class="adm-card-head"><h2>支付 Webhook 回调日志（近 20 条）</h2></div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>时间</th><th>渠道</th><th>事件类型</th><th>Event ID</th></tr></thead>
+              <tbody id="adm-webhooks-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Module 1: Site Telemetry & Indexing -->
+    <section id="adm-mod-telemetry">
+      <div class="adm-card" style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+          <strong style="color:#101828;font-size:14px;">官网抓取与索引控制台（近 30 天）</strong>
+          <div class="muted" style="font-size:12px;margin-top:2px;">用于观测 Googlebot / Bingbot / GPTBot / PerplexityBot 对官网页面的真实收录状况。</div>
+        </div>
+        <div class="adm-actions">
+          <button id="btn-reload-content" class="btn btn-outline">刷新内容索引 &amp; 推送</button>
+          <button id="btn-ingest-logs" class="btn btn-outline">增量解析 Caddy 日志</button>
+          <button id="btn-purge-noise" class="btn btn-outline">清理扫描器噪音</button>
+          <button id="btn-push-indexnow" class="btn btn-primary">推送 URL 至 IndexNow</button>
+        </div>
+      </div>
+
+      <div class="adm-kpis">
+        <div class="adm-kpi"><div class="adm-kpi-label">AI 实时检索爬虫</div><div id="kpi-ai-search" class="kpi-val">0</div></div>
+        <div class="adm-kpi"><div class="adm-kpi-label">AI 模型训练爬虫</div><div id="kpi-ai-train" class="kpi-val">0</div></div>
+        <div class="adm-kpi"><div class="adm-kpi-label">传统搜索引擎爬虫</div><div id="kpi-search-eng" class="kpi-val">0</div></div>
+        <div class="adm-kpi"><div class="adm-kpi-label">AI 答案页引流访客</div><div id="kpi-ai-ref" class="kpi-val">0</div></div>
+      </div>
+
+      <div class="adm-grid-2">
+        <div class="adm-card">
+          <div class="adm-card-head"><h2>爬虫分布排行</h2></div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>Bot</th><th>分类</th><th class="num">抓取次数</th><th class="num">均耗时(ms)</th><th class="num">4xx/5xx</th></tr></thead>
+              <tbody id="adm-bots-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="adm-card">
+          <div class="adm-card-head"><h2>AI 引擎引流来源（Referer）</h2></div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>AI 来源</th><th class="num">访问次数</th><th>最近访问</th></tr></thead>
+              <tbody id="adm-ref-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="adm-grid-2">
+        <div class="adm-card">
+          <div class="adm-card-head"><h2>AI 最爱抓取的热门页面</h2></div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>URL 路径</th><th class="num">次数</th><th class="num">均耗时(ms)</th><th class="num">异常</th></tr></thead>
+              <tbody id="adm-paths-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="adm-card">
+          <div class="adm-card-head"><h2>爬虫抓取异常告警（4xx / 5xx）</h2></div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>路径</th><th class="num">状态码</th><th>Bot</th><th class="num">次数</th></tr></thead>
+              <tbody id="adm-err-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Module 2: LLM API Config & Token Cost Accounting -->
+    <section id="adm-mod-llm">
+      <div class="adm-kpis">
+        <div class="adm-kpi"><div class="adm-kpi-label">大模型调用（成功 / 总计）</div><div id="llm-kpi-calls" class="kpi-val">0 / 0</div></div>
+        <div class="adm-kpi"><div class="adm-kpi-label">累计消耗 Token（输入 / 输出）</div><div id="llm-kpi-tokens" class="kpi-val">0</div></div>
+        <div class="adm-kpi"><div class="adm-kpi-label">预估累计成本（近 30 天）</div><div id="llm-kpi-cost" class="kpi-val">¥0.00</div></div>
+        <div class="adm-kpi"><div class="adm-kpi-label">单次均价 &amp; 200次包成本</div><div id="llm-kpi-unit" class="kpi-val">¥0 / ¥0</div></div>
+      </div>
+
+      <div class="adm-card">
+        <div class="adm-card-head">
+          <div>
+            <h2>大模型 API 在线配置（保存后即时生效，严禁回显明文密钥）</h2>
+            <p class="muted" style="margin:2px 0 0;font-size:12px;">当前启用优先通道：<strong id="llm-effective-label">-</strong>。留空 API Key 输入框则保持当前配置不变。</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="llm-active-provider" style="width:260px;">
+              <option value="auto">自动（Ark → DeepSeek → Qwen → OpenAI → OpenRouter）</option>
+              <option value="ark">火山方舟 Volcengine Ark</option>
+              <option value="deepseek">DeepSeek 开放平台</option>
+              <option value="qwen">阿里云百炼 通义千问</option>
+              <option value="openai">OpenAI (ChatGPT)</option>
+              <option value="openrouter">OpenRouter 聚合网关</option>
+            </select>
+            <button id="btn-save-llm-cfg" class="btn btn-primary">保存模型配置</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead><tr><th>提供商</th><th>模型名（Model ID）</th><th>当前 Key 状态</th><th>替换新 API Key（选填）</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><strong>火山方舟 Ark</strong></td>
+                <td><input id="cfg-ark-model" type="text" style="width:220px;padding:0 10px;" /></td>
+                <td id="cfg-ark-status" class="mono muted">-</td>
+                <td><input id="cfg-ark-key" type="password" placeholder="输入新 Key 覆盖（留空不变）" style="width:240px;padding:0 10px;" autocomplete="new-password" /></td>
+              </tr>
+              <tr>
+                <td><strong>DeepSeek</strong></td>
+                <td><input id="cfg-deepseek-model" type="text" style="width:220px;padding:0 10px;" /></td>
+                <td id="cfg-deepseek-status" class="mono muted">-</td>
+                <td><input id="cfg-deepseek-key" type="password" placeholder="输入新 Key 覆盖（留空不变）" style="width:240px;padding:0 10px;" autocomplete="new-password" /></td>
+              </tr>
+              <tr>
+                <td><strong>阿里云百炼 Qwen</strong></td>
+                <td><input id="cfg-qwen-model" type="text" style="width:220px;padding:0 10px;" /></td>
+                <td id="cfg-qwen-status" class="mono muted">-</td>
+                <td><input id="cfg-qwen-key" type="password" placeholder="输入新 Key 覆盖（留空不变）" style="width:240px;padding:0 10px;" autocomplete="new-password" /></td>
+              </tr>
+              <tr>
+                <td><strong>OpenAI (ChatGPT)</strong></td>
+                <td><input id="cfg-openai-model" type="text" style="width:220px;padding:0 10px;" /></td>
+                <td id="cfg-openai-status" class="mono muted">-</td>
+                <td><input id="cfg-openai-key" type="password" placeholder="输入新 Key 覆盖（留空不变）" style="width:240px;padding:0 10px;" autocomplete="new-password" /></td>
+              </tr>
+              <tr>
+                <td><strong>OpenRouter 聚合网关</strong></td>
+                <td><input id="cfg-openrouter-model" type="text" style="width:220px;padding:0 10px;" /></td>
+                <td id="cfg-openrouter-status" class="mono muted">-</td>
+                <td><input id="cfg-openrouter-key" type="password" placeholder="输入新 Key 覆盖（留空不变）" style="width:240px;padding:0 10px;" autocomplete="new-password" /></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="adm-grid-2">
+        <div class="adm-card">
+          <div class="adm-card-head"><h2>按模型与功能消耗汇总</h2></div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>模型 / 功能</th><th class="num">次数</th><th class="num">Token</th><th class="num">预估 ¥</th><th class="num">均耗时(ms)</th></tr></thead>
+              <tbody id="llm-bymodel-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="adm-card">
+          <div class="adm-card-head"><h2>按用户消耗排行（成本核算）</h2></div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>用户邮箱</th><th class="num">调用次数</th><th class="num">Token</th><th class="num">预估 ¥</th></tr></thead>
+              <tbody id="llm-byuser-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="adm-card">
+        <div class="adm-card-head"><h2>最近 20 次大模型调用流水</h2></div>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead><tr><th>时间</th><th>用户</th><th>功能 / 模型</th><th class="num">输入 / 输出 Token</th><th class="num">预估成本</th><th class="num">耗时 / 状态</th></tr></thead>
+            <tbody id="llm-recent-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Module 3: Redeem Code Admin Manager -->
+    <section id="adm-mod-codes">
+      <div class="adm-card">
+        <div class="adm-card-head">
+          <div>
+            <h2>全站兑换码生成与发放（平台运营）</h2>
+            <p class="muted" style="margin:2px 0 0;font-size:12px;">生成后发给种子用户或线下付款客户；客户自己在用户云空间「账户与插件绑定」自助兑换激活。</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <select id="rc-type" style="width:160px;">
+              <option value="pro_days">Pro 月卡 (30天+200点)</option>
+              <option value="credits">纯点数加油包</option>
+            </select>
+            <input id="rc-days" type="number" value="30" style="width:76px;" title="天数" />
+            <input id="rc-credits" type="number" value="200" style="width:86px;" title="点数" />
+            <input id="rc-count" type="number" value="1" min="1" max="20" style="width:68px;" title="数量" />
+            <input id="rc-note" type="text" placeholder="备注（如 微信收款/内测）" style="width:170px;" />
+            <button id="btn-gen-codes" class="btn btn-primary">生成兑换码</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead><tr><th>兑换码</th><th>类型</th><th class="num">天数 / 点数</th><th class="num">已用 / 上限</th><th>备注</th><th>创建时间</th></tr></thead>
+            <tbody id="adm-codes-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/assets/i18n.js?v=8"></script>
+  <script>applyI18n(); document.getElementById("btn-lang").onclick = toggleLang;</script>
+  <script src="/static/assets/api.js?v=8"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    document.querySelectorAll(".adm-mod-tab").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll(".adm-mod-tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const mod = btn.dataset.mod;
+        $("adm-mod-users").style.display = (mod === "all" || mod === "users") ? "block" : "none";
+        $("adm-mod-telemetry").style.display = (mod === "all" || mod === "telemetry") ? "block" : "none";
+        $("adm-mod-llm").style.display = (mod === "all" || mod === "llm") ? "block" : "none";
+        $("adm-mod-codes").style.display = (mod === "all" || mod === "codes") ? "block" : "none";
+      };
+    });
+
+    async function loadUsersOverview() {
+      const plan = $("usr-filter-plan").value || "all";
+      const q = ($("usr-search-q").value || "").trim();
+      const data = await BCL.api(`/api/admin/users?plan=${encodeURIComponent(plan)}&q=${encodeURIComponent(q)}`);
+      const t = data.totals || {};
+      $("usr-kpi-total").textContent = `${t.totalUsers || 0} (+${t.newUsers7d || 0})`;
+      $("usr-kpi-plan").textContent = `${t.proUsers || 0} / ${t.freeUsers || 0} (${t.paidConversionPct || 0}%)`;
+      const revParts = Object.entries(t.revenueByCurrency || {}).map(([cur, amt]) => `${cur} ${Number(amt).toFixed(2)}`);
+      $("usr-kpi-rev").textContent = revParts.length ? `${revParts.join(" + ")} (${t.paidOrdersCount || 0}单)` : `¥0.00 (0单)`;
+      $("usr-kpi-assets").textContent = `${t.totalBrands || 0} / ${t.totalSnapshots || 0}`;
+
+      const users = data.users || [];
+      $("adm-users-tbody").innerHTML = users.length
+        ? users.map((u) => {
+          const isPro = u.plan === "pro";
+          const expText = isPro && u.planExpiresAt ? `到期 ${BCL.formatTs(u.planExpiresAt)}` : (isPro ? "永久 Pro" : "-");
+          return `
+            <tr>
+              <td>
+                <strong>${BCL.esc(u.email)}</strong>
+                <div class="muted" style="font-size:11.5px;">#${u.id} · ${BCL.esc(u.authProvider)}</div>
+              </td>
+              <td>
+                <span class="tag ${isPro ? "tag-accent" : "tag-muted"}">${isPro ? "PRO" : "FREE"}</span>
+                <div class="muted" style="font-size:11.5px;margin-top:2px;">${BCL.esc(expText)}</div>
+              </td>
+              <td class="num"><strong>${u.credits}</strong></td>
+              <td class="num">${u.brandCount} 品牌 / ${u.snapshotCount} 批</td>
+              <td class="muted num">${BCL.formatTs(u.createdAt)}</td>
+              <td>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-outline btn-grant-act" data-id="${u.id}" data-act="grant_pro" style="height:26px;padding:0 8px;font-size:11.5px;">+30天 Pro</button>
+                  <button class="btn btn-outline btn-grant-act" data-id="${u.id}" data-act="add_credits" style="height:26px;padding:0 8px;font-size:11.5px;">+100 额度</button>
+                  ${isPro ? `<button class="btn btn-outline btn-grant-act" data-id="${u.id}" data-act="set_free" style="height:26px;padding:0 8px;font-size:11.5px;color:#dc2626;border-color:#fecaca;">降为 Free</button>` : ""}
+                </div>
+              </td>
+            </tr>`;
+        }).join("")
+        : `<tr><td colspan="6" class="muted" style="text-align:center;">暂无匹配用户</td></tr>`;
+
+      document.querySelectorAll(".btn-grant-act").forEach((b) => {
+        b.onclick = async () => {
+          const uid = b.dataset.id;
+          const act = b.dataset.act;
+          if (act === "set_free" && !confirm("确认将该用户降级为 Free 并结束其当前 Pro 订阅周期？")) return;
+          const payload = act === "grant_pro"
+            ? { action: "grant_pro", days: 30, credits: 200 }
+            : act === "add_credits"
+            ? { action: "add_credits", credits: 100 }
+            : { action: "set_free" };
+          try {
+            const res = await BCL.api(`/api/admin/users/${uid}/grant`, {
+              method: "POST",
+              body: JSON.stringify(payload)
+            });
+            BCL.toast(`已更新 ${res.user.email}：${res.user.plan.toUpperCase()}（额度 ${res.user.credits}）`);
+            await loadUsersOverview();
+          } catch (err) {
+            BCL.toast(err.message, true);
+          }
+        };
+      });
+
+      const orders = data.orders || [];
+      $("adm-orders-tbody").innerHTML = orders.length
+        ? orders.map((o) => `
+          <tr>
+            <td class="muted num">${BCL.formatTs(o.created_at)}</td>
+            <td><strong>${BCL.esc(o.user_email)}</strong></td>
+            <td class="mono">${BCL.esc(o.provider)}${o.external_order_id ? " · " + BCL.esc(o.external_order_id) : ""}</td>
+            <td class="num">${o.amount_cents ? (o.amount_cents / 100).toFixed(2) + " " + BCL.esc(o.currency) : "¥0 (赠/兑)"}</td>
+            <td><span class="tag tag-accent">${BCL.esc(o.status)}</span></td>
+          </tr>`).join("")
+        : `<tr><td colspan="5" class="muted" style="text-align:center;">暂无订单或订阅记录</td></tr>`;
+
+      const hooks = data.webhooks || [];
+      $("adm-webhooks-tbody").innerHTML = hooks.length
+        ? hooks.map((w) => `
+          <tr>
+            <td class="muted num">${BCL.formatTs(w.processed_at)}</td>
+            <td><span class="tag tag-muted">${BCL.esc(w.provider)}</span></td>
+            <td><strong>${BCL.esc(w.event_type || "-")}</strong></td>
+            <td class="mono" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${BCL.esc(w.event_id)}">${BCL.esc(w.event_id)}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="4" class="muted" style="text-align:center;">暂无支付回调日志</td></tr>`;
+    }
+
+    $("usr-filter-plan").onchange = () => loadUsersOverview();
+    $("usr-search-q").onkeydown = (e) => { if (e.key === "Enter") loadUsersOverview(); };
+    $("btn-refresh-users").onclick = () => loadUsersOverview();
+
+    async function loadSummary() {
+      const data = await BCL.api("/api/admin/telemetry/summary?days=30");
+      $("kpi-ai-search").textContent = String(data.totals.aiSearch || 0);
+      $("kpi-ai-train").textContent = String(data.totals.aiTraining || 0);
+      $("kpi-search-eng").textContent = String(data.totals.searchEngine || 0);
+      $("kpi-ai-ref").textContent = String(data.totals.aiReferrals || 0);
+
+      $("adm-bots-tbody").innerHTML = (data.bots || []).length
+        ? data.bots.map((b) => `
+          <tr>
+            <td><strong>${BCL.esc(b.bot_name)}</strong></td>
+            <td><span class="tag tag-muted">${BCL.esc(b.bot_category)}</span></td>
+            <td class="num">${b.hits}</td>
+            <td class="num">${b.avg_ms}</td>
+            <td class="num" style="color:${b.errors > 0 ? "var(--tc-red)" : "inherit"};">${b.errors}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="5" class="muted" style="text-align:center;">暂无爬虫记录</td></tr>`;
+
+      $("adm-ref-tbody").innerHTML = (data.referrers || []).length
+        ? data.referrers.map((r) => `
+          <tr>
+            <td><strong>${BCL.esc(r.source_name)}</strong></td>
+            <td class="num">${r.visits}</td>
+            <td class="muted">${BCL.formatTs(r.last_seen)}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="3" class="muted" style="text-align:center;">暂无 AI 引流记录</td></tr>`;
+
+      $("adm-paths-tbody").innerHTML = (data.topPaths || []).length
+        ? data.topPaths.map((p) => `
+          <tr>
+            <td class="mono">${BCL.esc(p.path)}</td>
+            <td class="num">${p.hits}</td>
+            <td class="num">${p.avg_ms}</td>
+            <td class="num">${p.errors}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="4" class="muted" style="text-align:center;">暂无数据</td></tr>`;
+
+      $("adm-err-tbody").innerHTML = (data.errorPaths || []).length
+        ? data.errorPaths.map((e) => `
+          <tr>
+            <td class="mono">${BCL.esc(e.path)}</td>
+            <td class="num"><span class="tag tag-danger">${e.status}</span></td>
+            <td>${BCL.esc(e.bot_name)}</td>
+            <td class="num">${e.hits}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="4" class="muted" style="text-align:center;">一切正常，暂无 4xx/5xx 抓取错误</td></tr>`;
+    }
+
+    async function loadLlmData() {
+      const [usage, cfg] = await Promise.all([
+        BCL.api("/api/admin/llm/usage?days=30"),
+        BCL.api("/api/admin/llm/config")
+      ]);
+      const t = usage.totals || {};
+      $("llm-kpi-calls").textContent = `${t.okCalls || 0} / ${t.calls || 0}`;
+      $("llm-kpi-tokens").textContent = `${(t.totalTokens || 0).toLocaleString()} (${t.promptTokens || 0}/${t.completionTokens || 0})`;
+      $("llm-kpi-cost").textContent = `¥${Number(t.costCny || 0).toFixed(4)} ($${Number(t.costUsd || 0).toFixed(4)})`;
+      $("llm-kpi-unit").textContent = `¥${Number(t.avgCostCnyPerCall || 0).toFixed(4)} / ¥${Number(t.est200CreditsCny || 0).toFixed(2)}`;
+
+      $("llm-bymodel-tbody").innerHTML = (usage.byModel || []).length
+        ? usage.byModel.map((m) => `
+          <tr>
+            <td><strong>${BCL.esc(m.model)}</strong><div class="muted" style="font-size:11.5px;">${BCL.esc(m.provider)} · ${BCL.esc(m.feature)}</div></td>
+            <td class="num">${m.calls}</td>
+            <td class="num">${Number(m.total_tokens || 0).toLocaleString()}</td>
+            <td class="num">¥${Number(m.cost_cny || 0).toFixed(4)}</td>
+            <td class="num">${m.avg_ms}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="5" class="muted" style="text-align:center;">暂无大模型调用记录</td></tr>`;
+
+      $("llm-byuser-tbody").innerHTML = (usage.byUser || []).length
+        ? usage.byUser.map((u) => `
+          <tr>
+            <td><strong>${BCL.esc(u.user_email)}</strong></td>
+            <td class="num">${u.calls}</td>
+            <td class="num">${Number(u.total_tokens || 0).toLocaleString()}</td>
+            <td class="num">¥${Number(u.cost_cny || 0).toFixed(4)}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="4" class="muted" style="text-align:center;">暂无用户消耗数据</td></tr>`;
+
+      $("llm-recent-tbody").innerHTML = (usage.recent || []).length
+        ? usage.recent.map((r) => `
+          <tr>
+            <td class="muted num">${BCL.formatTs(r.ts)}</td>
+            <td>${BCL.esc(r.user_email || "-")}</td>
+            <td><strong>${BCL.esc(r.feature)}</strong> · <span class="mono">${BCL.esc(r.model)}</span></td>
+            <td class="num">${r.prompt_tokens} / ${r.completion_tokens}</td>
+            <td class="num">¥${Number(r.cost_cny || 0).toFixed(5)}</td>
+            <td class="num">${r.latency_ms}ms · <span class="tag ${r.status === "ok" ? "tag-accent" : "tag-danger"}">${BCL.esc(r.status)}</span></td>
+          </tr>`).join("")
+        : `<tr><td colspan="6" class="muted" style="text-align:center;">暂无调用流水</td></tr>`;
+
+      $("llm-active-provider").value = cfg.activeProvider || "auto";
+      $("llm-effective-label").textContent = cfg.effectiveProvider ? `${cfg.effectiveProvider} (${cfg.providers?.[cfg.effectiveProvider]?.model || ""})` : "未配置可用 Key";
+      ["ark", "deepseek", "qwen", "openai", "openrouter"].forEach((pid) => {
+        const p = (cfg.providers || {})[pid] || {};
+        $("cfg-" + pid + "-model").value = p.model || "";
+        $("cfg-" + pid + "-status").textContent = p.configured ? `${p.keyMasked} (${p.keySource})` : "未配置";
+        $("cfg-" + pid + "-key").value = "";
+      });
+    }
+
+    $("btn-save-llm-cfg").onclick = async () => {
+      try {
+        const providersPayload = {};
+        ["ark", "deepseek", "qwen", "openai", "openrouter"].forEach((pid) => {
+          providersPayload[pid] = {
+            model: $("cfg-" + pid + "-model").value.trim(),
+            apiKey: $("cfg-" + pid + "-key").value.trim() || null
+          };
+        });
+        await BCL.api("/api/admin/llm/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            activeProvider: $("llm-active-provider").value,
+            providers: providersPayload
+          })
+        });
+        BCL.toast("大模型配置已保存并即时生效");
+        await loadLlmData();
+      } catch (err) {
+        BCL.toast(err.message, true);
+      }
+    };
+
+    $("btn-purge-noise").onclick = async () => {
+      try {
+        const res = await BCL.api("/api/admin/telemetry/purge-noise", { method: "POST" });
+        BCL.toast(`已清理 ${res.deleted || 0} 条伪装扫描器噪音记录`);
+        await loadSummary();
+      } catch (err) {
+        BCL.toast(err.message, true);
+      }
+    };
+
+    async function loadCodes() {
+      const res = await BCL.api("/api/admin/redeem-codes");
+      const items = res.items || [];
+      $("adm-codes-tbody").innerHTML = items.length
+        ? items.map((c) => `
+          <tr>
+            <td class="mono"><strong>${BCL.esc(c.code)}</strong></td>
+            <td><span class="tag tag-muted">${BCL.esc(c.grant_type)}</span></td>
+            <td class="num">${c.grant_days}d / +${c.grant_credits}</td>
+            <td class="num">${c.used_count} / ${c.max_uses}</td>
+            <td>${BCL.esc(c.note || "-")}</td>
+            <td class="muted">${BCL.formatTs(c.created_at)}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="6" class="muted" style="text-align:center;">暂无兑换码</td></tr>`;
+    }
+
+    $("btn-reload-content").onclick = async () => {
+      try {
+        const res = await BCL.api("/api/admin/content/reload", {
+          method: "POST",
+          body: JSON.stringify({ pushIndexNow: true })
+        });
+        BCL.toast(`内容缓存已刷新（FAQ ${res.stats?.faqGroups || 0} 组），IndexNow 状态：${res.indexnow?.statusCode || "-"}`);
+      } catch (err) {
+        BCL.toast(err.message, true);
+      }
+    };
+
+    $("btn-ingest-logs").onclick = async () => {
+      try {
+        const res = await BCL.api("/api/admin/telemetry/ingest", { method: "POST" });
+        BCL.toast(`解析完成：读取 ${res.lines || 0} 行，新增遥测 ${res.recorded || 0} 条`);
+        await loadSummary();
+      } catch (err) {
+        BCL.toast(err.message, true);
+      }
+    };
+
+    $("btn-push-indexnow").onclick = async () => {
+      try {
+        const res = await BCL.api("/api/admin/indexnow", { method: "POST" });
+        if (res.ok) BCL.toast(`已推送 ${res.submitted} 个 URL 至 IndexNow`);
+        else BCL.toast(res.detail || "IndexNow 未配置 INDEXNOW_KEY", true);
+      } catch (err) {
+        BCL.toast(err.message, true);
+      }
+    };
+
+    $("btn-gen-codes").onclick = async () => {
+      try {
+        const res = await BCL.api("/api/admin/redeem-codes", {
+          method: "POST",
+          body: JSON.stringify({
+            grantType: $("rc-type").value,
+            grantDays: Number($("rc-days").value || 30),
+            grantCredits: Number($("rc-credits").value || 200),
+            count: Number($("rc-count").value || 1),
+            maxUses: 1,
+            note: $("rc-note").value.trim()
+          })
+        });
+        BCL.toast(`已生成 ${res.items.length} 个兑换码`);
+        await loadCodes();
+      } catch (err) {
+        BCL.toast(err.message, true);
+      }
+    };
+
+    async function init() {
+      if (!BCL.getToken()) {
+        location.href = "/login?next=" + encodeURIComponent("/admin/telemetry");
+        return;
+      }
+      try {
+        const me = await BCL.api("/api/me");
+        if (!me.user.isAdmin) {
+          BCL.toast("仅管理员账号可访问遥测后台", true);
+          location.href = "/app";
+          return;
+        }
+        $("adm-email").textContent = me.user.email;
+        await Promise.all([loadUsersOverview(), loadSummary(), loadLlmData(), loadCodes()]);
+      } catch {
+        location.href = "/login?next=" + encodeURIComponent("/admin/telemetry");
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

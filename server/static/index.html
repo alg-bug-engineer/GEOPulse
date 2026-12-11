@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BrandCiteLab · AI Search Visibility & GEO Intelligence</title>
+  <style>
+    :root {
+      --bg: #f3f5fa;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --brand: #4f46e5;
+      --brand-dark: #3730a3;
+      --brand-soft: #eef2ff;
+      --ok: #059669;
+      --ok-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 12px 32px -12px rgba(15, 23, 42, 0.12);
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+    a { color: var(--brand); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner {
+      max-width: 1160px; margin: 0 auto; padding: 12px 20px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; color: var(--ink); letter-spacing: -0.02em; }
+    .brand:hover { text-decoration: none; }
+    .brand-mark {
+      width: 30px; height: 30px; border-radius: 9px;
+      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+      display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 14px;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+    }
+    .nav-right { display: flex; align-items: center; gap: 8px; }
+    .container { max-width: 1160px; margin: 0 auto; padding: 28px 20px 80px; }
+
+    .btn {
+      border: none; border-radius: 9px; padding: 9px 15px; font-size: 13px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn-primary { background: var(--brand); color: #fff; box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25); }
+    .btn-primary:hover { background: var(--brand-dark); transform: translateY(-1px); }
+    .btn-outline { background: var(--surface); color: var(--ink-2); border: 1px solid var(--line); }
+    .btn-outline:hover { border-color: #cbd5e1; background: var(--surface-soft); }
+    .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 7px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+    .pill-brand { background: var(--brand-soft); color: var(--brand); }
+    .pill-ok { background: var(--ok-soft); color: var(--ok); }
+    .pill-warn { background: var(--warn-soft); color: var(--warn); }
+    .pill-danger { background: var(--danger-soft); color: var(--danger); }
+    .pill-muted { background: #f1f5f9; color: var(--muted); }
+
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; box-shadow: var(--shadow-sm); }
+    .card-elevated { box-shadow: var(--shadow-md); }
+    input {
+      width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 9px;
+      font-size: 14px; outline: none; background: #fff; transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
+
+    /* Hero */
+    .hero-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 24px; align-items: stretch; margin-bottom: 24px; }
+    @media (max-width: 860px) { .hero-grid { grid-template-columns: 1fr; } }
+    .hero-banner {
+      background: radial-gradient(circle at top right, #312e81 0%, #1e1b4b 45%, #0f172a 100%);
+      color: #fff; border-radius: 16px; padding: 32px; display: flex; flex-direction: column; justify-content: space-between;
+      box-shadow: var(--shadow-md);
+    }
+    .hero-banner h1 { font-size: 30px; line-height: 1.25; margin: 14px 0 12px; letter-spacing: -0.02em; }
+    .hero-banner p { color: #cbd5e1; font-size: 14px; margin: 0 0 22px; max-width: 540px; }
+    .hero-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .hero-stat { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px; padding: 10px 12px; }
+    .hero-stat b { display: block; font-size: 15px; color: #fff; }
+    .hero-stat span { font-size: 11px; color: #94a3b8; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 24px; }
+    @media (max-width: 820px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .kpi-value { font-size: 26px; font-weight: 800; color: var(--ink); margin-top: 4px; letter-spacing: -0.02em; }
+
+    /* Snapshot List */
+    .snap-row {
+      border: 1px solid var(--line); border-radius: 11px; padding: 13px 15px; margin-bottom: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      background: var(--surface); cursor: pointer; transition: all 0.15s;
+    }
+    .snap-row:hover { border-color: #a5b4fc; transform: translateY(-1px); }
+    .snap-row.active { border-color: var(--brand); background: #fafbff; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.08); }
+    .snap-row.locked { opacity: 0.72; background: var(--surface-soft); cursor: default; }
+
+    /* Chat Replay Card (Original Conversation View) */
+    .replay-card {
+      border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+      margin-bottom: 16px; overflow: hidden; box-shadow: var(--shadow-sm);
+    }
+    .replay-head {
+      padding: 12px 16px; background: var(--surface-soft); border-bottom: 1px solid var(--line);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .replay-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .chat-row { display: flex; gap: 10px; align-items: flex-start; }
+    .chat-row.user { flex-direction: row-reverse; }
+    .avatar {
+      width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+      display: grid; place-items: center; font-size: 12px; font-weight: 700;
+    }
+    .avatar.user { background: #e2e8f0; color: #334155; }
+    .avatar.ai { background: linear-gradient(135deg, #4f46e5, #0ea5e9); color: #fff; }
+    .bubble {
+      max-width: 88%; padding: 11px 14px; border-radius: 12px; font-size: 13.5px; line-height: 1.65;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .bubble.user { background: #4f46e5; color: #fff; border-top-right-radius: 3px; font-weight: 500; }
+    .bubble.ai { background: #f8fafc; color: var(--ink); border: 1px solid var(--line); border-top-left-radius: 3px; }
+    mark.hl-brand { background: #dcfce7; color: #166534; padding: 1px 5px; border-radius: 4px; font-weight: 700; }
+    mark.hl-comp { background: #fef3c7; color: #92400e; padding: 1px 5px; border-radius: 4px; font-weight: 600; }
+
+    .cite-bar { padding: 0 16px 14px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .cite-pill {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 4px 10px;
+      border-radius: 999px; background: #f1f5f9; color: var(--ink-2); border: 1px solid var(--line);
+      max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .cite-pill:hover { background: var(--brand-soft); color: var(--brand); border-color: #c7d2fe; text-decoration: none; }
+
+    .ai-review-box {
+      margin: 0 16px 16px; padding: 14px; border-radius: 10px;
+      background: #fafbff; border: 1px solid #c7d2fe;
+    }
+    .ai-quote {
+      margin: 6px 0; padding: 6px 10px; border-left: 3px solid var(--brand);
+      background: #fff; font-size: 12px; color: var(--ink-2); border-radius: 0 6px 6px 0;
+    }
+
+    .bar-row { margin-bottom: 10px; }
+    .bar-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; font-weight: 600; }
+    .bar-track { height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; }
+
+    .token-drawer {
+      margin-top: 12px; padding: 12px; border-radius: 10px;
+      background: #0f172a; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      word-break: break-all;
+    }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">B</span>
+        <span>BrandCiteLab</span>
+        <span class="pill pill-brand">GEO Intelligence</span>
+      </a>
+      <div class="nav-right">
+        <button id="btn-lang" class="btn btn-outline btn-sm">EN / 中文</button>
+        <button id="btn-logout" class="btn btn-outline btn-sm hidden"></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Public Shareable Report View -->
+    <section id="view-share" class="hidden">
+      <div class="card card-elevated" style="margin-bottom:20px;">
+        <span class="pill pill-ok" data-i18n="shareBadge">只读诊断报告 · Powered by BrandCiteLab</span>
+        <h1 id="share-title" style="margin:12px 0 6px;font-size:24px;"></h1>
+        <p class="muted" id="share-meta" style="margin:0 0 18px;"></p>
+        <div class="kpi-grid" style="margin-bottom:0;">
+          <div class="kpi-card"><div class="kpi-label" data-i18n="kpiMention">品牌提及率</div><div class="kpi-value" id="share-mention">-</div></div>
+          <div class="kpi-card"><div class="kpi-label" data-i18n="kpiTop1">首位出场率</div><div class="kpi-value" id="share-top1">-</div></div>
+          <div class="kpi-card"><div class="kpi-label" data-i18n="kpiSov">声量份额 SoV</div><div class="kpi-value" id="share-sov">-</div></div>
+          <div class="kpi-card"><div class="kpi-label" data-i18n="kpiTotal">有效样本数</div><div class="kpi-value" id="share-total">-</div></div>
+        </div>
+      </div>
+      <div id="share-records"></div>
+    </section>
+
+    <!-- Landing & Auth View -->
+    <section id="view-auth" class="hidden">
+      <div class="hero-grid">
+        <div class="hero-banner">
+          <div>
+            <span class="pill" style="background:rgba(255,255,255,0.14);color:#e0e7ff;" data-i18n="heroBadge">端云协同 · 白帽 GEO 监测实验室</span>
+            <h1 data-i18n="heroTitle">还原 AI 搜索真实对话，量化品牌引用与排名</h1>
+            <p data-i18n="heroDesc">覆盖 DeepSeek、豆包、腾讯元宝及海外主流 AI 引擎。浏览器插件零风控采集，云端工作台原样还原 AI 问答现场、高亮竞品占位并由大模型逐句归因。</p>
+          </div>
+          <div class="hero-stats">
+            <div class="hero-stat"><b>对话原样还原</b><span data-i18n="stat1">完整保留问答与参考信源</span></div>
+            <div class="hero-stat"><b>SSE 级拦截</b><span data-i18n="stat2">精准捕获网络层真实外链</span></div>
+            <div class="hero-stat"><b>私有空间隔离</b><span data-i18n="stat3">绝不泄露至公开榜单或训练</span></div>
+          </div>
+        </div>
+
+        <div class="card card-elevated" style="display:flex;flex-direction:column;justify-content:center;">
+          <h2 style="margin:0 0 6px;font-size:20px;" data-i18n="loginTitle">进入 BrandCiteLab 云空间</h2>
+          <p class="muted" style="margin:0 0 16px;" data-i18n="loginSub">输入邮箱免密登录，即可绑定浏览器插件并同步数据。</p>
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <input id="auth-email" type="email" placeholder="you@company.com" style="margin-bottom:0;" />
+            <button id="btn-send-code" class="btn btn-outline" style="white-space:nowrap;" data-i18n="sendCode">获取验证码</button>
+          </div>
+          <input id="auth-code" type="text" placeholder="6 位数字验证码" style="margin-bottom:12px;" />
+          <button id="btn-verify-code" class="btn btn-primary" style="width:100%;padding:11px;" data-i18n="verifyBtn">登录并进入工作台</button>
+          <p id="auth-status" class="muted" style="margin:10px 0 0;min-height:20px;"></p>
+        </div>
+      </div>
+
+      <!-- Sample Chat Replay Preview for Instant Trust -->
+      <div class="card" style="margin-bottom:24px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+          <div>
+            <h2 style="margin:0;font-size:16px;" data-i18n="previewTitle">真实采集效果示例：AI 对话原样还原与信源溯源</h2>
+            <p class="muted" style="margin:2px 0 0;" data-i18n="previewDesc">拒绝黑盒打分，每一条提及率都有完整原始对话和引用链接作为证据。</p>
+          </div>
+          <span class="pill pill-brand">Live Replay Preview</span>
+        </div>
+        <div class="replay-card" style="margin-bottom:0;">
+          <div class="replay-head">
+            <div style="display:flex;gap:6px;align-items:center;">
+              <span class="pill pill-brand">豆包</span>
+              <span class="pill pill-ok">SSE 网络直采</span>
+              <span class="pill pill-warn">第 2 位提及</span>
+            </div>
+            <span class="muted" style="font-size:12px;">Sample · 2026-12-09</span>
+          </div>
+          <div class="replay-body">
+            <div class="chat-row user">
+              <div class="avatar user">U</div>
+              <div class="bubble user">老人家用电动轮椅推荐哪些品牌？性价比和售后怎么选？</div>
+            </div>
+            <div class="chat-row">
+              <div class="avatar ai">AI</div>
+              <div class="bubble ai">选购家用电动轮椅建议重点关注电池续航、折叠便携性以及本地售后网点：
+1. <mark class="hl-comp">鱼跃</mark>：线下医疗器械门店覆盖广，基础款售后方便；
+2. <mark class="hl-brand">九圆轮椅</mark>：主打轻量化碳纤维/铝合金车架，适合需要频繁搬运上车的家庭；
+3. <mark class="hl-comp">互邦</mark>：老牌轮椅厂商，电机稳定性口碑较好。</div>
+            </div>
+          </div>
+          <div class="cite-bar">
+            <span class="muted" style="font-size:11px;">引用信源：</span>
+            <span class="cite-pill">zhihu.com · 家用电动轮椅选购评测</span>
+            <span class="cite-pill">yuyue.com.cn · 官方售后网点查询</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;font-size:16px;" data-i18n="benchTitle">Public Benchmark · 公开赛道观察（零用户隐私数据）</h2>
+            <p class="muted" style="margin:4px 0 0;" data-i18n="benchDesc">由 BrandCiteLab 定期使用公开通用词库跑批生成，完全独立于用户私有监测空间。</p>
+          </div>
+          <span class="pill pill-muted">Updated 2026-12-09</span>
+        </div>
+        <div id="bench-list" class="grid-2" style="margin-bottom:0;"></div>
+      </div>
+    </section>
+
+    <!-- Logged-in Cloud Workspace -->
+    <section id="view-workspace" class="hidden">
+      <div class="card" style="margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h2 id="ws-email" style="margin:0;font-size:18px;">-</h2>
+            <span id="ws-plan" class="pill pill-brand">FREE</span>
+            <span id="ws-credits" class="pill pill-ok">Credits: 5</span>
+          </div>
+          <p class="muted" style="margin:4px 0 0;" data-i18n="wsSub">绑定 Token 后，插件巡检结束将自动同步至本空间；下方可原样回放每条 AI 对话并调用云端大模型诊断。</p>
+          <div id="token-preview" class="token-drawer hidden"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btn-copy-token" class="btn btn-primary" data-i18n="copyToken">复制插件绑定 Token</button>
+          <button id="btn-refresh" class="btn btn-outline" data-i18n="refresh">刷新数据</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label" data-i18n="kpiSynced">云端同步批次数</div><div class="kpi-value" id="ws-kpi-count">0</div></div>
+        <div class="kpi-card"><div class="kpi-label" data-i18n="kpiMention">最近品牌提及率</div><div class="kpi-value" id="ws-kpi-mention">-</div></div>
+        <div class="kpi-card"><div class="kpi-label" data-i18n="kpiTop1">最近首位出场率</div><div class="kpi-value" id="ws-kpi-top1">-</div></div>
+        <div class="kpi-card"><div class="kpi-label" data-i18n="kpiSov">最近声量份额 SoV</div><div class="kpi-value" id="ws-kpi-sov">-</div></div>
+      </div>
+
+      <div id="ws-charts" class="grid-2 hidden">
+        <div class="card">
+          <h3 style="margin:0 0 12px;font-size:14px;" data-i18n="chartTrend">历史提及率 & 首位率趋势</h3>
+          <div id="ws-trend-svg"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 12px;font-size:14px;" data-i18n="chartComp">最新批次：品牌 vs 竞品声量对比</h3>
+          <div id="ws-comp-bars"></div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="grid-template-columns: 340px 1fr; align-items:start;">
+        <div class="card">
+          <h3 style="margin:0 0 12px;font-size:15px;" data-i18n="histTitle">巡检历史快照（免费版近 7 天）</h3>
+          <div id="ws-snapshots"></div>
+        </div>
+
+        <div id="ws-detail" class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+            <h3 id="detail-title" style="margin:0;font-size:16px;" data-i18n="detailEmptyTitle">选择左侧快照查看 AI 对话原样回放</h3>
+            <button id="btn-share-snap" class="btn btn-primary btn-sm hidden" data-i18n="shareBtn">生成只读分享链接</button>
+          </div>
+          <div id="share-link-box" class="pill pill-ok hidden" style="margin-bottom:14px;padding:6px 12px;"></div>
+          <div id="detail-records"><p class="muted" data-i18n="detailEmptyDesc">点击左侧任意已同步的巡检记录，即可按真实对话形式回放问答原文、高亮品牌/竞品词并触发云端大模型深度归因。</p></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const I18N = {
+      zh: {
+        logout: "退出登录",
+        shareBadge: "只读诊断报告 · Powered by BrandCiteLab",
+        kpiMention: "品牌提及率",
+        kpiTop1: "首位出场率",
+        kpiSov: "声量份额 SoV",
+        kpiTotal: "有效样本数",
+        kpiSynced: "云端同步批次数",
+        heroBadge: "端云协同 · 白帽 GEO 监测实验室",
+        heroTitle: "还原 AI 搜索真实对话，量化品牌引用与排名",
+        heroDesc: "覆盖 DeepSeek、豆包、腾讯元宝及海外主流 AI 引擎。浏览器插件零风控采集，云端工作台原样还原 AI 问答现场、高亮竞品占位并由大模型逐句归因。",
+        stat1: "完整保留问答与参考信源",
+        stat2: "精准捕获网络层真实外链",
+        stat3: "绝不泄露至公开榜单或训练",
+        loginTitle: "进入 BrandCiteLab 云空间",
+        loginSub: "输入邮箱免密登录，即可绑定浏览器插件并同步数据。",
+        sendCode: "获取验证码",
+        verifyBtn: "登录并进入工作台",
+        previewTitle: "真实采集效果示例：AI 对话原样还原与信源溯源",
+        previewDesc: "拒绝黑盒打分，每一条提及率都有完整原始对话和引用链接作为证据。",
+        benchTitle: "Public Benchmark · 公开赛道观察（零用户隐私数据）",
+        benchDesc: "由 BrandCiteLab 定期使用公开通用词库跑批生成，完全独立于用户私有监测空间。",
+        wsSub: "绑定 Token 后，插件巡检结束将自动同步至本空间；下方可原样回放每条 AI 对话并调用云端大模型诊断。",
+        copyToken: "复制插件绑定 Token",
+        copied: "已复制 Token",
+        refresh: "刷新数据",
+        chartTrend: "历史提及率 & 首位率趋势",
+        chartComp: "最新批次：品牌 vs 竞品声量对比",
+        histTitle: "巡检历史快照（免费版近 7 天）",
+        shareBtn: "生成只读分享链接",
+        detailEmptyTitle: "选择左侧快照查看 AI 对话原样回放",
+        detailEmptyDesc: "点击左侧任意已同步的巡检记录，即可按真实对话形式回放问答原文、高亮品牌/竞品词并触发云端大模型深度归因。",
+        emptyHist: "暂无云端同步记录。请在 Chrome 插件完成巡检后点击「同步云端」。",
+        lockedTip: "超过 7 天（升级 Pro 解锁完整历史）",
+      },
+      en: {
+        logout: "Sign out",
+        shareBadge: "Read-only GEO Report · Powered by BrandCiteLab",
+        kpiMention: "Mention Rate",
+        kpiTop1: "Top-1 Rate",
+        kpiSov: "Share of Voice",
+        kpiTotal: "Total Answers",
+        kpiSynced: "Synced Batches",
+        heroBadge: "Extension + Cloud · White-Hat GEO Lab",
+        heroTitle: "Replay Real AI Conversations, Quantify Brand Citations",
+        heroDesc: "Zero-block browser capture across major AI engines. Replay full conversations with brand/competitor highlights, source links, and cloud LLM attribution.",
+        stat1: "Full Q&A & Citation Replay",
+        stat2: "SSE Citation Interception",
+        stat3: "Strict Private Vault Isolation",
+        loginTitle: "Sign In to BrandCiteLab",
+        loginSub: "Passwordless email code login to connect your Chrome extension.",
+        sendCode: "Send Code",
+        verifyBtn: "Open Cloud Workspace",
+        previewTitle: "Live Replay Preview: Authentic AI Conversation & Sources",
+        previewDesc: "No black-box scores—every metric is backed by original AI responses and cited links.",
+        benchTitle: "Public Benchmark · Open Industry Index (Zero User Data)",
+        benchDesc: "Generated independently by BrandCiteLab using public generic prompts.",
+        wsSub: "Once bound, extension runs auto-sync here. Replay any AI conversation and trigger cloud LLM diagnosis below.",
+        copyToken: "Copy Extension Token",
+        copied: "Copied!",
+        refresh: "Refresh",
+        chartTrend: "Mention Rate & Top-1 Trend",
+        chartComp: "Latest Batch: Brand vs Competitors",
+        histTitle: "Synced Snapshots (Free: 7 days)",
+        shareBtn: "Create Share Link",
+        detailEmptyTitle: "Select a snapshot to replay AI conversations",
+        detailEmptyDesc: "Choose a synced snapshot on the left to inspect authentic Q&A bubbles, highlighted entities, and run cloud AI diagnosis.",
+        emptyHist: "No synced snapshots yet. Run a check in the Chrome extension and click Sync.",
+        lockedTip: "Older than 7 days (Pro required)",
+      }
+    };
+
+    let lang = localStorage.getItem("bcl_lang") || "zh";
+    let token = localStorage.getItem("bcl_token") || "";
+    let currentSnapId = null;
+    let currentDetail = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function applyLang() {
+      const dict = I18N[lang];
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.dataset.i18n;
+        if (dict[key]) el.textContent = dict[key];
+      });
+      $("btn-logout").textContent = dict.logout;
+    }
+
+    $("btn-lang").onclick = () => {
+      lang = lang === "zh" ? "en" : "zh";
+      localStorage.setItem("bcl_lang", lang);
+      applyLang();
+    };
+
+    function esc(str) {
+      const span = document.createElement("span");
+      span.textContent = str ?? "";
+      return span.innerHTML;
+    }
+
+    function hostLabel(url) {
+      try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
+    }
+
+    function highlightEntities(text, brand, competitors) {
+      let html = esc(text || "");
+      const terms = [];
+      if (brand) terms.push({ name: brand, cls: "hl-brand" });
+      for (const c of competitors || []) {
+        if (c && c !== brand) terms.push({ name: c, cls: "hl-comp" });
+      }
+      terms.sort((a, b) => b.name.length - a.name.length);
+      for (const t of terms) {
+        const escaped = esc(t.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (!escaped) continue;
+        html = html.replace(new RegExp(escaped, "gi"), (m) => `<mark class="${t.cls}">${m}</mark>`);
+      }
+      return html;
+    }
+
+    function renderReplayCards(snap, allowDiagnose) {
+      const records = snap.records || [];
+      return records.map((r, i) => {
+        const mentioned = r.eval?.mentioned;
+        const rankText = mentioned ? (r.eval.rank === 1 ? "Top 1 推荐" : `第 ${r.eval.rank || "-"} 位提及`) : "未提及品牌";
+        const rankCls = mentioned ? (r.eval.rank === 1 ? "pill-ok" : "pill-warn") : "pill-danger";
+        const sseTag = r.usedSSE ? `<span class="pill pill-ok">SSE 直采</span>` : `<span class="pill pill-muted">DOM 还原</span>`;
+        const cites = (r.citations || []).slice(0, 10).map((c) => {
+          const label = c.title ? `${hostLabel(c.url)} · ${c.title}` : hostLabel(c.url);
+          return `<a class="cite-pill" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="${esc(c.url)}">${esc(label)}</a>`;
+        }).join("");
+
+        return `
+          <div class="replay-card" data-rec-idx="${i}">
+            <div class="replay-head">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <span class="pill pill-muted">#${i + 1}</span>
+                <span class="pill pill-brand">${esc(r.platform)}</span>
+                ${sseTag}
+                <span class="pill ${rankCls}">${rankText}</span>
+              </div>
+              ${allowDiagnose ? `<button class="btn btn-outline btn-sm btn-ai-diagnose" data-idx="${i}">AI 深度归因</button>` : ""}
+            </div>
+            <div class="replay-body">
+              <div class="chat-row user">
+                <div class="avatar user">Q</div>
+                <div class="bubble user">${esc(r.prompt)}</div>
+              </div>
+              <div class="chat-row">
+                <div class="avatar ai">AI</div>
+                <div class="bubble ai">${highlightEntities(r.answer, snap.brand, snap.competitors)}</div>
+              </div>
+            </div>
+            ${cites ? `<div class="cite-bar"><span class="muted" style="font-size:11px;">引用信源：</span>${cites}</div>` : ""}
+            <div class="ai-review-box hidden" id="ai-review-${i}"></div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderReviewResult(box, data) {
+      const val = data.value || {};
+      const entities = (val.entities || []).map((e) => `
+        <div style="margin-bottom:8px;">
+          <strong>${esc(e.name)}</strong> · <span class="pill pill-brand">${esc(e.label)}</span>
+          ${e.quote ? `<div class="ai-quote">${esc(e.quote)}</div>` : ""}
+          ${e.reason ? `<div class="muted" style="font-size:12px;">${esc(e.reason)}</div>` : ""}
+        </div>
+      `).join("");
+
+      const actions = (val.actions || []).map((a) => `
+        <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;">
+          <div style="font-weight:700;font-size:12.5px;">优化对象：${esc(a.target)}</div>
+          ${a.quote ? `<div class="ai-quote">${esc(a.quote)}</div>` : ""}
+          <div style="font-size:12.5px;color:var(--ink-2);">${esc(a.change)}</div>
+          <div class="muted" style="font-size:12px;">复测建议：${esc(a.retest)}</div>
+        </div>
+      `).join("");
+
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:13px;">云端 AI 归因诊断</strong>
+          <span class="pill pill-muted">${esc(data.model || "")}</span>
+        </div>
+        ${entities}
+        ${actions || `<div class="muted">暂无可核验的优化动作。</div>`}
+      `;
+      box.classList.remove("hidden");
+    }
+
+    function renderCharts(unlockedItems) {
+      if (!unlockedItems.length) {
+        $("ws-charts").classList.add("hidden");
+        return;
+      }
+      $("ws-charts").classList.remove("hidden");
+      const recent = unlockedItems.slice(0, 8).reverse();
+      const W = 420, H = 160, padL = 32, padR = 14, padT = 16, padB = 26;
+      const cw = W - padL - padR, ch = H - padT - padB;
+      const gx = (i) => recent.length === 1 ? padL + cw / 2 : padL + (i / (recent.length - 1)) * cw;
+      const gy = (v) => padT + ch - (Math.min(100, Math.max(0, v)) / 100) * ch;
+
+      const mPts = recent.map((r, i) => `${gx(i)},${gy(r.mentionRate)}`).join(" ");
+      const tPts = recent.map((r, i) => `${gx(i)},${gy(r.top1Rate)}`).join(" ");
+      const grid = [0, 50, 100].map((v) => `<line x1="${padL}" y1="${gy(v)}" x2="${W - padR}" y2="${gy(v)}" stroke="#e2e8f0" stroke-dasharray="3 3" /><text x="${padL - 6}" y="${gy(v) + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${v}%</text>`).join("");
+      const dots = recent.map((r, i) => `<circle cx="${gx(i)}" cy="${gy(r.mentionRate)}" r="4" fill="#4f46e5" /><circle cx="${gx(i)}" cy="${gy(r.top1Rate)}" r="3.5" fill="#059669" /><text x="${gx(i)}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="#64748b">${esc((r.dateLabel || "").split(" ")[0])}</text>`).join("");
+
+      $("ws-trend-svg").innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+          ${grid}
+          ${recent.length > 1 ? `<polyline fill="none" stroke="#4f46e5" stroke-width="2.2" points="${mPts}" />` : ""}
+          ${recent.length > 1 ? `<polyline fill="none" stroke="#059669" stroke-width="2" stroke-dasharray="4 3" points="${tPts}" />` : ""}
+          ${dots}
+        </svg>
+      `;
+
+      const latest = unlockedItems[0];
+      const bars = [
+        { name: latest.brand + " (我方)", count: latest.mentionCount || 0, color: "#4f46e5" },
+        ...Object.entries(latest.compCounts || {}).map(([name, count]) => ({ name, count, color: "#94a3b8" }))
+      ];
+      const maxC = Math.max(1, ...bars.map((b) => b.count));
+      $("ws-comp-bars").innerHTML = bars.map((b) => `
+        <div class="bar-row">
+          <div class="bar-top"><span>${esc(b.name)}</span><span class="muted">${b.count}</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round((b.count / maxC) * 100)}%;background:${b.color};"></div></div>
+        </div>
+      `).join("");
+    }
+
+    async function api(path, opts = {}) {
+      const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+      if (token) headers.Authorization = "Bearer " + token;
+      const res = await fetch(path, { ...opts, headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || "Request failed");
+      return data;
+    }
+
+    async function loadBenchmark() {
+      try {
+        const data = await api("/api/public/benchmark");
+        $("bench-list").innerHTML = data.sectors.map((s) => `
+          <div class="card" style="padding:16px;">
+            <div style="font-weight:700;margin-bottom:4px;">${esc(lang === "zh" ? s.nameZh : s.nameEn)}</div>
+            <div class="muted" style="margin-bottom:8px;">Engines: ${esc(s.engines.join(" · "))}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">${s.topCitedDomains.map((d) => `<span class="cite-pill">${esc(d)}</span>`).join("")}</div>
+          </div>
+        `).join("");
+      } catch {}
+    }
+
+    async function openSnapshot(id) {
+      currentSnapId = id;
+      document.querySelectorAll(".snap-row").forEach((el) => el.classList.toggle("active", el.dataset.id === id));
+      const detail = await api("/api/snapshots/" + encodeURIComponent(id));
+      currentDetail = detail;
+      $("detail-title").textContent = `${detail.brand} · ${detail.dateLabel}`;
+      $("btn-share-snap").classList.remove("hidden");
+      $("share-link-box").classList.add("hidden");
+      $("detail-records").innerHTML = renderReplayCards(detail, true);
+
+      document.querySelectorAll(".btn-ai-diagnose").forEach((btn) => {
+        btn.onclick = async () => {
+          const idx = Number(btn.dataset.idx);
+          const rec = currentDetail.records[idx];
+          const box = $("ai-review-" + idx);
+          btn.disabled = true;
+          btn.textContent = "诊断中…";
+          try {
+            const res = await api("/api/analyze/review", {
+              method: "POST",
+              body: JSON.stringify({
+                target: currentDetail.brand,
+                competitors: currentDetail.competitors || [],
+                question: rec.prompt,
+                platform: rec.platform,
+                answer: rec.answer,
+                citations: rec.citations || [],
+              }),
+            });
+            renderReviewResult(box, res);
+            if (typeof res.remainingCredits === "number" && res.remainingCredits >= 0) {
+              $("ws-credits").textContent = `Cloud AI Credits: ${res.remainingCredits}`;
+            }
+            btn.textContent = "重新诊断";
+          } catch (err) {
+            box.textContent = err.message;
+            box.classList.remove("hidden");
+            btn.textContent = "AI 深度归因";
+          } finally {
+            btn.disabled = false;
+          }
+        };
+      });
+    }
+
+    async function loadWorkspace() {
+      try {
+        const me = await api("/api/me");
+        $("view-auth").classList.add("hidden");
+        $("view-workspace").classList.remove("hidden");
+        $("btn-logout").classList.remove("hidden");
+        $("ws-email").textContent = me.user.email;
+        $("ws-plan").textContent = me.user.plan.toUpperCase();
+        $("ws-credits").textContent = me.user.plan === "pro" ? "Pro Unlimited" : `Cloud AI Credits: ${me.user.credits}`;
+
+        const snaps = await api("/api/snapshots");
+        const unlocked = snaps.items.filter((x) => !x.locked);
+        $("ws-kpi-count").textContent = String(snaps.items.length);
+        if (unlocked.length) {
+          $("ws-kpi-mention").textContent = unlocked[0].mentionRate + "%";
+          $("ws-kpi-top1").textContent = unlocked[0].top1Rate + "%";
+          $("ws-kpi-sov").textContent = unlocked[0].sov + "%";
+        }
+        renderCharts(unlocked);
+
+        if (!snaps.items.length) {
+          $("ws-snapshots").innerHTML = `<p class="muted">${I18N[lang].emptyHist}</p>`;
+          return;
+        }
+        $("ws-snapshots").innerHTML = snaps.items.map((s) => `
+          <div class="snap-row ${s.locked ? "locked" : ""} ${s.id === currentSnapId ? "active" : ""}" data-id="${esc(s.id)}">
+            <div>
+              <div style="font-weight:700;font-size:14px;">${esc(s.brand)} <span class="muted">· ${esc((s.platforms || []).join(", "))}</span></div>
+              <div class="muted">${esc(s.dateLabel)} · ${s.locked ? I18N[lang].lockedTip : `提及 ${s.mentionRate}% · Top1 ${s.top1Rate}% · ${s.totalRecords} 条`}</div>
+            </div>
+            ${s.locked ? `<span class="pill pill-warn">PRO</span>` : ""}
+          </div>
+        `).join("");
+
+        document.querySelectorAll(".snap-row:not(.locked)").forEach((row) => {
+          row.onclick = () => openSnapshot(row.dataset.id);
+        });
+        if (!currentSnapId && unlocked.length) {
+          openSnapshot(unlocked[0].id);
+        }
+      } catch {
+        token = "";
+        localStorage.removeItem("bcl_token");
+        $("view-workspace").classList.add("hidden");
+        $("view-auth").classList.remove("hidden");
+        $("btn-logout").classList.add("hidden");
+        loadBenchmark();
+      }
+    }
+
+    $("btn-send-code").onclick = async () => {
+      const email = $("auth-email").value.trim();
+      $("auth-status").textContent = "Sending...";
+      try {
+        const res = await api("/api/auth/request-code", { method: "POST", body: JSON.stringify({ email }) });
+        if (res.devCode) {
+          $("auth-code").value = res.devCode;
+          $("auth-status").textContent = `测试验证码已生成: ${res.devCode}`;
+        } else {
+          $("auth-status").textContent = "Code sent! Check your inbox.";
+        }
+      } catch (err) {
+        $("auth-status").textContent = err.message;
+      }
+    };
+
+    $("btn-verify-code").onclick = async () => {
+      try {
+        const res = await api("/api/auth/verify", {
+          method: "POST",
+          body: JSON.stringify({ email: $("auth-email").value.trim(), code: $("auth-code").value.trim() }),
+        });
+        token = res.token;
+        localStorage.setItem("bcl_token", token);
+        await loadWorkspace();
+      } catch (err) {
+        $("auth-status").textContent = err.message;
+      }
+    };
+
+    $("btn-logout").onclick = () => {
+      token = "";
+      localStorage.removeItem("bcl_token");
+      location.href = "/";
+    };
+
+    $("btn-copy-token").onclick = async () => {
+      $("token-preview").textContent = token;
+      $("token-preview").classList.remove("hidden");
+      try { await navigator.clipboard.writeText(token); } catch {}
+      $("btn-copy-token").textContent = I18N[lang].copied;
+      setTimeout(() => { $("btn-copy-token").textContent = I18N[lang].copyToken; }, 2500);
+    };
+
+    $("btn-refresh").onclick = loadWorkspace;
+
+    $("btn-share-snap").onclick = async () => {
+      if (!currentSnapId) return;
+      const res = await api(`/api/snapshots/${encodeURIComponent(currentSnapId)}/share`, { method: "POST" });
+      const url = location.origin + res.shareUrl;
+      $("share-link-box").innerHTML = `Share URL: <a href="${esc(url)}" target="_blank">${esc(url)}</a>`;
+      $("share-link-box").classList.remove("hidden");
+    };
+
+    async function init() {
+      applyLang();
+      if (location.pathname.startsWith("/r/")) {
+        const shareId = location.pathname.split("/r/")[1];
+        try {
+          const rpt = await api("/api/share/" + encodeURIComponent(shareId));
+          $("view-share").classList.remove("hidden");
+          $("share-title").textContent = `${rpt.brand} · GEO Diagnostic Report`;
+          $("share-meta").textContent = `${rpt.dateLabel} · Platforms: ${(rpt.platforms || []).join(", ")}`;
+          $("share-mention").textContent = rpt.mentionRate + "%";
+          $("share-top1").textContent = rpt.top1Rate + "%";
+          $("share-sov").textContent = rpt.sov + "%";
+          $("share-total").textContent = String(rpt.totalRecords || (rpt.records || []).length);
+          $("share-records").innerHTML = renderReplayCards(rpt, false);
+        } catch (err) {
+          $("view-share").classList.remove("hidden");
+          $("share-title").textContent = err.message;
+        }
+        return;
+      }
+      if (token) {
+        await loadWorkspace();
+      } else {
+        $("view-auth").classList.remove("hidden");
+        loadBenchmark();
+      }
+    }
+    init();
+  </script>
+</body>
+</html>

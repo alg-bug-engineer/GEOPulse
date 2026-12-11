@@ -1,0 +1,32 @@
+{% extends "base_public.html" %}
+{% block content %}
+<main class="wrap section" style="max-width:920px;">
+  <div class="bento-card" style="padding:36px;">
+    <span class="tag tag-primary">ABOUT BRANDCITELAB</span>
+    <h1 style="font-size:32px;margin:12px 0 10px;color:var(--ink);">
+      {{ 'About BrandCiteLab · White-Hat GEO Intelligence Lab' if lang == 'en' else '关于 BrandCiteLab · 白帽 GEO 品牌引用监测实验室' }}
+    </h1>
+    <p class="muted" style="font-size:15.5px;margin:0 0 24px;">
+      {{ 'BrandCiteLab (brandcitelab.com) builds verifiable AI search citation analytics and white-hat GEO workflows for lean SaaS teams, cross-border DTC brands, and marketing agencies.' if lang == 'en' else 'BrandCiteLab（brandcitelab.com）致力于为成长型企业、出海独立站品牌与 SEO/GEO 团队提供可核验的 AI 搜索引用监测与白帽优化工作台。' }}
+    </p>
+
+    <div class="prose-article">
+      {% if lang == 'en' %}
+      <h2>1. Sampling &amp; Verification Methodology</h2>
+      <p>Every metric inside BrandCiteLab is anchored to verbatim AI responses captured inside real browser sessions via SSE stream interception and DOM verification. We reject opaque "black-box scores"—every mention, rank, and recommendation judgment links back to exact source quotes and cited URLs.</p>
+      <h2>2. Two-Track Data Isolation Guarantee</h2>
+      <p>We strictly separate our <strong>Public Benchmark</strong> (Track B, built solely from open generic buyer-intent prompt sets) from every customer's <strong>Private Cloud Vault</strong> (Track A). Your private brand profiles, prompts, and snapshots are never exposed in public rankings or used to train models.</p>
+      <h2>3. Contact &amp; Compliance</h2>
+      <p>Operator: BrandCiteLab Independent Studio · Support &amp; Partnerships: <a href="mailto:support@brandcitelab.com">support@brandcitelab.com</a> · Domain: <code>https://brandcitelab.com</code>.</p>
+      {% else %}
+      <h2>1. 采样与可核验方法论</h2>
+      <p>BrandCiteLab 坚持“无原文不归因”。插件端在用户本机真实会话中通过 SSE 网络流拦截与 DOM 还原抓取完整问答与外链；云端大模型严格对照原始回答逐字提取依据，拒绝黑盒打分。</p>
+      <h2>2. 双轨物理隔离原则</h2>
+      <p>平台从第一天即实行 <strong>Track A（用户私有云空间）</strong> 与 <strong>Track B（Public Benchmark 公开赛道榜）</strong> 的物理与逻辑双轨隔离。公开行业报告与榜单仅基于平台自建公开通用词库采集，绝不采纳任何用户私有监测词或客户快照。</p>
+      <h2>3. 联系我们</h2>
+      <p>官方域名：<code>https://brandcitelab.com</code> · 商务合作、账号支持与合规反馈邮箱：<a href="mailto:support@brandcitelab.com">support@brandcitelab.com</a>。</p>
+      {% endif %}
+    </div>
+  </div>
+</main>
+{% endblock %}

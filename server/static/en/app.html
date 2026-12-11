@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Workspace · BrandCiteLab GEO</title>
+  <link rel="stylesheet" href="/static/assets/theme.css" />
+  <link rel="stylesheet" href="/static/assets/console.css?v=6" />
+</head>
+<body class="tc-console">
+  <!-- SVG icon sprite (Lucide-style 1.75px stroke) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+      <symbol id="i-runs" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></symbol>
+      <symbol id="i-playbook" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></symbol>
+      <symbol id="i-brands" viewBox="0 0 24 24"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></symbol>
+      <symbol id="i-shares" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+      <symbol id="i-radar" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="cx-shell">
+    <!-- ============ Sidebar ============ -->
+    <aside class="cx-sidebar" aria-label="Workspace navigation">
+      <div class="cx-sb-top">
+        <a class="cx-logo" href="/en/" title="Back to website">
+          <span class="cx-logo-mark">B</span>
+          <span class="cx-logo-text">BrandCiteLab</span>
+          <span id="tc-plan-pill" class="cx-plan-pill">Free</span>
+        </a>
+
+        <label class="cx-scope" title="Select a brand">
+          <span class="cx-scope-dot"></span>
+          <span class="cx-scope-meta">
+            <span class="cx-scope-label">Current brand</span>
+            <select id="global-brand-filter" class="cx-scope-select">
+              <option value="">All brand snapshots</option>
+            </select>
+          </span>
+          <svg class="cx-ico cx-scope-chev"><use href="#i-chevron"/></svg>
+        </label>
+
+        <nav class="cx-nav">
+          <div class="cx-nav-label">Monitoring & analysis</div>
+          <button class="nav-item active" data-view="overview">
+            <svg class="cx-ico"><use href="#i-overview"/></svg>
+            <span class="cx-nav-text" data-i18n="sbOverview">Overview</span>
+          </button>
+          <button class="nav-item" data-view="runs">
+            <svg class="cx-ico"><use href="#i-runs"/></svg>
+            <span class="cx-nav-text" data-i18n="sbRuns">Runs & chat replays</span>
+          </button>
+          <button class="nav-item" data-view="playbook">
+            <svg class="cx-ico"><use href="#i-playbook"/></svg>
+            <span class="cx-nav-text" data-i18n="sbPlaybook">GEO playbook</span>
+            <span id="nav-todo-badge" class="cx-count">0</span>
+          </button>
+
+          <div class="cx-nav-label">Assets & settings</div>
+          <button class="nav-item" data-view="brands">
+            <svg class="cx-ico"><use href="#i-brands"/></svg>
+            <span class="cx-nav-text" data-i18n="sbBrands">Brands & prompts</span>
+          </button>
+          <button class="nav-item" data-view="shares">
+            <svg class="cx-ico"><use href="#i-shares"/></svg>
+            <span class="cx-nav-text" data-i18n="sbShares">Shared reports</span>
+          </button>
+
+          <div class="cx-nav-label">Account</div>
+          <button class="nav-item" data-view="settings">
+            <svg class="cx-ico"><use href="#i-settings"/></svg>
+            <span class="cx-nav-text" data-i18n="sbSettings">Account & extension</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="cx-sb-bottom">
+        <div class="cx-usage">
+          <div class="cx-usage-row">
+            <span>Cloud AI credits</span>
+            <span id="topbar-credits" class="num">-</span>
+          </div>
+          <div class="cx-meter"><span id="sb-credits-bar" style="width:0%"></span></div>
+        </div>
+
+        <div id="sb-upgrade-card" class="cx-upgrade hidden">
+          <div class="cx-upgrade-title"><svg class="cx-ico"><use href="#i-spark"/></svg>Upgrade to Pro</div>
+          <p>Unlimited history and brand profiles, plus 200 AI analyses per billing period.</p>
+          <button class="cx-upgrade-btn" data-goto="settings">View plans</button>
+        </div>
+
+        <div class="cx-user">
+          <span id="sb-avatar-char" class="cx-avatar">B</span>
+          <div class="cx-user-meta">
+            <span id="sb-email" class="cx-user-email">-</span>
+            <span class="cx-user-sub"><span id="sb-plan">FREE</span> · Singapore region</span>
+          </div>
+          <button id="btn-logout" class="cx-icon-btn" title="Sign out" aria-label="Sign out">
+            <svg class="cx-ico"><use href="#i-logout"/></svg>
+          </button>
+        </div>
+
+        <a id="nav-admin-telemetry" href="/admin/telemetry" class="cx-admin-switch hidden" title="Administrators only: manage site telemetry and redemption codes">
+          <span class="cx-admin-badge">ADMIN</span>
+          <span class="cx-admin-label">Open admin console</span>
+          <svg class="cx-ico cx-ext"><use href="#i-external"/></svg>
+        </a>
+      </div>
+    </aside>
+
+    <!-- ============ Main ============ -->
+    <main class="cx-main">
+      <header class="cx-header">
+        <div class="cx-header-inner">
+          <div class="cx-header-text">
+            <h1 id="topbar-title">Overview</h1>
+            <p id="page-desc">Review unprompted mentions, recommendations, brand identity and citation evidence by prompt type.</p>
+          </div>
+          <div class="cx-header-actions">
+            <label class="cx-search">
+              <svg class="cx-ico"><use href="#i-search"/></svg>
+              <input id="tc-global-search" type="text" placeholder="Search snapshots or actions…" />
+              <kbd>/</kbd>
+            </label>
+            <button id="btn-lang" class="cx-btn-ghost" title="Switch language"><svg class="cx-ico"><use href="#i-globe"/></svg><span>EN</span></button>
+            <a href="/en/docs" class="cx-btn-ghost"><svg class="cx-ico"><use href="#i-book"/></svg><span>User guide</span></a>
+            <a href="/downloads/brandcitelab-chrome.zip" class="cx-btn-secondary"><svg class="cx-ico"><use href="#i-download"/></svg><span>Download extension v4.8</span></a>
+          </div>
+        </div>
+      </header>
+
+      <div class="tc-content">
+        <!-- View 1: Overview -->
+        <section id="view-overview" class="view-pane active">
+          <div id="ob-card" class="cx-card cx-onboard hidden">
+            <div class="cx-onboard-head">
+              <div>
+                <h3>Run your first brand visibility check in three steps</h3>
+                <p class="muted">Your dashboard will show results after the first run.</p>
+              </div>
+              <span id="ob-progress" class="cx-chip">0 / 3</span>
+            </div>
+            <div class="cx-steps">
+              <button id="ob-step-1" class="cx-step" data-goto="brands">
+                <span class="cx-step-dot"><svg class="cx-ico"><use href="#i-check"/></svg><em>1</em></span>
+                <span class="cx-step-body"><strong>Create a brand profile and prompts</strong><small>Add your brand and competitors, then generate test prompts.</small></span>
+              </button>
+              <button id="ob-step-2" class="cx-step" data-goto="settings">
+                <span class="cx-step-dot"><svg class="cx-ico"><use href="#i-check"/></svg><em>2</em></span>
+                <span class="cx-step-body"><strong>Install and connect the Chrome extension</strong><small>Download the extension and connect it to your workspace.</small></span>
+              </button>
+              <button id="ob-step-3" class="cx-step" data-goto="runs">
+                <span class="cx-step-dot"><svg class="cx-ico"><use href="#i-check"/></svg><em>3</em></span>
+                <span class="cx-step-body"><strong>Run a check and sync the results</strong><small>Replay AI answers and create a shareable report.</small></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="cx-kpis">
+            <div class="cx-kpi"><span class="cx-kpi-label">Synced runs</span><div id="ov-count" class="kpi-val">0</div><span class="cx-kpi-hint">Within the current filters</span></div>
+            <div class="cx-kpi"><span class="cx-kpi-label">Unprompted mentions</span><div id="ov-mention" class="kpi-val">-</div><span class="cx-kpi-hint">Mentions / unbranded answers</span><small id="ov-mention-note"></small></div>
+            <div class="cx-kpi"><span class="cx-kpi-label">Verified recommendations</span><div id="ov-top1" class="kpi-val">-</div><span class="cx-kpi-hint">Explicit recommendations / assessed unbranded answers</span><small id="ov-top1-note"></small></div>
+            <div class="cx-kpi"><span class="cx-kpi-label">Brand misidentification</span><div id="ov-identity" class="kpi-val">-</div><span class="cx-kpi-hint">Wrong entity / assessed branded answers</span><small id="ov-identity-note"></small></div>
+            <div class="cx-kpi"><span class="cx-kpi-label">Citation evidence</span><div id="ov-evidence" class="kpi-val">-</div><span class="cx-kpi-hint">Supported claims / answers with a reviewed citation</span><small id="ov-evidence-note"></small></div>
+            <div class="cx-kpi"><span class="cx-kpi-label">Share of voice</span><div id="ov-sov" class="kpi-val">-</div><span class="cx-kpi-hint">Latest run · Relative to competitors</span></div>
+          </div>
+
+          <div class="cx-grid-2">
+            <div class="cx-card">
+              <div class="cx-card-head"><h3>Brand visibility over time</h3></div>
+              <div id="ov-trend-svg"></div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card-head"><h3>Latest run: brand and competitor mentions</h3></div>
+              <div id="ov-comp-bars"></div>
+            </div>
+          </div>
+
+          <div class="cx-grid-2">
+            <div class="cx-card">
+              <div class="cx-card-head"><h3>Latest evidence</h3></div>
+              <div id="ov-top-domains"></div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card-head"><h3>Quick actions</h3></div>
+              <div class="cx-quick">
+                <button class="cx-quick-item" data-goto="brands"><svg class="cx-ico"><use href="#i-brands"/></svg><span><strong>Set up brands and prompts</strong><small>Load your test prompts in the extension.</small></span></button>
+                <button class="cx-quick-item" data-goto="runs"><svg class="cx-ico"><use href="#i-runs"/></svg><span><strong>Review answers and attribution</strong><small>Inspect original answers and cited sources.</small></span></button>
+                <button class="cx-quick-item" data-goto="settings"><svg class="cx-ico"><use href="#i-settings"/></svg><span><strong>Copy extension token</strong><small>Connect the Chrome extension</small></span></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 2: Brands & Prompts -->
+        <section id="view-brands" class="view-pane">
+          <div class="cx-split">
+            <div class="cx-card cx-list-card">
+              <div class="cx-card-head">
+                <h3>Brand profiles</h3>
+                <button id="btn-new-brand" class="btn btn-outline btn-sm"><svg class="cx-ico"><use href="#i-plus"/></svg>New</button>
+              </div>
+              <div id="brand-list"></div>
+            </div>
+
+            <div class="cx-card">
+              <div class="cx-card-head">
+                <h3 id="brand-form-title">New brand profile</h3>
+                <span id="brands-plan-limit" class="cx-chip">Free · One brand</span>
+              </div>
+              <div class="cx-form-grid">
+                <div>
+                  <label class="lbl">Brand name *</label>
+                  <input id="bf-name" type="text" placeholder="e.g. BrandCiteLab" />
+                </div>
+                <div>
+                  <label class="lbl">Product or service category</label>
+                  <input id="bf-category" type="text" placeholder="e.g. Electric wheelchairs or collaboration software" />
+                </div>
+                <div>
+                  <label class="lbl">Target buyer or use case</label>
+                  <input id="bf-audience" type="text" placeholder="e.g. A 50-person engineering team" />
+                </div>
+                <div>
+                  <label class="lbl">Main competitors (comma-separated)</label>
+                  <input id="bf-competitors" type="text" placeholder="e.g. Brand A, Brand B" />
+                </div>
+              </div>
+              <div class="cx-field">
+                <label class="lbl">AI engines to monitor</label>
+                <div id="bf-platforms" class="cx-platform-pills">
+                  <label class="cx-plat-pill"><input type="checkbox" value="doubao" checked /><span>Doubao</span></label>
+                  <label class="cx-plat-pill"><input type="checkbox" value="deepseek" checked /><span>DeepSeek</span></label>
+                  <label class="cx-plat-pill"><input type="checkbox" value="yuanbao" checked /><span>Tencent Yuanbao</span></label>
+                  <label class="cx-plat-pill"><input type="checkbox" value="kimi" checked /><span>Kimi</span></label>
+                  <label class="cx-plat-pill"><input type="checkbox" value="chatgpt" checked /><span>ChatGPT</span></label>
+                  <label class="cx-plat-pill"><input type="checkbox" value="perplexity" checked /><span>Perplexity</span></label>
+                </div>
+              </div>
+              <div class="cx-field">
+                <div class="cx-field-head">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <label class="lbl" style="margin:0;">Test prompts</label>
+                    <span id="bf-prompt-count" class="cx-chip">0 prompts</span>
+                    <span class="muted" style="font-size:12px;">Use short questions a buyer would actually ask.</span>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <button id="btn-clean-long-prompts" type="button" class="btn btn-ghost btn-sm hidden">Remove long prompts</button>
+                    <button id="btn-toggle-bulk" type="button" class="btn btn-outline btn-sm">Paste multiple prompts</button>
+                    <button id="btn-ai-matrix" type="button" class="btn btn-outline btn-sm"><svg class="cx-ico"><use href="#i-spark"/></svg>Generate six-stage prompts · 1 credit</button>
+                  </div>
+                </div>
+
+                <div id="bf-bulk-drawer" class="cx-bulk-drawer hidden">
+                  <textarea id="bf-bulk-text" rows="4" placeholder="Paste one prompt per line, then import them as editable cards…"></textarea>
+                  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+                    <button id="btn-bulk-cancel" type="button" class="btn btn-ghost btn-sm">Cancel</button>
+                    <button id="btn-bulk-import" type="button" class="btn btn-primary btn-sm">Import prompts</button>
+                  </div>
+                </div>
+
+                <div class="cx-prompt-add">
+                  <input id="bf-prompt-new" type="text" placeholder="Type a buyer question and press Enter…" />
+                  <span id="bf-new-len" class="cx-len-pill">0 characters</span>
+                  <button id="btn-add-prompt" type="button" class="btn btn-outline btn-sm">+ Add</button>
+                </div>
+
+                <div id="bf-prompt-list" class="cx-prompt-list"></div>
+              </div>
+              <div class="cx-form-foot">
+                <div style="display:flex;gap:8px;">
+                  <button id="btn-save-brand" class="btn btn-primary">Save brand profile</button>
+                  <button id="btn-delete-brand" class="btn btn-outline btn-danger-outline hidden">Delete</button>
+                </div>
+                <span id="bf-status" class="muted" style="font-size:12px;"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 3: Runs & Chat Replays -->
+        <section id="view-runs" class="view-pane">
+          <div class="cx-split">
+            <div class="cx-card cx-list-card">
+              <div class="cx-card-head">
+                <h3>Run snapshots <span id="runs-plan-limit" class="muted" style="font-weight:400;font-size:12px;">Free · Last 7 days</span></h3>
+                <button id="btn-refresh-runs" class="btn btn-outline btn-sm"><svg class="cx-ico"><use href="#i-refresh"/></svg>Refresh</button>
+              </div>
+              <div id="runs-list"></div>
+            </div>
+
+            <div class="cx-card">
+              <div class="cx-card-head" style="align-items:flex-start;">
+                <div>
+                  <h3 id="run-detail-title">Choose a snapshot to replay its AI answers</h3>
+                  <div id="run-detail-meta" class="muted" style="font-size:12px;margin-top:4px;"></div>
+                </div>
+                <button id="btn-share-run" class="btn btn-primary btn-sm hidden"><svg class="cx-ico"><use href="#i-shares"/></svg>Create read-only link</button>
+              </div>
+              <div id="run-share-banner" class="cx-banner hidden">
+                <span id="run-share-url"></span>
+                <button id="btn-copy-share" class="btn btn-outline btn-sm">Copy link</button>
+              </div>
+              <div id="run-replay-container">
+                <div class="cx-empty">
+                  <svg class="cx-ico"><use href="#i-runs"/></svg>
+                  <strong>No conversation selected</strong>
+                  <span>Select a snapshot or run a check with the Chrome extension.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 4: GEO Playbook -->
+        <section id="view-playbook" class="view-pane">
+          <div class="cx-card">
+            <div class="cx-card-head">
+              <div>
+                <h3>GEO playbook</h3>
+                <p class="muted" style="margin:2px 0 0;font-size:12.5px;">Track actions identified by cloud AI analysis.</p>
+              </div>
+              <div class="cx-segment">
+                <button class="act-filter active" data-status="all">All</button>
+                <button class="act-filter" data-status="todo">To do</button>
+                <button class="act-filter" data-status="done">Done</button>
+              </div>
+            </div>
+            <div id="playbook-list"></div>
+          </div>
+        </section>
+
+        <!-- View 5: Shared Reports -->
+        <section id="view-shares" class="view-pane">
+          <div class="cx-card cx-card-flush">
+            <div class="cx-card-head cx-pad">
+              <div>
+                <h3>Read-only reports</h3>
+                <p class="muted" style="margin:2px 0 0;font-size:12px;">Copy a shared report link or revoke access at any time.</p>
+              </div>
+              <button id="btn-refresh-shares" class="btn btn-outline btn-sm"><svg class="cx-ico"><use href="#i-refresh"/></svg>Refresh</button>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Brand / platform</th>
+                    <th>Collected</th>
+                    <th class="num">Mention rate / first appearance</th>
+                    <th>Share link</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="shares-tbody"></tbody>
+              </table>
+            </div>
+            <div id="shares-total-bar" class="tc-table-footer"><span>0 records</span></div>
+          </div>
+        </section>
+
+        <!-- View 6: Settings & Billing -->
+        <section id="view-settings" class="view-pane">
+          <div class="cx-grid-2">
+            <div class="cx-card">
+              <div class="cx-card-head"><h3>Chrome extension</h3><span class="cx-chip">v4.8+</span></div>
+              <p class="muted" style="margin:0 0 12px;font-size:12.5px;">Connect the installed extension automatically, or paste your token into the extension.</p>
+              <div id="set-token-box" class="cx-token mono"></div>
+              <div class="cx-btn-row">
+                <a href="/auth/extension" class="btn btn-primary">Connect Chrome extension</a>
+                <button id="btn-copy-token" class="btn btn-outline">Copy token</button>
+                <button id="btn-rotate-token" class="btn btn-outline">Reset token</button>
+                <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-ghost"><svg class="cx-ico"><use href="#i-download"/></svg>Download extension</a>
+              </div>
+            </div>
+
+            <div class="cx-card">
+              <div class="cx-card-head">
+                <h3 id="set-plan-title">Plan & subscription</h3>
+                <span id="set-plan-badge" class="cx-chip cx-chip-primary">FREE</span>
+              </div>
+              <div class="cx-plan-line">
+                <span id="set-credits-text" class="num">-</span>
+                <span id="set-plan-expire" class="muted" style="font-size:12px;"></span>
+              </div>
+              <ul class="cx-perks">
+                <li><svg class="cx-ico"><use href="#i-check"/></svg>Unlimited cloud history and brand profiles</li>
+                <li><svg class="cx-ico"><use href="#i-check"/></svg>200 cloud AI analyses per billing period</li>
+                <li><svg class="cx-ico"><use href="#i-check"/></svg>Share read-only reports and track actions</li>
+              </ul>
+              <details id="set-plan-actions" class="hidden">
+                <summary class="hidden" id="set-manage-plan">Manage renewal and codes</summary>
+              <div class="cx-btn-row">
+                <button id="btn-upgrade-pro" class="btn btn-primary">Upgrade to Pro monthly · $29</button>
+                <button id="btn-buy-pass" class="btn btn-outline">30-day pass ¥199 · WeChat Pay / Alipay</button>
+                <a id="set-compare" href="/en/#pricing" class="btn btn-ghost">Compare plans</a>
+              </div>
+              <div class="cx-redeem">
+                <input id="redeem-code-input" type="text" placeholder="Enter a code (e.g. BCL-XXXX-XXXX)" />
+                <button id="btn-redeem-code" class="btn btn-outline">Redeem</button>
+              </div>
+              </details>
+            </div>
+          </div>
+
+          <div class="cx-card cx-card-flush">
+            <div class="cx-card-head cx-pad"><h3>Orders & subscriptions</h3></div>
+            <div style="overflow-x:auto;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Channel / order ID</th>
+                    <th>Type</th>
+                    <th class="num">Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="orders-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="cx-card cx-card-flush">
+            <div class="cx-card-head cx-pad"><h3>Cloud AI credit history</h3></div>
+            <div style="overflow-x:auto;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Description</th>
+                    <th class="num">Credit change</th>
+                  </tr>
+                </thead>
+                <tbody id="credits-tbody"></tbody>
+              </table>
+            </div>
+            <div id="credits-total-bar" class="tc-table-footer"><span>0 records</span></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/assets/i18n.js?v=8"></script>
+  <script src="/static/assets/assessment.js?v=486"></script>
+  <script src="/static/en/assets/api.js?v=486"></script>
+  <script src="/static/en/assets/app.js?v=486"></script>
+</body>
+</html>

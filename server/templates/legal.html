@@ -1,0 +1,100 @@
+{% extends "base_public.html" %}
+{% block content %}
+<main class="wrap section" style="max-width:860px;">
+  <div class="card" style="padding:36px;">
+    <span class="tag tag-primary">{{ doc_kicker }}</span>
+    <h1 style="font-size:30px;margin:12px 0 8px;color:var(--ink);">{{ doc_heading }}</h1>
+    <p class="muted" style="margin:0 0 24px;font-size:13px;">
+      {% if lang == 'en' %}
+        Effective Date: 2026-12-10 · Customer Support: <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a>
+      {% else %}
+        生效日期：2026-12-10 · 客户支持邮箱：<a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a>
+      {% endif %}
+    </p>
+
+    {% if doc_type == 'privacy' %}
+    <div style="display:flex;flex-direction:column;gap:18px;font-size:14.5px;line-height:1.75;color:var(--ink-2);">
+      <section>
+        <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '1. Two-Track Physical Data Isolation' if lang == 'en' else '1. 双轨物理隔离原则（核心承诺）' }}</h2>
+        <p style="margin:0;">{{ 'BrandCiteLab strictly separates your Private Cloud Vault from our Public Benchmark. Your custom brand profiles, monitoring prompts, snapshots, and AI attribution reports belong solely to your account. We never expose user queries in Public Benchmarks and never use your private data to train public AI models.' if lang == 'en' else 'BrandCiteLab 严格区分“用户私有云空间”与“Public Benchmark 公开赛道榜”。你在云空间或插件中配置的品牌档案、自定义监测提示词、巡检快照与归因报告仅归属你本人账号，绝不用于公开榜单统计，亦绝不共享给第三方或用于公共模型训练。' }}</p>
+      </section>
+      <section>
+        <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '2. Chrome Extension Data Handling' if lang == 'en' else '2. Chrome 浏览器插件权限与数据范围' }}</h2>
+        <p style="margin:0;">{{ 'The BrandCiteLab Chrome extension only interacts with supported AI search web apps when you explicitly start an inspection run, and with brandcitelab.com during login binding. It does not collect general browsing history, passwords, or unrelated tab contents.' if lang == 'en' else 'BrandCiteLab Chrome 扩展仅在你主动触发巡检时读取所选 AI 对话窗口的回答文本与引用链接，并在 brandcitelab.com 授权页写入登录 Token。插件不会采集你的日常浏览历史、网页密码或无关标签页内容。' }}</p>
+      </section>
+      <section>
+        <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '3. Account, Telemetry & Data Deletion' if lang == 'en' else '3. 账号信息、访问日志与删除权利' }}</h2>
+        <p style="margin:0;">
+          {% if lang == 'en' %}
+            We store your email address, subscription status, and explicitly synced snapshots. Public page requests log standard HTTP metadata (including search/AI crawler User-Agents) solely for site reliability and GEO telemetry. You may delete brand profiles or request full account deletion at any time via <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a>.
+          {% else %}
+            我们仅存储用于登录鉴权的邮箱、套餐状态及你主动同步的数据。公开页面的服务端访问日志用于稳定性排查与 AI 爬虫观测，不包含私有工作台正文。你可随时删除品牌档案或联系 <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a> 申请注销账号。
+          {% endif %}
+        </p>
+      </section>
+    </div>
+
+    {% elif doc_type == 'terms' %}
+    <div style="display:flex;flex-direction:column;gap:18px;font-size:14.5px;line-height:1.75;color:var(--ink-2);">
+      <section>
+        <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '1. White-Hat Acceptable Use' if lang == 'en' else '1. 白帽 GEO 合规使用规范' }}</h2>
+        <p style="margin:0;">{{ 'BrandCiteLab is a brand citation monitoring and white-hat GEO analytics tool. Users must not use the service for corpus poisoning, automated spam injection, misleading fabricated reviews, or abusive high-frequency scraping.' if lang == 'en' else 'BrandCiteLab 定位为品牌 AI 搜索引用监测与白帽 GEO 分析工作台。用户承诺不将本服务用于语料投毒、批量低质软文刷榜、虚假评测或恶意高频攻击第三方平台。' }}</p>
+      </section>
+      <section>
+        <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '2. Plans, Credits & Fair Use' if lang == 'en' else '2. 套餐与云端 AI 额度规则' }}</h2>
+        <p style="margin:0;">{{ 'Free accounts include unlimited local extension runs, 7-day cloud snapshot retention (up to 20 snapshots), 1 brand profile, and 5 welcome cloud AI credits. Pro plans include unlimited cloud history, unlimited brand profiles, shareable reports, and 200 monthly cloud AI credits per billing period.' if lang == 'en' else '免费版支持插件本地不限次巡检、云端近 7 天（最多 20 批）历史留存、1 个品牌档案及 5 次新号体验额度；Pro 套餐解锁无限期历史留存、无限品牌档案、只读报告分享及每个计费周期 200 次云端 AI 归因额度。' }}</p>
+      </section>
+      <section>
+        <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '3. Account Security' if lang == 'en' else '3. 账号与凭证保管' }}</h2>
+        <p style="margin:0;">{{ 'Please safeguard your session token and rotate it immediately in the console if leaked. We reserve the right to rate-limit or suspend abusive accounts.' if lang == 'en' else '请妥善保管你的云空间 Token；如怀疑泄露，请在控制台立即重置 Token。平台保留对恶意刷取额度或批量注册小号行为进行限流或封禁的权利。' }}</p>
+      </section>
+      <section>
+        <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '4. Disclaimers & No Guarantee of Results' if lang == 'en' else '4. 免责声明（按“现状”提供与非效果保证）' }}</h2>
+        <p style="margin:0 0 8px;">{{ 'BrandCiteLab (including its web workspace, Chrome extension, Public Benchmark, and cloud LLM attribution tools) is provided strictly on an "as-is" and "as-available" basis, without warranties of any kind, whether express or implied, including implied warranties of merchantability, fitness for a particular purpose, continuous availability, or error-free accuracy.' if lang == 'en' else 'BrandCiteLab（包括云端工作台、Chrome 浏览器插件、Public Benchmark 公开赛道榜及云端大模型归因功能）均严格按“现状”（as-is）和“可用”（as-available）基础提供，不提供任何明示或默示的担保，包括但不限于适销性、特定用途适用性、不间断可用性或完全无误之保证。' }}</p>
+        <p style="margin:0 0 8px;">{{ 'All monitoring snapshots, brand mention counts, Share of Voice (SoV) metrics, and AI attribution diagnostics are for informational and analytical reference only and do not constitute any guarantee of search rankings, AI engine recommendation outcomes, traffic growth, or commercial results.' if lang == 'en' else '平台生成的所有监测快照、品牌提及次数、声量占比（SoV）指标及 AI 逐句归因诊断均仅供信息分析与决策参考，不构成对搜索排名、AI 引擎推荐结果、流量增长或商业转化的任何保证。' }}</p>
+        <p style="margin:0;">{{ 'Third-party AI answer engines (such as ChatGPT, Perplexity, DeepSeek, Doubao, Kimi, and Yuanbao) operate independently; changes to their model weights, citation formats, or platform availability are outside BrandCiteLab’s control.' if lang == 'en' else 'ChatGPT、Perplexity、DeepSeek、豆包、Kimi、腾讯元宝等第三方 AI 搜索引擎均由各自运营方独立维护，其模型回答逻辑、引用呈现形式或服务可用性调整均不在 BrandCiteLab 控制范围之内。' }}</p>
+      </section>
+      <section>
+        <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '5. Limitation of Liability' if lang == 'en' else '5. 责任限制' }}</h2>
+        <p style="margin:0 0 8px;">{{ 'To the maximum extent permitted by applicable law, BrandCiteLab and its operators shall not be liable for any indirect, incidental, special, consequential, or punitive damages, or any loss of profits, revenue, data, or goodwill arising out of or related to the use of or inability to use the service.' if lang == 'en' else '在适用法律允许的最大范围内，BrandCiteLab 及其运营方均不对因使用或无法使用本服务所引起的任何间接损害、附带损害、特殊损害、后果性损害或惩罚性损害（包括利润损失、营收损失、数据丢失或商誉受损）承担责任。' }}</p>
+        <p style="margin:0;">
+          {% if lang == 'en' %}
+            In all events, BrandCiteLab’s aggregate cumulative liability for any claims arising out of or relating to these Terms or the service shall not exceed the total subscription or service fees actually paid by you to BrandCiteLab during the twelve (12) months immediately preceding the event giving rise to the claim (or USD $100 for free-tier users, to the extent permitted by law). For any legal or support inquiries, please contact <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a>.
+          {% else %}
+            在任何情况下，BrandCiteLab 因本条款或本服务引发的全部累计赔偿责任总额，均不超过你在引发索赔事件发生前十二（12）个月内实际向 BrandCiteLab 支付的服务费用总额（若为免费版用户，则在法律允许范围内以人民币 500 元或 100 美元为上限）。如对本条款有任何疑问，请联系 <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a>。
+          {% endif %}
+        </p>
+      </section>
+    </div>
+
+    {% else %}
+    <div style="display:flex;flex-direction:column;gap:18px;font-size:14.5px;line-height:1.75;color:var(--ink-2);">
+      <section>
+        <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '1. Subscription Cancellation' if lang == 'en' else '1. 订阅取消说明' }}</h2>
+        <p style="margin:0;">{{ 'You may cancel your Pro subscription at any time before the next renewal date. Access to Pro features and remaining cycle credits continues until the end of your paid billing period; historical snapshots are preserved (older than 7 days become read-locked until renewed).' if lang == 'en' else '你可以随时在下一个计费周期前取消 Pro 自动续费。取消后，当前已付费周期内的 Pro 权益与剩余额度仍可持续使用至周期结束；到期后历史数据不会删除，超期快照将回归 7 天免费展示规则。' }}</p>
+      </section>
+      <section>
+        <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '2. 7-Day Refund Eligibility' if lang == 'en' else '2. 7 天退款政策' }}</h2>
+        <p style="margin:0;">
+          {% if lang == 'en' %}
+            If you encounter technical issues or are unsatisfied within 7 days of an initial Pro purchase and have consumed fewer than 20 cloud AI credits, email <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a> with your account email and order ID for a full refund.
+          {% else %}
+            首次开通 Pro 套餐后 7 天内，若出现产品无法正常使用或未达预期，且云端 AI 额度消耗未超过 20 次，可发送账号邮箱与订单号至 <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a> 申请全额退款。
+          {% endif %}
+        </p>
+      </section>
+      <section>
+        <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '3. Redeem Codes & Renewals' if lang == 'en' else '3. 兑换码与续费说明' }}</h2>
+        <p style="margin:0;">
+          {% if lang == 'en' %}
+            Promotional or prepaid redeem codes are non-refundable once activated. Billing disputes can be submitted within 14 days to <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a>.
+          {% else %}
+            已激活使用的内测券或兑换码不支持退换；如遇重复扣款等账单异常，请在 14 天内联系客服邮箱 <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a> 核实处理。
+          {% endif %}
+        </p>
+      </section>
+    </div>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}

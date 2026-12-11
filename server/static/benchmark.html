@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>公开赛道榜 · BrandCiteLab</title>
+  <link rel="stylesheet" href="/static/assets/theme.css" />
+  <style>
+    .sector-bar {
+      display: flex;
+      gap: 0;
+      background: #ffffff;
+      border-radius: 4px;
+      box-shadow: 0 0 18px rgba(79, 107, 255, 0.14);
+      overflow-x: auto;
+      margin: 28px 0;
+      border: 1px solid var(--line);
+    }
+    .sector-btn {
+      flex: 1;
+      min-width: 170px;
+      padding: 16px 14px;
+      border: none;
+      border-right: 1px solid var(--line);
+      background: #ffffff;
+      color: var(--ink);
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .sector-btn:last-child { border-right: none; }
+    .sector-btn:hover { background: var(--primary-soft); color: var(--primary); }
+    .sector-btn.active { background: var(--primary); color: #ffffff; }
+  </style>
+</head>
+<body>
+  <header class="site-header" id="site-header">
+    <div class="site-header-inner">
+      <a class="brand-lockup" href="/">
+        <span class="brand-icon">B</span>
+        <span>BrandCiteLab</span>
+        <span class="brand-sub-badge">GEO·AI</span>
+      </a>
+      <nav class="site-nav">
+        <a href="/">首页</a>
+        <a href="/#solutions" data-i18n="navProduct">解决方案</a>
+        <a href="/benchmark" class="active" data-i18n="navBenchmark">公开赛道榜</a>
+        <a href="/docs" data-i18n="navDocs">插件与文档</a>
+        <a href="/#pricing" data-i18n="navPricing">定价方案</a>
+      </nav>
+      <div class="header-actions">
+        <button id="btn-lang" class="btn btn-outline btn-sm">EN</button>
+        <a href="/login" class="btn btn-ghost btn-sm" data-i18n="navLogin">登录/注册</a>
+        <a href="/app" class="btn btn-primary btn-sm" data-i18n="navWorkspace">进入云空间</a>
+      </div>
+    </div>
+  </header>
+  <div class="header-spacer"></div>
+
+  <main class="wrap section">
+    <div class="block-title-wrap" style="margin-bottom:24px;">
+      <div class="block-kicker">PUBLIC BENCHMARK</div>
+      <h1 class="block-title" data-i18n="benchPageTitle">公开行业赛道观察</h1>
+      <p class="block-subtitle" data-i18n="benchPageSub">由 BrandCiteLab 使用自建公开通用词库定期跑批生成，完全独立于任何用户私有云空间。</p>
+    </div>
+
+    <div class="feature-stage-card" style="padding:18px 24px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+      <div>
+        <span class="tag tag-primary" style="margin-right:8px;">Track B · 双轨隐私隔离</span>
+        <span id="bench-method" class="muted" style="font-size:13px;"></span>
+      </div>
+      <span id="bench-updated" class="tag tag-muted mono">Updated: -</span>
+    </div>
+
+    <div id="sector-tabs" class="sector-bar"></div>
+
+    <div class="grid-2" style="grid-template-columns: 1.35fr 1fr; align-items:start;">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+          <h2 id="sector-title" style="margin:0;font-size:18px;color:var(--ink);">-</h2>
+          <span id="sector-meta" class="tag tag-muted num"></span>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>品牌主体</th>
+              <th class="num">AI 提及率</th>
+              <th class="num">首位推荐率 (Top-1)</th>
+            </tr>
+          </thead>
+          <tbody id="leader-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 6px;font-size:18px;color:var(--ink);">高频引用信源域名 Top 榜</h2>
+        <p class="muted" style="margin:0 0 18px;font-size:12.5px;">大模型回答该赛道通用采购问题时最常采信的公开参考来源分布。</p>
+        <div id="domain-bars"></div>
+        <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span class="muted" style="font-size:12.5px;">想测自有品牌与竞品？</span>
+          <a href="/login" class="btn btn-primary btn-sm">进入私有云空间</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/static/assets/i18n.js"></script>
+  <script src="/static/assets/api.js"></script>
+  <script>
+    let benchData = null;
+    let activeSectorId = null;
+
+    window.addEventListener("scroll", () => {
+      document.getElementById("site-header").classList.toggle("is-scrolled", window.scrollY > 12);
+    });
+
+    function renderSector() {
+      if (!benchData) return;
+      const isEn = window.bclLang === "en";
+      document.getElementById("bench-updated").textContent = "Updated: " + benchData.updatedAt;
+      document.getElementById("bench-method").textContent = isEn ? benchData.methodologyEn : benchData.methodologyZh;
+
+      const tabsEl = document.getElementById("sector-tabs");
+      tabsEl.innerHTML = benchData.sectors.map((s) => `
+        <button class="sector-btn ${s.id === activeSectorId ? "active" : ""}" data-id="${BCL.esc(s.id)}">
+          ${BCL.esc(isEn ? s.nameEn : s.nameZh)}
+        </button>
+      `).join("");
+      tabsEl.querySelectorAll(".sector-btn").forEach((b) => {
+        b.onclick = () => { activeSectorId = b.dataset.id; renderSector(); };
+      });
+
+      const s = benchData.sectors.find((x) => x.id === activeSectorId) || benchData.sectors[0];
+      document.getElementById("sector-title").textContent = isEn ? s.nameEn : s.nameZh;
+      document.getElementById("sector-meta").textContent = `${s.sampleSize} Prompts · ${s.engines.join(" / ")}`;
+
+      document.getElementById("leader-tbody").innerHTML = s.leaders.map((l) => `
+        <tr>
+          <td><strong style="color:var(--ink);">${BCL.esc(l.brand)}</strong></td>
+          <td class="num"><span class="tag tag-primary">${l.mentionRate}%</span></td>
+          <td class="num"><span class="tag tag-muted">${l.top1Rate}%</span></td>
+        </tr>
+      `).join("");
+
+      const maxShare = Math.max(1, ...s.topCitedDomains.map((d) => d.share));
+      document.getElementById("domain-bars").innerHTML = s.topCitedDomains.map((d) => `
+        <div class="bar-row">
+          <div class="bar-head"><span class="mono">${BCL.esc(d.domain)}</span><span class="num muted">${d.share}%</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round((d.share / maxShare) * 100)}%;background:var(--brand-grad);"></div></div>
+        </div>
+      `).join("");
+    }
+
+    async function init() {
+      window.applyI18n();
+      benchData = await BCL.api("/api/public/benchmark");
+      activeSectorId = benchData.sectors[0]?.id;
+      renderSector();
+    }
+
+    document.getElementById("btn-lang").onclick = () => window.toggleLang(renderSector);
+    init().catch((err) => BCL.toast(err.message, true));
+  </script>
+</body>
+</html>

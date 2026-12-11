@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>登录 · BrandCiteLab 云空间</title>
+  <link rel="stylesheet" href="/static/assets/theme.css" />
+  <style>
+    body { background: linear-gradient(180deg, #f6f8ff 0%, #ffffff 60%); }
+    .auth-layout {
+      min-height: calc(100vh - 64px);
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      align-items: center;
+      gap: 44px;
+      padding: 40px 24px;
+    }
+    @media (max-width: 860px) { .auth-layout { grid-template-columns: 1fr; } }
+    .oauth-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 18px 0;
+      color: var(--subtle);
+      font-size: 12px;
+    }
+    .oauth-divider::before, .oauth-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--line);
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand-lockup" href="/">
+        <span class="brand-icon">B</span>
+        <span>BrandCiteLab</span>
+        <span class="brand-sub-badge">GEO·AI</span>
+      </a>
+      <div class="header-actions">
+        <button id="btn-lang" class="btn btn-outline btn-sm">EN</button>
+        <a href="/docs" class="btn btn-ghost btn-sm" data-i18n="navDocs">插件与文档</a>
+      </div>
+    </div>
+  </header>
+  <div class="header-spacer"></div>
+
+  <main class="wrap auth-layout">
+    <div>
+      <span class="tag tag-primary">PRIVATE CLOUD WORKSPACE</span>
+      <h1 style="font-size:38px;line-height:1.22;letter-spacing:-0.02em;margin:14px 0 12px;color:var(--ink);" data-i18n="loginTitle">登录 BrandCiteLab 云空间</h1>
+      <p class="muted" style="font-size:15.5px;margin:0 0 28px;" data-i18n="loginSub">输入邮箱获取 6 位验证码即可免密进入，新账号默认赠送 5 次云端 AI 诊断额度。</p>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card-flat" style="border-left:3px solid var(--primary);">
+          <strong style="color:var(--ink);">云端统一配置品牌与题库</strong>
+          <div class="muted" style="font-size:13px;">在控制台建好品牌与竞品矩阵，Chrome 插件一键拉取开跑。</div>
+        </div>
+        <div class="card-flat" style="border-left:3px solid var(--primary);">
+          <strong style="color:var(--ink);">AI 对话原样回放与持久化归因</strong>
+          <div class="muted" style="font-size:13px;">完整保留每次问答原文与引用链接，云端大模型分析结果永久沉淀。</div>
+        </div>
+        <div class="card-flat" style="border-left:3px solid var(--primary);">
+          <strong style="color:var(--ink);">一键生成客户可查只读报告</strong>
+          <div class="muted" style="font-size:13px;">输出干净专业的 /r/... 诊断报告页，直接发送给老板或甲方。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="max-width:440px;width:100%;margin:0 auto;padding:30px;box-shadow:var(--shadow-sm);">
+      <h2 style="margin:0 0 6px;font-size:20px;color:var(--ink);">邮箱免密登录 / 注册</h2>
+      <p class="muted" style="margin:0 0 20px;font-size:13px;">不支持一次性临时邮箱；绑定插件后两端共享同一账号额度。</p>
+
+      <div id="google-oauth-wrap" class="hidden">
+        <a id="btn-google-login" href="/api/auth/google/login" class="btn btn-outline btn-lg" style="width:100%;justify-content:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/>
+            <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.3C.5 8.2 0 10 0 12s.5 3.8 1.3 5.4l4-3.1z"/>
+            <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/>
+          </svg>
+          <span>使用 Google 账号一键登录</span>
+        </a>
+        <div class="oauth-divider">或使用邮箱验证码</div>
+      </div>
+
+      <label class="lbl">邮箱地址</label>
+      <div style="display:flex;gap:8px;margin-bottom:14px;">
+        <input id="auth-email" type="email" placeholder="you@company.com" />
+        <button id="btn-send-code" class="btn btn-outline" data-i18n="sendCode">发送验证码</button>
+      </div>
+
+      <label class="lbl">6 位验证码</label>
+      <input id="auth-code" type="text" placeholder="请输入验证码" style="margin-bottom:16px;" />
+
+      <button id="btn-verify-code" class="btn btn-grad btn-lg" style="width:100%;" data-i18n="verifyBtn">登录并进入控制台</button>
+      <p id="auth-status" class="muted" style="margin:12px 0 0;min-height:20px;font-size:13px;"></p>
+    </div>
+  </main>
+
+  <script src="/static/assets/i18n.js?v=8"></script>
+  <script src="/static/assets/api.js?v=8"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const rawNext = params.get("next") || "/app";
+    const safeNext = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/app";
+
+    if (BCL.getToken()) {
+      BCL.api("/api/me").then(() => { location.href = safeNext; }).catch(() => BCL.setToken(""));
+    }
+
+    BCL.api("/api/auth/providers").then((res) => {
+      if (res.google) {
+        document.getElementById("google-oauth-wrap").classList.remove("hidden");
+        document.getElementById("btn-google-login").href = "/api/auth/google/login?next=" + encodeURIComponent(safeNext);
+      }
+    }).catch(() => {});
+
+    let cooldownTimer = null;
+    function startCooldown(sec) {
+      const btn = document.getElementById("btn-send-code");
+      if (cooldownTimer) clearInterval(cooldownTimer);
+      let left = sec;
+      btn.disabled = true;
+      btn.textContent = `${left}s 后重发`;
+      cooldownTimer = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(cooldownTimer);
+          cooldownTimer = null;
+          btn.disabled = false;
+          btn.textContent = window.t("sendCode");
+        } else {
+          btn.textContent = `${left}s 后重发`;
+        }
+      }, 1000);
+    }
+
+    document.getElementById("btn-send-code").onclick = async () => {
+      const email = document.getElementById("auth-email").value.trim();
+      const status = document.getElementById("auth-status");
+      status.textContent = "正在发送…";
+      try {
+        const res = await BCL.api("/api/auth/request-code", { method: "POST", body: JSON.stringify({ email }) });
+        startCooldown(60);
+        if (res.devCode) {
+          document.getElementById("auth-code").value = res.devCode;
+          status.textContent = `开发模式已生成验证码：${res.devCode}（点击下方按钮直接登录）`;
+        } else {
+          status.textContent = "验证码已发送至你的邮箱，请注意查收（10 分钟内有效）。";
+        }
+      } catch (err) {
+        status.textContent = err.message;
+        BCL.toast(err.message, true);
+      }
+    };
+
+    document.getElementById("btn-verify-code").onclick = async () => {
+      const email = document.getElementById("auth-email").value.trim();
+      const code = document.getElementById("auth-code").value.trim();
+      const status = document.getElementById("auth-status");
+      try {
+        const res = await BCL.api("/api/auth/verify", { method: "POST", body: JSON.stringify({ email, code }) });
+        BCL.setToken(res.token);
+        location.href = safeNext;
+      } catch (err) {
+        status.textContent = err.message;
+        BCL.toast(err.message, true);
+      }
+    };
+
+    document.getElementById("btn-lang").onclick = () => window.toggleLang();
+    window.applyI18n();
+  </script>
+</body>
+</html>

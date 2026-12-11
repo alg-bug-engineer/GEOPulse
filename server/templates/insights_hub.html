@@ -1,0 +1,52 @@
+{% extends "base_public.html" %}
+{% block content %}
+<main class="wrap section" style="max-width:1080px;">
+  <div style="margin-bottom:24px;">
+    <span class="tag tag-primary">GEO RESEARCH &amp; CONTENT HUB</span>
+    <h1 style="font-size:34px;margin:12px 0 8px;color:var(--ink);">{{ hub_title }}</h1>
+    <p class="muted" style="margin:0 0 18px;font-size:15px;">{{ hub_desc }}</p>
+
+    <nav class="channel-tabs" aria-label="Content Channels">
+      <a href="{{ '/en/insights' if lang == 'en' else '/insights' }}" class="channel-tab {{ 'active' if active_channel == 'all' else '' }}">
+        {{ 'All & Articles' if lang == 'en' else '全部 / 实战文章' }}
+      </a>
+      <a href="{{ '/en/reports' if lang == 'en' else '/reports' }}" class="channel-tab {{ 'active' if active_channel == 'reports' else '' }}">
+        {{ 'Industry Reports' if lang == 'en' else '行业报告' }}
+      </a>
+      <a href="{{ '/en/videos' if lang == 'en' else '/videos' }}" class="channel-tab {{ 'active' if active_channel == 'videos' else '' }}">
+        {{ 'Videos & Transcripts' if lang == 'en' else '视频与逐字稿' }}
+      </a>
+      <a href="{{ '/en/events' if lang == 'en' else '/events' }}" class="channel-tab {{ 'active' if active_channel == 'events' else '' }}">
+        {{ 'Events' if lang == 'en' else '活动与公开课' }}
+      </a>
+    </nav>
+  </div>
+
+  {% if items %}
+  <div class="bento-grid-2">
+    {% for item in items %}
+    <article class="bento-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+          <span class="tag tag-primary mono">{{ item.channelLabel }}</span>
+          <span class="muted mono" style="font-size:12px;">{{ item.publishedAt }}</span>
+        </div>
+        <h2 style="margin:0 0 8px;font-size:19px;line-height:1.35;color:var(--ink);">
+          <a href="{{ item.url }}" style="color:inherit;text-decoration:none;">{{ item.title }}</a>
+        </h2>
+        <p class="muted" style="margin:0 0 14px;font-size:13.5px;">{{ item.summary }}</p>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;">
+        <span class="muted">{{ item.author }}</span>
+        <a href="{{ item.url }}" style="font-weight:600;">{{ 'Read Full Page →' if lang == 'en' else '阅读全文 →' }}</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="bento-card muted" style="text-align:center;padding:36px;">
+    {{ 'No published items in this channel yet.' if lang == 'en' else '该频道暂无已发布内容。' }}
+  </div>
+  {% endif %}
+</main>
+{% endblock %}

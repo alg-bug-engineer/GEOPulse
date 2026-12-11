@@ -1,0 +1,139 @@
+{% extends "base_public.html" %}
+{% block head_extra %}
+<style>
+  .sector-bar {
+    display: flex;
+    gap: 0;
+    background: #ffffff;
+    border-radius: 4px;
+    box-shadow: 0 0 18px rgba(79, 107, 255, 0.14);
+    overflow-x: auto;
+    margin: 28px 0;
+    border: 1px solid var(--line);
+  }
+  .sector-link {
+    flex: 1;
+    min-width: 170px;
+    padding: 16px 14px;
+    border-right: 1px solid var(--line);
+    background: #ffffff;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 14px;
+    text-align: center;
+    text-decoration: none;
+    transition: background 0.15s, color 0.15s;
+  }
+  .sector-link:last-child { border-right: none; }
+  .sector-link:hover { background: var(--primary-soft); color: var(--primary); }
+  .sector-link.active { background: var(--primary); color: #ffffff; }
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="wrap section">
+  <div class="block-title-wrap" style="margin-bottom:24px;">
+    <div class="block-kicker">PUBLIC BENCHMARK</div>
+    <h1 class="block-title">
+      {{ 'Public Benchmark · Open Industry AI Citation Index' if lang == 'en' else '公开行业赛道观察（Public Benchmark）' }}
+    </h1>
+    <p class="block-subtitle">
+      {{ 'Generated exclusively from BrandCiteLab open generic prompt sets. Zero user private data is ever included.' if lang == 'en' else '由 BrandCiteLab 使用自建公开通用词库定期跑批生成，完全独立于任何用户私有云空间。' }}
+    </p>
+  </div>
+
+  <div class="feature-stage-card" style="padding:18px 24px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div>
+      <span class="tag tag-primary" style="margin-right:8px;">
+        {{ 'Track B · Two-Track Isolation' if lang == 'en' else 'Track B · 双轨隐私隔离' }}
+      </span>
+      <span class="muted" style="font-size:13px;">
+        {{ 'Zero private user prompts or customer snapshots are ever mixed into public sector rankings.' if lang == 'en' else '完全基于 BrandCiteLab 自建公开行业通用词库采集，与用户私有云空间物理隔离。' }}
+      </span>
+    </div>
+    <span class="tag tag-muted mono">{{ "Updated:" if lang == "en" else "更新时间：" }} {{ active_sector.updatedAt }}</span>
+  </div>
+
+  <nav class="sector-bar" aria-label="Industry Sectors">
+    {% for s in sectors %}
+    <a href="{{ '/en/benchmark/' + s.id if lang == 'en' else '/benchmark/' + s.id }}"
+       class="sector-link {{ 'active' if s.id == active_sector.id else '' }}">
+      {{ s.nameEn if lang == 'en' else s.nameZh }}
+    </a>
+    {% endfor %}
+  </nav>
+
+  <div class="grid-2" style="grid-template-columns: 1.35fr 1fr; align-items:start; margin-bottom:28px;">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+        <h2 style="margin:0;font-size:18px;color:var(--ink);">
+          {{ active_sector.nameEn if lang == 'en' else active_sector.nameZh }}
+        </h2>
+        <span class="tag tag-muted num">{{ active_sector.sampleSize }} {{ "prompts" if lang == "en" else "条提问" }} · {{ active_sector.engines | map('public_name', lang) | join(' / ') }}</span>
+      </div>
+      <p class="muted" style="font-size:13.5px;margin:0 0 16px;">
+        {{ active_sector.summaryEn if lang == 'en' else active_sector.summaryZh }}
+      </p>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>{{ 'Brand' if lang == 'en' else '品牌主体' }}</th>
+            <th class="num">{{ 'Mention Rate' if lang == 'en' else 'AI 提及率' }}</th>
+            <th class="num">{{ 'Top-1 Rate' if lang == 'en' else '首位推荐率 (Top-1)' }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for l in active_sector.leaders %}
+          <tr>
+            <td><strong style="color:var(--ink);">{{ l.brand | public_name(lang) }}</strong></td>
+            <td class="num"><span class="tag tag-primary">{{ l.mentionRate }}%</span></td>
+            <td class="num"><span class="tag tag-muted">{{ l.top1Rate }}%</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 6px;font-size:18px;color:var(--ink);">
+        {{ 'Top Cited Reference Domains' if lang == 'en' else '高频引用信源域名 Top 榜' }}
+      </h2>
+      <p class="muted" style="margin:0 0 18px;font-size:12.5px;">
+        {{ 'Most frequently cited public domains when LLMs answer generic buying questions in this sector.' if lang == 'en' else '大模型回答该赛道通用采购问题时最常采信的公开参考来源分布。' }}
+      </p>
+      {% set max_share = (active_sector.topCitedDomains | map(attribute='share') | max) if active_sector.topCitedDomains else 1 %}
+      {% for d in active_sector.topCitedDomains %}
+      <div class="bar-row">
+        <div class="bar-head"><span class="mono">{{ d.domain }}</span><span class="num muted">{{ d.share }}%</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:{{ ((d.share / (max_share if max_share > 0 else 1)) * 100) | round | int }}%;background:var(--brand-grad);"></div></div>
+      </div>
+      {% endfor %}
+      <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <span class="muted" style="font-size:12.5px;">
+          {{ 'Want to audit your own brand?' if lang == 'en' else '想测自有品牌与竞品？' }}
+        </span>
+        <a href="/login" class="btn btn-primary btn-sm">
+          {{ 'Open Private Vault' if lang == 'en' else '进入私有云空间' }}
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 14px;font-size:17px;color:var(--ink);">
+      {{ 'All Indexed Industry Reports' if lang == 'en' else '全行业公开赛道观察目录' }}
+    </h2>
+    <div class="grid-2">
+      {% for s in sectors %}
+      <a href="{{ '/en/benchmark/' + s.id if lang == 'en' else '/benchmark/' + s.id }}" class="card-flat" style="display:block;text-decoration:none;color:inherit;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong style="color:var(--ink);">{{ s.nameEn if lang == 'en' else s.nameZh }}</strong>
+          <span class="tag tag-muted num">{{ s.sampleSize }} {{ "prompts" if lang == "en" else "条提问" }}</span>
+        </div>
+        <p class="muted" style="margin:0;font-size:12.5px;">{{ s.summaryEn if lang == 'en' else s.summaryZh }}</p>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</main>
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "base_public.html" %}
+{% block content %}
+<main class="wrap section" style="max-width:980px;">
+  <div class="block-title-wrap" style="margin-bottom:32px;">
+    <div class="block-kicker">CHROME EXTENSION v4.8</div>
+    <h1 class="block-title">
+      {{ 'Chrome Extension Installation & Cloud Sync Guide' if lang == 'en' else 'Chrome 插件安装与云端同步指南' }}
+    </h1>
+    <p class="block-subtitle" style="max-width:780px;">
+      {{ 'Works on Chrome, Edge, and Chromium browsers. Zero-block local capture across 6 AI engines with one-click cloud workspace binding.' if lang == 'en' else '支持 Chrome、Edge 等 Chromium 内核浏览器。覆盖 6 大中英文 AI 引擎，零风控本地采集，1 分钟完成安装并一键绑定云空间。' }}
+    </p>
+  </div>
+
+  <div class="feature-stage-card" style="padding:28px 32px;margin-bottom:28px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+    <div>
+      <h2 style="margin:0 0 6px;font-size:20px;color:var(--ink);">
+        {{ 'BrandCiteLab Chrome Extension v4.8' if lang == 'en' else 'BrandCiteLab Chrome 插件包 v4.8' }}
+      </h2>
+      <p class="muted" style="margin:0;">
+        {{ 'Includes anti-throttling popup capture, SSE citation interception, one-click cloud binding, background auto-sync, and 6-engine support.' if lang == 'en' else '包含独立抗休眠小窗巡检、SSE 网络层外链拦截、网页一键登录绑定、后台无感自动同步及 6 大 AI 引擎适配。' }}
+      </p>
+    </div>
+    <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-grad btn-lg">
+      {{ 'Download Chrome Extension (.zip)' if lang == 'en' else '下载 Chrome 插件 (.zip)' }}
+    </a>
+  </div>
+
+  <div class="grid-2" style="margin-bottom:28px;">
+    <div class="card">
+      <span class="tag tag-primary mono">STEP 01</span>
+      <h3 style="margin:12px 0 6px;font-size:16px;color:var(--ink);">
+        {{ 'Unzip & Load Unpacked Extension' if lang == 'en' else '解压并加载扩展程序' }}
+      </h3>
+      <p class="muted" style="margin:0;">
+        {{ 'Unzip the package locally, open chrome://extensions/, enable Developer Mode, and click Load Unpacked.' if lang == 'en' else '下载压缩包并解压到本地文件夹；在 Chrome 地址栏打开 chrome://extensions/，开启右上角「开发者模式」，点击「加载已解压的扩展程序」选择解压目录。' }}
+      </p>
+    </div>
+    <div class="card">
+      <span class="tag tag-primary mono">STEP 02</span>
+      <h3 style="margin:12px 0 6px;font-size:16px;color:var(--ink);">
+        {{ 'Keep AI Engine Web Sessions Signed In' if lang == 'en' else '登录各 AI 引擎网页端' }}
+      </h3>
+      <p class="muted" style="margin:0;">
+        {{ 'Keep your AI search web tabs signed in (DeepSeek, Doubao, Tencent Yuanbao, Kimi, ChatGPT, Perplexity).' if lang == 'en' else '在浏览器中保持豆包、DeepSeek、腾讯元宝、Kimi、ChatGPT 或 Perplexity 处于已登录状态。' }}
+      </p>
+    </div>
+    <div class="card">
+      <span class="tag tag-primary mono">STEP 03</span>
+      <h3 style="margin:12px 0 6px;font-size:16px;color:var(--ink);">
+        {{ 'One-Click Cloud Workspace Binding' if lang == 'en' else '一键登录绑定云空间并拉取题库' }}
+      </h3>
+      <p class="muted" style="margin:0;">
+        {{ 'Click "One-Click Bind" inside the side panel (or visit /auth/extension) to sync your BrandCiteLab token automatically without copy-pasting.' if lang == 'en' else '在插件顶部点击「一键登录绑定」（或访问 /auth/extension），即可自动写入云空间凭证；随后一键「拉取云端配置」同步品牌与测试矩阵。' }}
+      </p>
+    </div>
+    <div class="card">
+      <span class="tag tag-primary mono">STEP 04</span>
+      <h3 style="margin:12px 0 6px;font-size:16px;color:var(--ink);">
+        {{ 'Run Patrol & Replay Citations in Cloud' if lang == 'en' else '启动巡检 → 自动同步云端诊断' }}
+      </h3>
+      <p class="muted" style="margin:0;">
+        {{ 'Run parallel inspection and automatically sync snapshots to BrandCiteLab Cloud for attribution and client share reports.' if lang == 'en' else '点击「启动并行巡检」，插件将在独立非聚焦小窗中自动提问并拦截外链，跑完自动同步快照至云端，即可查看对话原样回放与生成分享报告。' }}
+      </p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 12px;font-size:18px;color:var(--ink);">
+      {{ 'White-Hat GEO Compliance & FAQ' if lang == 'en' else '白帽 GEO 合规与常见问题' }}
+    </h2>
+    <div style="border-top:1px solid var(--line);padding:14px 0;">
+      <strong style="color:var(--ink);">
+        {{ '1. Does the extension read my unrelated browsing history?' if lang == 'en' else '1. 插件会读取我平时的网页浏览记录吗？' }}
+      </strong>
+      <p class="muted" style="margin:4px 0 0;">
+        {{ 'No. It only interacts with supported AI chat tabs during an active run and brandcitelab.com for one-click login binding.' if lang == 'en' else '不会。插件仅在你启动巡检时对指定的 AI 对话窗口进行采集，并在 brandcitelab.com 授权页完成登录凭证写入。' }}
+      </p>
+    </div>
+    <div style="border-top:1px solid var(--line);padding:14px 0;">
+      <strong style="color:var(--ink);">
+        {{ '2. Why White-Hat GEO instead of bulk spam publishing?' if lang == 'en' else '2. 为什么强调“白帽 GEO”而非批量发软文？' }}
+      </strong>
+      <p class="muted" style="margin:4px 0 0;">
+        {{ 'Corpus poisoning and low-quality spam carry regulatory and platform bans. BrandCiteLab focuses on verifiable citation diagnostics and structured official content.' if lang == 'en' else '当前国内及海外法规严厉打击“语料投毒”与低质 AIGC 刷榜。BrandCiteLab 聚焦真实可见度监测、官方信源完整性核查与结构化信息优化。' }}
+      </p>
+    </div>
+    <div style="border-top:1px solid var(--line);padding-top:14px;">
+      <strong style="color:var(--ink);">
+        {{ '3. Can I keep using the free tier indefinitely?' if lang == 'en' else '3. 没有购买 Pro 方案可以一直用吗？' }}
+      </strong>
+      <p class="muted" style="margin:4px 0 0;">
+        {{ 'Yes. Unlimited local browser runs and CSV export remain free forever, with 7-day cloud history and 5 welcome AI attribution credits.' if lang == 'en' else '可以。插件本地巡检与 CSV 导出永久免费，云端默认保留近 7 天快照并赠送 5 次云端大模型归因额度。' }}
+      </p>
+    </div>
+  </div>
+</main>
+{% endblock %}

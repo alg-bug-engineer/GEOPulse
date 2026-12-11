@@ -1,0 +1,32 @@
+# 密钥与敏感文件
+.secrets/
+*.pem
+*.key
+.env
+.env.*
+
+# 运行环境与本地数据
+.venv/
+server/.venv/
+__pycache__/
+*.pyc
+server/data/
+*.db
+*.db-wal
+*.db-shm
+!server/.env.example
+.pytest_cache/
+node_modules/
+.DS_Store
+._*
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.log
+server/backups/
+
+# 本地参考资料与历史发布包
+/GEO 技术原理与实战策略解析.pdf
+/GEO 效果评估解析.pdf
+/geo-pulse-*.zip

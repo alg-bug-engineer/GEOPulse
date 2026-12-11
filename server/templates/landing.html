@@ -1,0 +1,321 @@
+{% extends "base_public.html" %}
+{% block content %}
+<!-- Hero: Entity Definition + Live Interactive SSR Cockpit -->
+<section class="hero-editorial">
+  <div class="wrap hero-editorial-grid">
+    <div>
+      <span class="tag tag-primary" style="margin-bottom:14px;">
+        {{ 'WHITE-HAT GEO INTELLIGENCE · v4.8' if lang == 'en' else '白帽 GEO 品牌引用实验室 · v4.8' }}
+      </span>
+      <h1 style="font-size:40px;line-height:1.18;letter-spacing:-0.025em;color:var(--ink);margin:0 0 14px;">
+        {% if lang == 'en' %}
+        Quantify How AI Search Engines Cite &amp; Rank Your Brand
+        {% else %}
+        BrandCiteLab：AI 搜索时代的<span style="color:var(--primary);">品牌引用监测</span>与白帽 GEO 决策台
+        {% endif %}
+      </h1>
+      <p class="muted" style="font-size:15.5px;line-height:1.7;margin:0 0 22px;max-width:540px;">
+        {% if lang == 'en' %}
+        Capture authentic answers from DeepSeek, Doubao, Yuanbao, Kimi, ChatGPT Search, and Perplexity via local Chrome execution. Audit verbatim citations, track Share of Voice (SoV), and ship verifiable white-hat fixes.
+        {% else %}
+        基于本地浏览器真实会话采集与 SSE 外链直采，完整留存豆包、DeepSeek、腾讯元宝、Kimi、ChatGPT 与 Perplexity 的回答原文与引用信源；量化提及率、Top-1 推荐率与竞品声量（SoV），生成可执行的白帽优化指令。
+        {% endif %}
+      </p>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;">
+        <a href="/login" class="btn btn-dark btn-lg">
+          {{ 'Start Free in Cloud' if lang == 'en' else '免费进入云空间' }}
+        </a>
+        <a href="{{ '/en/benchmark' if lang == 'en' else '/benchmark' }}" class="btn btn-outline btn-lg">
+          {{ 'Read Public Research →' if lang == 'en' else '阅读《AI 引用行业观察》 →' }}
+        </a>
+        <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-ghost btn-lg">
+          {{ 'Extension v4.8 (.zip)' if lang == 'en' else '下载 Chrome 插件 v4.8' }}
+        </a>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);">
+        <span style="font-weight:600;color:var(--ink);">{{ 'Engines:' if lang == 'en' else '覆盖引擎：' }}</span>
+        <span class="tag tag-muted">{{ '豆包' | public_name(lang) }}</span>
+        <span class="tag tag-muted">DeepSeek</span>
+        <span class="tag tag-muted">{{ '腾讯元宝' | public_name(lang) }}</span>
+        <span class="tag tag-muted">Kimi</span>
+        <span class="tag tag-muted">ChatGPT</span>
+        <span class="tag tag-muted">Perplexity</span>
+      </div>
+    </div>
+
+    <!-- Right: Real SSR Product Dashboard Cockpit (No 3D AI Cubes) -->
+    <div class="hero-cockpit" aria-label="Live GEO Cockpit Preview">
+      <div class="cockpit-topbar">
+        <div style="display:flex;gap:4px;flex-wrap:wrap;" id="cockpit-tabs">
+          {% for b in benchmarks[:3] %}
+          <button type="button" class="cockpit-tab {{ 'active' if loop.first else '' }}" data-sector="{{ b.id }}">
+            {{ b.nameEn if lang == 'en' else b.nameZh }}
+          </button>
+          {% endfor %}
+        </div>
+        <span class="tag tag-accent mono">LIVE BENCHMARK · SSR</span>
+      </div>
+      <div class="cockpit-body">
+        {% for b in benchmarks[:3] %}
+        <div class="cockpit-pane {{ 'active' if loop.first else '' }}" data-pane="{{ b.id }}">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px;">
+            <strong style="font-size:14px;color:var(--ink);">{{ b.nameEn if lang == 'en' else b.nameZh }}</strong>
+            <span class="muted mono" style="font-size:11.5px;">{{ b.sampleSize }} {{ "prompts" if lang == "en" else "条提问" }} · {{ b.engines | map('public_name', lang) | join(' / ') }}</span>
+          </div>
+
+          <!-- Brand Mention & Top-1 Leaderboard -->
+          <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fcfdff;">
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:8px;">
+              <span>{{ 'Brand Visibility (Mention / Top-1)' if lang == 'en' else '品牌提及率 / 首位推荐率' }}</span>
+              <span class="mono">Updated {{ b.updatedAt }}</span>
+            </div>
+            {% set colors = ['#2563eb', '#0f172a', '#059669', '#d97706'] %}
+            {% for l in b.leaders %}
+            <div style="margin-bottom:8px;">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;">
+                <span><span class="entity-dot" style="background:{{ colors[loop.index0 % 4] }};"></span><strong style="color:var(--ink);">{{ l.brand | public_name(lang) }}</strong></span>
+                <span class="num mono" style="color:var(--ink-2);">{{ l.mentionRate }}% · Top1 {{ l.top1Rate }}%</span>
+              </div>
+              <div style="height:6px;background:#eef2f7;border-radius:99px;overflow:hidden;">
+                <div style="width:{{ l.mentionRate }}%;height:100%;background:{{ colors[loop.index0 % 4] }};border-radius:99px;"></div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <!-- Top Cited Domains & Verbatim Evidence -->
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <span class="muted" style="font-size:11.5px;">{{ 'Top Sources:' if lang == 'en' else '高频引用域：' }}</span>
+              {% for d in b.topCitedDomains[:3] %}
+              <span class="tag tag-primary mono">{{ d.domain }} ({{ d.share }}%)</span>
+              {% endfor %}
+            </div>
+            <a href="{{ '/en/benchmark/' + b.id if lang == 'en' else '/benchmark/' + b.id }}" style="font-size:12px;font-weight:600;">
+              {{ 'Full Data →' if lang == 'en' else '查看完整榜单 →' }}
+            </a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Bento Capabilities & Real Session vs API Proof -->
+<section id="product" class="section">
+  <div class="wrap">
+    <div class="block-title-wrap" style="text-align:left;margin-bottom:28px;">
+      <div class="block-kicker" style="letter-spacing:3px;">{{ 'PRODUCT ARCHITECTURE' if lang == 'en' else '端云协同架构' }}</div>
+      <h2 class="block-title" style="font-size:30px;">
+        {{ 'Built for Verifiable AI Search Evidence, Not Black-Box Scores' if lang == 'en' else '拒绝黑盒打分：每一项可见度指标都可追溯到原始对话与外链' }}
+      </h2>
+      <p class="block-subtitle" style="margin:0;max-width:740px;">
+        {{ 'Zero-block Chrome capture feeds your private BrandCiteLab Cloud Vault for trend analytics, line-by-line LLM attribution, and client-ready reports.' if lang == 'en' else '轻插件负责本地零风控实采，云端工作台负责历史留存、大模型逐句归因与甲方报告交付；公开赛道榜与用户私有空间物理双轨隔离。' }}
+      </p>
+    </div>
+
+    <div class="bento-grid-2" style="margin-bottom:18px;">
+      <!-- Bento 1: Real Browser Capture vs API Simulation Table -->
+      <div class="bento-card">
+        <span class="tag tag-primary mono" style="margin-bottom:10px;">01 · UI CAPTURE VS API</span>
+        <h3 style="margin:0 0 8px;font-size:18px;color:var(--ink);">
+          {{ 'Why Local Browser Capture Beats Backend APIs' if lang == 'en' else '为什么必须用本地真实会话采集，而非 API 模拟？' }}
+        </h3>
+        <p class="muted" style="margin:0 0 14px;font-size:13px;">
+          {{ 'Consumer AI apps attach web search retrieval, source cards, and ranking biases that raw developer APIs omit.' if lang == 'en' else '普通消费者在豆包、DeepSeek、ChatGPT 网页端看到的联网检索与引用排序，与开发者纯推理 API 存在显著偏差。' }}
+        </p>
+        <table class="data-table" style="font-size:12.5px;">
+          <thead>
+            <tr>
+              <th>{{ 'Dimension' if lang == 'en' else '对比维度' }}</th>
+              <th>{{ 'BrandCiteLab Chrome' if lang == 'en' else 'BrandCiteLab 插件实采' }}</th>
+              <th>{{ 'Raw API Polling' if lang == 'en' else '纯 API 轮询' }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{{ 'Web Search Citations' if lang == 'en' else '联网搜索引用外链' }}</td>
+              <td><strong style="color:var(--ok);">{{ 'Full SSE + DOM Capture' if lang == 'en' else 'SSE 网络层全量捕获' }}</strong></td>
+              <td class="muted">{{ 'Often stripped' if lang == 'en' else '多数无真实引用卡' }}</td>
+            </tr>
+            <tr>
+              <td>{{ 'IP / Account Risk' if lang == 'en' else '账号与 IP 风控' }}</td>
+              <td><strong style="color:var(--ok);">{{ 'Zero proxy farm bans' if lang == 'en' else '用户本机会话零封控' }}</strong></td>
+              <td class="muted">{{ 'Proxy costs & blocks' if lang == 'en' else '易触发风控或限流' }}</td>
+            </tr>
+            <tr>
+              <td>{{ 'Auditability' if lang == 'en' else '结果可核验性' }}</td>
+              <td><strong style="color:var(--ok);">{{ 'Verbatim UI replay' if lang == 'en' else '原样对话 + 逐句高亮' }}</strong></td>
+              <td class="muted">{{ 'Opaque summary' if lang == 'en' else '无法还原真实展示顺序' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Bento 2: Line-by-Line Attribution & Playbook -->
+      <div class="bento-card">
+        <span class="tag tag-accent mono" style="margin-bottom:10px;">02 · ATTRIBUTION &amp; PLAYBOOK</span>
+        <h3 style="margin:0 0 8px;font-size:18px;color:var(--ink);">
+          {{ 'Line-by-Line Attribution & White-Hat Fixes' if lang == 'en' else '云端逐句归因与白帽整改清单（Playbook）' }}
+        </h3>
+        <p class="muted" style="margin:0 0 14px;font-size:13px;">
+          {{ 'Every diagnosis anchors strictly to verbatim quotes—identifying missing product specs, comparison gaps, or unverified third-party domains.' if lang == 'en' else '不靠低质软文或语料投毒。云端大模型严格对照原始回答逐字判读“推荐 / 提及 / 劝退 / 未提及”依据，直接生成可复测的整改动作。' }}
+        </p>
+        <div class="card-flat" style="background:#f8fafc;font-size:12.5px;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+            <strong style="color:var(--ink);">Action · {{ 'Official FAQ / Spec Page' if lang == 'en' else '官网产品参数与售后说明页' }}</strong>
+            <span class="tag tag-comp">TODO</span>
+          </div>
+          <div class="review-quote" style="margin:6px 0;">
+            "{{ 'Competitor lists explicit ISO certification and 24h replacement policy; target brand lacks verifiable specs.' if lang == 'en' else '竞品页面公开了明确的质保年限与适用场景对比表，而我方官网缺少可核验参数导致未被列为首选。' }}"
+          </div>
+          <div class="muted">
+            {{ 'Retest Prompt: Best enterprise team collaboration tool for 50-person engineering orgs?' if lang == 'en' else '复测原题：50人研发团队选企业协同工具，优先对比哪些条件？' }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bento-grid-3">
+      <div class="bento-card">
+        <span class="tag tag-muted mono">03 · NOINDEX SHARE</span>
+        <h3 style="margin:10px 0 6px;font-size:16px;color:var(--ink);">
+          {{ 'Client-Ready Read-Only Reports' if lang == 'en' else '一键交付甲方的只读报告' }}
+        </h3>
+        <p class="muted" style="margin:0;font-size:13px;">
+          {{ 'Generate clean /r/... links with PDF print layout and strict noindex headers so client data never leaks to search engines.' if lang == 'en' else '生成干净专业的 /r/... 只读诊断链接（支持打印 PDF），默认注入 noindex 防止客户私有数据被搜索引擎收录。' }}
+        </p>
+      </div>
+      <div class="bento-card">
+        <span class="tag tag-muted mono">04 · TWO-TRACK VAULT</span>
+        <h3 style="margin:10px 0 6px;font-size:16px;color:var(--ink);">
+          {{ 'Two-Track Data Isolation' if lang == 'en' else '双轨物理隔离承诺' }}
+        </h3>
+        <p class="muted" style="margin:0;font-size:13px;">
+          {{ 'Your private prompts and snapshots never touch our Public Benchmarks or model training sets.' if lang == 'en' else '你的私有监测词库与快照仅归属个人云空间，绝不进入公开行业榜单，亦绝不用于公共模型训练。' }}
+        </p>
+      </div>
+      <div class="bento-card">
+        <span class="tag tag-muted mono">05 · ONE-CLICK SYNC</span>
+        <h3 style="margin:10px 0 6px;font-size:16px;color:var(--ink);">
+          {{ 'Background Sync & Remote Selectors' if lang == 'en' else '后台无感同步 + 云端规则下发' }}
+        </h3>
+        <p class="muted" style="margin:0;font-size:13px;">
+          {{ 'Close the side panel anytime while runs finish and auto-sync in the background.' if lang == 'en' else '关闭插件侧边栏照样后台完成巡检并自动同步云端；支持云端下发选择器热更新。' }}
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- GEO Content Hub Preview (Reports / Articles / Videos / Events / FAQ) -->
+<section class="section divider-top" style="background:#f8fafc;">
+  <div class="wrap">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:24px;">
+      <div>
+        <div class="block-kicker" style="text-align:left;letter-spacing:3px;margin-bottom:6px;">
+          {{ 'GEO KNOWLEDGE & RESEARCH' if lang == 'en' else 'GEO 行业研究与实战内容' }}
+        </div>
+        <h2 class="block-title" style="font-size:28px;margin:0;">
+          {{ 'Reports, Playbooks, Video Walkthroughs & Open Sessions' if lang == 'en' else '行业报告、白帽方法论、视频实操与公开活动' }}
+        </h2>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="{{ '/en/reports' if lang == 'en' else '/reports' }}" class="btn btn-outline btn-sm">{{ 'Reports' if lang == 'en' else '行业报告' }}</a>
+        <a href="{{ '/en/insights' if lang == 'en' else '/insights' }}" class="btn btn-outline btn-sm">{{ 'Articles' if lang == 'en' else '实战文章' }}</a>
+        <a href="{{ '/en/videos' if lang == 'en' else '/videos' }}" class="btn btn-outline btn-sm">{{ 'Videos' if lang == 'en' else '视频逐字稿' }}</a>
+        <a href="{{ '/en/faq' if lang == 'en' else '/faq' }}" class="btn btn-primary btn-sm">{{ 'GEO FAQ' if lang == 'en' else '常见问题 FAQ' }}</a>
+      </div>
+    </div>
+
+    <div class="bento-grid-2">
+      {% for item in featured_content %}
+      <a href="{{ item.url }}" class="bento-card" style="display:block;text-decoration:none;color:inherit;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+          <span class="tag tag-primary mono">{{ item.channelLabel }}</span>
+          <span class="muted mono" style="font-size:12px;">{{ item.publishedAt }}</span>
+        </div>
+        <h3 style="margin:0 0 6px;font-size:17px;color:var(--ink);">{{ item.title }}</h3>
+        <p class="muted" style="margin:0;font-size:13px;">{{ item.summary }}</p>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- Transparent Pricing (Monthly + One-Time Pass / Credit Pack Friendly for Waffo & Redeem) -->
+<section id="pricing" class="section divider-top">
+  <div class="wrap">
+    <div class="block-title-wrap" style="text-align:left;margin-bottom:28px;">
+      <div class="block-kicker" style="letter-spacing:3px;">PRICING &amp; PRIVACY</div>
+      <h2 class="block-title" style="font-size:30px;">
+        {{ 'Start Free Locally. Upgrade When You Deliver Reports.' if lang == 'en' else '透明方案：本地永久免费，按需升级云端长期资产' }}
+      </h2>
+      <p class="block-subtitle" style="margin:0;">
+        {{ 'Supports online subscription, one-time 30/90-day passes, and self-serve redeem codes.' if lang == 'en' else '支持月度订阅、单次 30/90 天时长卡与自助兑换码；支持自带 DeepSeek / 通义千问 Key。' }}
+      </p>
+    </div>
+
+    <div class="grid-2">
+      <div class="bento-card" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div>
+          <span class="tag tag-muted">Starter · {{ 'Free Forever' if lang == 'en' else '个人免费版' }}</span>
+          <div style="font-size:32px;font-weight:800;margin:10px 0 6px;color:var(--ink);" class="num">
+            {{ '$0' if lang == 'en' else '¥0' }} <span class="muted" style="font-size:13.5px;font-weight:500;">/ {{ 'forever' if lang == 'en' else '永久免费' }}</span>
+          </div>
+          <p class="muted" style="margin:0 0 14px;font-size:13px;">
+            {{ 'Validate your brand visibility across AI search engines in 3 minutes.' if lang == 'en' else '适合独立创业者与品牌团队快速摸底 AI 搜索曝光现状。' }}
+          </p>
+          <ul class="price-list" style="margin-bottom:18px;">
+            <li>{{ 'Unlimited local Chrome extension runs & CSV export' if lang == 'en' else 'Chrome 插件本地不限次巡检与 CSV 导出' }}</li>
+            <li>{{ '7-day cloud snapshot retention (up to 20 runs)' if lang == 'en' else '云端保留最近 7 天（最多 20 批）巡检快照' }}</li>
+            <li>{{ '1 brand profile synced across cloud & extension' if lang == 'en' else '支持 1 个品牌监控档案与题库双向同步' }}</li>
+            <li>{{ '5 complimentary cloud AI attribution credits + BYO Key' if lang == 'en' else '新号赠送 5 次云端 AI 归因额度（另支持自带 Key）' }}</li>
+          </ul>
+        </div>
+        <a href="/login" class="btn btn-outline btn-lg" style="width:100%;">
+          {{ 'Create Free Account' if lang == 'en' else '免费注册进入云空间' }}
+        </a>
+      </div>
+
+      <div class="bento-card" style="border-color:var(--ink);display:flex;flex-direction:column;justify-content:space-between;">
+        <div>
+          <span class="tag tag-ink">Pro · {{ 'Teams, DTC & Agencies' if lang == 'en' else '品牌运营与工作室' }}</span>
+          <div style="font-size:32px;font-weight:800;margin:10px 0 6px;color:var(--ink);" class="num">
+            {{ '$29' if lang == 'en' else '¥199' }} <span class="muted" style="font-size:13.5px;font-weight:500;">/ {{ 'month (or 30d Pass)' if lang == 'en' else '月（或单次 30 天卡）' }}</span>
+          </div>
+          <p class="muted" style="margin:0 0 14px;font-size:13px;">
+            {{ 'For continuous tracking, competitor radars, and client-facing diagnostic deliverables.' if lang == 'en' else '适合需要长期复测趋势、竞品雷达对比与向甲方交付专业报告的团队。' }}
+          </p>
+          <ul class="price-list" style="margin-bottom:18px;">
+            <li>{{ 'Unlimited cloud history & multi-month trend lines' if lang == 'en' else '无限期云端历史留存与完整趋势折线回溯' }}</li>
+            <li>{{ 'Unlimited brand profiles & competitor SoV tracking' if lang == 'en' else '无限品牌监控档案与多竞品声量（SoV）对比' }}</li>
+            <li>{{ '200 cloud AI attribution credits per billing cycle' if lang == 'en' else '每个计费周期发放 200 次云端大模型逐句归因额度' }}</li>
+            <li>{{ 'Unlimited client-ready noindex shareable reports (/r/...)' if lang == 'en' else '无限生成可分享只读诊断报告（/r/...）与 Playbook 追踪' }}</li>
+          </ul>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a href="/login" class="btn btn-dark btn-lg" style="flex:1;">
+            {{ 'Upgrade / Redeem in Console' if lang == 'en' else '登录控制台开通 / 兑换' }}
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll("#cockpit-tabs .cockpit-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.sector;
+      document.querySelectorAll("#cockpit-tabs .cockpit-tab").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll(".cockpit-pane").forEach((p) => p.classList.toggle("active", p.dataset.pane === id));
+    });
+  });
+</script>
+{% endblock %}

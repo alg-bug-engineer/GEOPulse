@@ -1,0 +1,11 @@
+[Unit]
+Description=BrandCiteLab SQLite Backup
+After=network.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/brandcitelab
+EnvironmentFile=-/opt/brandcitelab/.env
+ExecStart=/opt/brandcitelab/ops/backup_sqlite.sh

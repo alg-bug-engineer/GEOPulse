@@ -1,0 +1,12 @@
+{
+  "name": "geo-pulse-desktop-plus",
+  "version": "3.0.0",
+  "description": "GEO Pulse Desktop Plus v3.0 - 商业级 AI 品牌推荐增长与攻防工作台",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "latest"
+  }
+}

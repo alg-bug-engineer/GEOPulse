@@ -1,0 +1,10 @@
+{
+  "name": "brandcitelab-extension-tests",
+  "private": true,
+  "scripts": {
+    "test": "node stream-signals.cjs && node extension-resilience.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

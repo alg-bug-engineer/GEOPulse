@@ -1,0 +1,36 @@
+{% extends "base_public.html" %}
+{% block content %}
+<main class="wrap section" style="max-width:960px;">
+  <div style="margin-bottom:28px;">
+    <span class="tag tag-primary">GEO FAQ · Q&amp;A KNOWLEDGE BASE</span>
+    <h1 style="font-size:34px;margin:12px 0 8px;color:var(--ink);">
+      {{ 'Frequently Asked Questions: GEO & BrandCiteLab' if lang == 'en' else '常见问题（FAQ）：白帽 GEO 与 BrandCiteLab 使用指南' }}
+    </h1>
+    <p class="muted" style="margin:0;font-size:15px;">
+      {{ 'Structured answers covering Generative Engine Optimization fundamentals, white-hat compliance, local capture architecture, and two-track privacy.' if lang == 'en' else '围绕生成式引擎优化（GEO）核心概念、白帽合规边界、本地采集原理与双轨隐私隔离提供标准化问答。' }}
+    </p>
+  </div>
+
+  {% for grp in faq_groups %}
+  <section class="faq-group" id="faq-{{ grp.id }}">
+    <h2 style="font-size:20px;color:var(--ink);margin:0 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line);">
+      {{ grp.title }}
+    </h2>
+    {% for item in grp['items'] %}
+    <article class="faq-item">
+      <h3>{{ item.q }}</h3>
+      <p>{{ item.a }}</p>
+    </article>
+    {% endfor %}
+  </section>
+  {% endfor %}
+
+  <div class="bento-card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:#f8fafc;">
+    <div>
+      <strong style="color:var(--ink);">{{ 'Ready to measure your own brand?' if lang == 'en' else '想实测你的品牌在 AI 搜索中的真实排名？' }}</strong>
+      <div class="muted" style="font-size:13px;">{{ '5 free cloud AI attribution credits on signup + unlimited local browser runs.' if lang == 'en' else '免费注册即送 5 次云端 AI 归因额度，本地 Chrome 巡检永久免费。' }}</div>
+    </div>
+    <a href="/login" class="btn btn-dark">{{ 'Start Free →' if lang == 'en' else '免费进入云空间 →' }}</a>
+  </div>
+</main>
+{% endblock %}

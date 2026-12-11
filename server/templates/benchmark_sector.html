@@ -1,0 +1,72 @@
+{% extends "base_public.html" %}
+{% block content %}
+<main class="wrap section" style="max-width:1040px;">
+  <div style="margin-bottom:18px;">
+    <a href="{{ '/en/benchmark' if lang == 'en' else '/benchmark' }}" class="muted" style="font-size:13px;">
+      ← {{ 'Back to Public Benchmark Index' if lang == 'en' else '返回公开行业赛道观察总览' }}
+    </a>
+  </div>
+
+  <div class="card" style="margin-bottom:22px;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
+      <div>
+        <span class="tag tag-primary">PUBLIC BENCHMARK · {{ sector.id | upper }}</span>
+        <h1 style="font-size:30px;margin:10px 0 8px;color:var(--ink);">
+          {{ sector.nameEn + ' · AI Search Citation Report' if lang == 'en' else sector.nameZh + ' · AI 搜索引用表现报告' }}
+        </h1>
+        <p class="muted" style="margin:0;max-width:760px;font-size:14.5px;">
+          {{ sector.summaryEn if lang == 'en' else sector.summaryZh }}
+        </p>
+      </div>
+      <div style="text-align:right;">
+        <div class="tag tag-muted mono">{{ "Updated:" if lang == "en" else "更新时间：" }} {{ sector.updatedAt }}</div>
+        <div class="muted" style="font-size:12px;margin-top:6px;">{{ sector.sampleSize }} {{ "prompts" if lang == "en" else "条提问" }} · {{ sector.engines | map('public_name', lang) | join(' / ') }}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="grid-template-columns:1.3fr 1fr;align-items:start;">
+    <div class="card">
+      <h2 style="margin:0 0 12px;font-size:18px;color:var(--ink);">
+        {{ 'Brand Mention & Top-1 Recommendation Leaderboard' if lang == 'en' else '品牌 AI 提及率与首位推荐榜' }}
+      </h2>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>{{ 'Brand' if lang == 'en' else '品牌' }}</th>
+            <th class="num">{{ 'Mention Rate' if lang == 'en' else 'AI 提及率' }}</th>
+            <th class="num">{{ 'Top-1 Rate' if lang == 'en' else '首位推荐率' }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for l in sector.leaders %}
+          <tr>
+            <td class="mono muted">{{ loop.index }}</td>
+            <td><strong style="color:var(--ink);">{{ l.brand | public_name(lang) }}</strong></td>
+            <td class="num"><span class="tag tag-primary">{{ l.mentionRate }}%</span></td>
+            <td class="num"><span class="tag tag-muted">{{ l.top1Rate }}%</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 8px;font-size:18px;color:var(--ink);">
+        {{ 'Most Cited Domains' if lang == 'en' else '高频引用信源域名' }}
+      </h2>
+      <p class="muted" style="margin:0 0 16px;font-size:12.5px;">
+        {{ 'Distribution of authoritative domains cited by AI engines in this category.' if lang == 'en' else 'AI 引擎回答本赛道问题时采信的公开域名占比。' }}
+      </p>
+      {% set max_share = (sector.topCitedDomains | map(attribute='share') | max) if sector.topCitedDomains else 1 %}
+      {% for d in sector.topCitedDomains %}
+      <div class="bar-row">
+        <div class="bar-head"><span class="mono">{{ d.domain }}</span><span class="num muted">{{ d.share }}%</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:{{ ((d.share / (max_share if max_share > 0 else 1)) * 100) | round | int }}%;background:var(--brand-grad);"></div></div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</main>
+{% endblock %}
