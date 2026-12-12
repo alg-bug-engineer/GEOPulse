@@ -80,7 +80,7 @@ function renderLiveJob(job) {
   }
 
   if (job.running) {
-    badge.textContent = `小窗并行中 (${job.completedSteps}/${job.totalSteps})`;
+    badge.textContent = `巡检进行中 (${job.completedSteps}/${job.totalSteps})`;
     badge.className = "badge running";
     btnStart.style.display = "none";
     btnStop.style.display = "block";
@@ -255,7 +255,7 @@ function renderBIDashboard() {
 
 function exportCSV(records, filenamePrefix) {
   if (!records?.length) return;
-  const headers = ["序号", "平台", "提示词", "采集方式", "是否提及", "品牌出场顺位", "排在之前的竞品", "情感极性", "出现竞品", "引用链接数", "引用URL列表", "回答摘要"];
+  const headers = ["序号", "平台", "提示词", "采集方式", "是否提及", "品牌出场顺位", "排在之前的竞品", "情感极性", "出现竞品", "引用链接数", "引用URL列表", "回答摘要", "完整回答"];
   const rows = records.map((r, idx) => [
     idx + 1,
     r.platform,
@@ -268,7 +268,8 @@ function exportCSV(records, filenamePrefix) {
     (r.eval.hitCompetitors || []).join("|"),
     r.citations.length,
     r.citations.map((c) => c.url).join(" ; "),
-    r.answer.replace(/\s+/g, " ").slice(0, 120)
+    r.answer.replace(/\s+/g, " ").slice(0, 120),
+    r.answer
   ]);
 
   const csv =
@@ -313,10 +314,11 @@ $("btn-save-config").onclick = async () => {
   $("status-bar").textContent = "默认题单已保存";
 };
 $("btn-resume").onclick = async () => {
-  const result = await chrome.runtime.sendMessage({ type: "RESUME_PATROL" });
+  const { id: windowId } = await chrome.windows.getCurrent();
+  const result = await chrome.runtime.sendMessage({ type: "RESUME_PATROL", windowId });
   if (!result?.ok) $("status-bar").textContent = result?.error || "补采启动失败";
 };
-$("btn-start").addEventListener("click", () => {
+$("btn-start").addEventListener("click", async () => {
   if ($("btn-start").disabled) return;
   updateSessionChecks();
   if ($("btn-start").disabled) return;
@@ -325,7 +327,8 @@ $("btn-start").addEventListener("click", () => {
     $("status-bar").textContent = "请至少勾选 1 个平台并填写品牌与提示词";
     return;
   }
-  chrome.runtime.sendMessage({ type: "START_PATROL", config }, (res) => {
+  const { id: windowId } = await chrome.windows.getCurrent();
+  chrome.runtime.sendMessage({ type: "START_PATROL", config, windowId }, (res) => {
     if (!res?.ok) $("status-bar").textContent = res?.error || "启动失败";
   });
 });

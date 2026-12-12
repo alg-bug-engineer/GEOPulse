@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "BrandCiteLab - AI 搜索品牌引用监测",
-  "version": "4.8.6",
-  "description": "OPC 端云协同白帽 GEO 监测插件：独立小窗抗休眠巡检、SSE 网络层外链拦截、一键绑定 BrandCiteLab 云端工作台。",
+  "version": "4.8.8",
+  "description": "OPC 端云协同白帽 GEO 监测插件，支持后台巡检、原对话回放核验及 BrandCiteLab 云端工作台同步。",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

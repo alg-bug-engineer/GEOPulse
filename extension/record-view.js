@@ -96,10 +96,16 @@ function recordCard(record, index) {
   card.addEventListener("toggle", () => {
     if (!card.open || card.children.length > 1) return;
     const detail = recordElement("div", null, "record-detail");
-    const answer = formattedAnswer(record.answer);
+    const doubaoTranscript = record.captureMethod === "conversation" && (record.platformKey === "doubao" || record.platform === "豆包");
+    const answer = doubaoTranscript ? recordElement("div", record.answer, "answer-transcript") : formattedAnswer(record.answer);
     detail.append(recordElement("h3", "提问"), recordElement("p", record.prompt, "record-input"),
-      recordElement("h3", record.platform + " 的回答"), answer,
-      recordElement("h3", "引用来源"));
+      recordElement("h3", record.platform + " 的回答"), answer);
+    if (doubaoTranscript && record.answerMarkdown) {
+      const source = recordElement("details");
+      source.append(recordElement("summary", "查看 Markdown 原文"), recordElement("pre", record.answerMarkdown, "answer-transcript"));
+      detail.append(source);
+    }
+    detail.append(recordElement("h3", "引用来源"));
     if (citations.length) {
       const list = recordElement("ol", null, "source-list");
       for (const {url,title} of citations) {

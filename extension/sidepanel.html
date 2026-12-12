@@ -107,6 +107,7 @@
     .record-detail { border-top:1px solid #e2e8f0; margin-top:8px; padding-top:2px; line-height:1.65; }
     .record-detail h3 { font-size:11px; color:#475569; margin:14px 0 5px; }
     .record-input { white-space:pre-wrap; margin:0; padding:6px 9px; border-left:2px solid #818cf8; background:#f8fafc; }
+    .answer-transcript { white-space:pre-wrap; overflow-wrap:anywhere; }
     .answer-body p,.answer-body h4,.answer-body ul,.answer-body ol { margin:5px 0; }
     .answer-body pre { white-space:pre-wrap; padding:8px; background:#f1f5f9; }
     .answer-body code,.answer-body pre { font-family:ui-monospace,monospace; }
@@ -120,7 +121,7 @@
 <body>
   <div class="top-bar">
     <h2>BrandCiteLab <span style="font-size:11px;color:#2563eb;font-weight:700;" id="ext-version"></span></h2>
-    <span id="status-badge" class="badge">独立小窗 + 云端工作台</span>
+    <span id="status-badge" class="badge">网页巡检</span>
   </div>
 
   <details class="card" id="cloud-settings" open>
@@ -182,7 +183,7 @@
 <label class="field-lbl">巡检提示词（每行一条）</label>
       <textarea id="prompts" rows="4" placeholder="每行输入一条真实买家的提问，也可先「拉取云端配置」或点击上方「构建 Prompt 矩阵」生成..."></textarea>
 
-      <label class="opt-row"><input id="opt-silent" type="checkbox" checked /><span>后台巡检（窗口默认最小化，结束后关闭）</span></label>
+      <label class="opt-row"><input id="opt-silent" type="checkbox" checked /><span>后台巡检（macOS 和全屏窗口使用后台标签页，结束后自动关闭）</span></label>
       <label class="opt-row"><input id="opt-new-chat" type="checkbox" checked /><span>每条词重载首页开启干净新对话（替代点击按钮，零误触）</span></label>
 
       <div class="schedule-row">

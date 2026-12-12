@@ -347,7 +347,127 @@ async function ensureScriptsInjected(tabId, pName) {
   }
 }
 
-async function recoverArchivedReply(workerTabId, platform, prompt, liveUrl) {
+async function patrolWindowContext(preferredWindowId) {
+  const preferred = preferredWindowId == null ? null : await chrome.windows.get(preferredWindowId).catch(() => null);
+  const incognito = preferred?.incognito ?? chrome.extension.inIncognitoContext;
+  if (preferred?.type === "normal") return { host: preferred, incognito };
+  const options = { windowTypes: ["normal"] };
+  const last = await chrome.windows.getLastFocused(options).catch(() => null);
+  if (last?.incognito === incognito && last?.type === "normal") return { host: last, incognito };
+  const windows = await chrome.windows.getAll(options);
+  return { host: windows.find(win => win.incognito === incognito), incognito };
+}
+
+// Two platform workers can start together when an alarm fires with no window.
+const openingMacWindows = new Map();
+async function openPatrolPage(url, preferredWindowId, popupOptions, preferTab = false) {
+  const [context, platform] = await Promise.all([
+    patrolWindowContext(preferredWindowId), chrome.runtime.getPlatformInfo()
+  ]);
+  let { host, incognito } = context;
+  const onMac = platform.os === "mac";
+  if (!host && onMac && openingMacWindows.has(incognito)) host = await openingMacWindows.get(incognito);
+  const active = popupOptions.focused;
+  if (host && (onMac || preferTab || host.state === "fullscreen" || host.state === "locked-fullscreen")) {
+    const tab = await chrome.tabs.create({ url, active, windowId: host.id });
+    return { tabId: tab.id };
+  }
+  const opening = chrome.windows.create({
+    url, type: onMac ? "normal" : "popup", ...popupOptions, incognito
+  });
+  if (onMac) openingMacWindows.set(incognito, opening);
+  const win = await opening.finally(() => { if (onMac) openingMacWindows.delete(incognito); });
+  const initialTab = win.tabs?.[0] ?? (await chrome.tabs.query({ windowId: win.id }))
+    .find(tab => tab.url === url || tab.pendingUrl === url);
+  if (initialTab?.id == null) throw new Error("创建巡检页面失败");
+  const page = { winId: win.id, tabId: initialTab.id };
+  try {
+    if (popupOptions.state === "minimized" && win.state !== "minimized") {
+      await chrome.windows.update(win.id, { state: "minimized" });
+    }
+    return page;
+  } catch (err) {
+    await closePatrolPage(page);
+    throw err;
+  }
+}
+
+async function closePatrolPage(page) {
+  // Closing the last tab also closes its window. Other tabs can have been
+  // opened there, or the patrol tab can have moved since we created it.
+  await chrome.tabs.remove(page.tabId).catch(() => {});
+}
+
+// Compare the whole rendered answer. Unknown Markdown stays literal so it
+// cannot silently disappear from the comparison. The stored transcript always
+// comes from the verified conversation, including its original whitespace.
+function doubaoSourceText(source, citations) {
+  const links = new Set(citations.map(c => c.url));
+  const lines = source.split(/\r?\n/);
+  let fenced = false, table = false;
+  const visible = [];
+  const tableDivider = /^\s*\|\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|\s*$/;
+  for (const [index, line] of lines.entries()) {
+    if (/^`{3}(?:[\w.+#-]+)?\s*$/.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced) { visible.push(line); continue; }
+    const row = line.trim();
+    if (!row.startsWith("|") || !row.endsWith("|")) table = false;
+    else if (tableDivider.test(lines[index + 1] || "")) table = true;
+    if (table && tableDivider.test(row)) continue;
+    const text = table ? row.slice(1, -1).split("|").map(cell => cell.trim()).join("\t")
+      : line.replace(/^ {0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, "");
+    visible.push(text.replace(/\[([^\[\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      (match, label, url) => links.has(url) ? label : match)
+      .replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/`([^`\n]+)`/g, "$1"));
+  }
+  return visible.join("\n").trim();
+}
+
+function verifyDoubaoReplay(record, live) {
+  if (!live || record.prompt !== live.prompt || record.conversationUrl !== live.conversationUrl) return record;
+  const compact = text => text.replace(/\s+/g, " ").trim();
+  const archived = compact(record.answer);
+  const raw = live.streamAnswer;
+  const source = raw ? doubaoSourceText(raw, record.citations) : "";
+  // For fenced code, even a blank line can change a string literal. Otherwise
+  // the renderer may add blank lines between paragraphs. Keep indentation.
+  const layout = text => raw?.includes("```") ? text : text.replace(/\n{2,}/g, "\n");
+  const streamAgrees = Boolean(raw && (raw === record.answer || layout(source) === layout(record.answer)));
+  // A copy toolbar can already be present on a partly hydrated archive. Check
+  // for missing middle blocks as well as lost introductions and conclusions.
+  const parts = record.answer.split(/\n+/).map(compact).filter(Boolean);
+  function looksPartial(longer) {
+    const full = compact(longer);
+    if (full.length <= archived.length) return false;
+    let offset = 0;
+    return parts.every(part => {
+      const at = full.indexOf(part, offset);
+      if (at < 0) return false;
+      offset = at + part.length;
+      return true;
+    });
+  }
+  // Source Markdown can contain markers and destinations absent from innerText.
+  // Count an extra source paragraph only when whole replay lines also match.
+  let matched = 0, extraParagraph = false;
+  for (const line of source.split(/\n+/).map(compact).filter(Boolean)) {
+    if (line === parts[matched]) matched++;
+    else if (/\p{L}/u.test(line) && !/^(?:https?:\/\/|\[[^\]]+\]:)/i.test(line)) extraParagraph = true;
+  }
+  const sourceHasMore = matched === parts.length && extraParagraph;
+  if (!streamAgrees && (looksPartial(live.answer || "") || sourceHasMore)) return null;
+  return {
+    ...record,
+    ...(streamAgrees && raw !== record.answer ? { answerMarkdown: raw } : {}),
+    usedSSE: streamAgrees,
+    retrievedSourceCount: live.retrievedSourceCount
+  };
+}
+
+async function recoverArchivedReply(workerTabId, platform, prompt, liveUrl, liveData) {
   const patterns = {
     deepseek: /^https:\/\/chat\.deepseek\.com\/a\/chat\/s\/[a-z0-9-]+$/,
     kimi: /^https:\/\/(?:www\.kimi\.com|kimi\.moonshot\.cn)\/chat\/[a-zA-Z0-9-]+$/,
@@ -357,10 +477,9 @@ async function recoverArchivedReply(workerTabId, platform, prompt, liveUrl) {
   const tab = await chrome.tabs.get(workerTabId);
   const url = [liveUrl, tab.url].map(value => value?.split(/[?#]/)[0]).find(value => patterns[platform]?.test(value));
   if (!url) return null;
-  const win = await chrome.windows.create({url, type:"popup", width:880, height:650, focused:false});
-  const id = win.tabs?.[0]?.id;
+  const replay = await openPatrolPage(url, tab.windowId, { width: 880, height: 650, focused: false });
+  const id = replay.tabId;
   try {
-    if (id == null) return null;
     const end = Date.now() + 110000;
     // An archive first opened mid-generation may only contain a partial turn.
     // Reopen the same permalink if the platform has since persisted its reply.
@@ -374,7 +493,12 @@ async function recoverArchivedReply(workerTabId, platform, prompt, liveUrl) {
         const type = platform === "deepseek" ? "READ_ARCHIVED_DEEPSEEK_REPLY" : "READ_ARCHIVED_REPLY";
         const result = await chrome.tabs.sendMessage(id, {type, platform, prompt, url}).catch(() => null);
         const current = result?.ok ? JSON.stringify([result.data.answer, result.data.citations]) : null;
-        if (current && current === previous && Date.now() - since >= 8000) return result;
+        if (current && current === previous && Date.now() - since >= 8000) {
+          if (platform !== "doubao" || !liveData) return result;
+          const data = verifyDoubaoReplay(result.data, liveData);
+          if (data) return { ok: true, data };
+          break; // Retry after reloading the permalink.
+        }
         if (!current || current !== previous) since = Date.now();
         previous = current;
         await sleep(900);
@@ -382,33 +506,24 @@ async function recoverArchivedReply(workerTabId, platform, prompt, liveUrl) {
     }
     return null;
   } finally {
-    await chrome.windows.remove(win.id).catch(() => {});
+    await closePatrolPage(replay);
   }
 }
 
-async function createPlatformWorkerWindow(platformKey, indexOffset, silentMode) {
+async function createPlatformWorkerWindow(platformKey, indexOffset, silentMode, preferredWindowId, preferTab = false) {
   const cfg = PLATFORMS[platformKey];
-  await appendJobLog(`[${cfg.name}] 正在打开巡检窗口 (${silentMode ? "不抢焦点" : "前台"})...`, "info");
-
-  const win = await chrome.windows.create({
-    url: cfg.url,
-    type: "popup",
-    ...(silentMode ? { state: "minimized", focused: false } : {
-      width: 980, height: 740, left: 50 + indexOffset * 40, top: 50 + indexOffset * 40,
-      focused: true
-    })
-  });
-
+  const options = silentMode ? { state: "minimized", focused: false } : {
+    width: 980, height: 740, left: 50 + indexOffset * 40, top: 50 + indexOffset * 40, focused: true
+  };
+  const worker = await openPatrolPage(cfg.url, preferredWindowId, options, preferTab);
   try {
-    if (silentMode && win.state !== "minimized") await chrome.windows.update(win.id, { state: "minimized" });
-    const tabId = win.tabs?.[0]?.id;
-    if (tabId == null) throw new Error(`${cfg.name} 工作小窗创建失败`);
-    await waitForTabComplete(tabId);
+    await appendJobLog(`[${cfg.name}] 正在准备${worker.winId == null ? "巡检标签页" : "巡检窗口"}（${silentMode ? "后台" : "前台"}）`, "info");
+    await waitForTabComplete(worker.tabId);
     await sleep(1500);
-    await ensureScriptsInjected(tabId, cfg.name);
-    return { winId: win.id, tabId };
+    await ensureScriptsInjected(worker.tabId, cfg.name);
+    return worker;
   } catch (err) {
-    if (silentMode) await chrome.windows.remove(win.id).catch(() => {});
+    if (silentMode) await closePatrolPage(worker);
     throw err;
   }
 }
@@ -438,10 +553,10 @@ async function sendPromptToTab(tabId, prompt, adapterOverride, attemptId) {
   return {ok:false, code:"SUBMISSION_UNCONFIRMED", error:"发送后连接中断，无法确认结果。可核对原对话后补采。"};
 }
 
-async function runPlatformPipeline(platformKey, indexOffset, config, adapterOverride) {
+async function runPlatformPipeline(platformKey, indexOffset, config, adapterOverride, preferredWindowId) {
   const pName = PLATFORMS[platformKey].name;
   await updateJobState((job) => {
-    job.platformStatus[platformKey] = { cls: "running", text: "拉起小窗..." };
+    job.platformStatus[platformKey] = { cls: "running", text: "打开巡检页面..." };
   });
 
   const remaining = config.prompts.map((_, i) => i);
@@ -455,20 +570,14 @@ async function runPlatformPipeline(platformKey, indexOffset, config, adapterOver
   }
   let worker = null;
   try {
-    worker = await createPlatformWorkerWindow(platformKey, indexOffset, config.silentMode);
+    worker = await createPlatformWorkerWindow(platformKey, indexOffset, config.silentMode, preferredWindowId);
   } catch (err) {
-    await appendJobLog(`[${pName}] 小窗启动失败：${err.message}`, "err");
+    await appendJobLog(`[${pName}] 巡检页面启动失败：${err.message}`, "err");
     if (config.silentMode) {
       try {
-        const tab = await chrome.tabs.create({url:PLATFORMS[platformKey].url, active:false});
-        worker = {tabId:tab.id};
-        await waitForTabComplete(tab.id);
-        await ensureScriptsInjected(tab.id, pName);
-        await appendJobLog(`[${pName}] 已切换到后台标签页`, "info");
+        worker = await createPlatformWorkerWindow(platformKey, indexOffset, true, preferredWindowId, true);
       } catch (fallbackError) {
-        if (worker) await chrome.tabs.remove(worker.tabId).catch(() => {});
-        worker = null;
-        await appendJobLog(`[${pName}] 后台标签页启动失败：${fallbackError.message}`, "err");
+        await appendJobLog(`[${pName}] 后台巡检重试失败：${fallbackError.message}`, "err");
       }
     }
     if (!worker) {
@@ -517,7 +626,7 @@ async function runPlatformPipeline(platformKey, indexOffset, config, adapterOver
       const recoverable = ["RESPONSE_TIMEOUT", "SUBMISSION_UNCONFIRMED"].includes(res?.code);
       if (!abortFlag && ((archiveRequired && (res?.ok || recoverable)) || (platformKey === "deepseek" && recoverable))) {
         await appendJobLog(`[${pName}] #${i + 1} 正在回放原对话，核对题目、最终正文与引用。`, "info");
-        const verified = await recoverArchivedReply(worker.tabId, platformKey, prompt, res?.data?.conversationUrl).catch(() => null);
+        const verified = await recoverArchivedReply(worker.tabId, platformKey, prompt, res?.data?.conversationUrl, res?.data).catch(() => null);
         res = verified || {ok:false, code:"ARCHIVE_UNCONFIRMED", error:"原对话或最终回复尚未核实，本题可补采"};
       }
 
@@ -562,10 +671,9 @@ async function runPlatformPipeline(platformKey, indexOffset, config, adapterOver
     });
     await appendJobLog(`[${pName}] 采集 ${successful}/${config.prompts.length} 条`, successful === config.prompts.length ? "ok" : "err");
   } finally {
-    if (worker && !worker.winId && config.silentMode) await chrome.tabs.remove(worker.tabId).catch(() => {});
-    if (worker?.winId && config.silentMode) {
-      chrome.windows.remove(worker.winId).catch(() => {});
-      await appendJobLog(`[${pName}] 已自动关闭临时工作小窗`, "info");
+    if (config.silentMode) {
+      await closePatrolPage(worker);
+      await appendJobLog(`[${pName}] 已自动关闭临时巡检页面`, "info");
     }
   }
 }
@@ -644,7 +752,7 @@ const recovery = (async () => {
   await setStorage({ currentJob, patrolHistory: patrolHistory.slice(0, 60) });
 })();
 
-async function startBackgroundPatrol(config, triggerSource = "manual", previous = null) {
+async function startBackgroundPatrol(config, triggerSource = "manual", previous = null, preferredWindowId = null) {
   if (activeJob?.running) {
     return { ok: false, error: "已有巡检任务正在后台运行中" };
   }
@@ -698,7 +806,7 @@ async function startBackgroundPatrol(config, triggerSource = "manual", previous 
         for (const [idx, key] of pending) {
           if (abortFlag) break;
           try {
-            await runPlatformPipeline(key, idx, normalizedConfig, adapterOverrides[key]);
+            await runPlatformPipeline(key, idx, normalizedConfig, adapterOverrides[key], preferredWindowId);
           } catch (err) {
             await updateJobState(job => {
               job.platformStatus[key] = { cls: "err", text: "中途停止" };
@@ -776,12 +884,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (!currentJob || currentJob.running || currentJob.completedSteps >= currentJob.totalSteps) {
         return { ok: false, error: "当前没有可补采的任务" };
       }
-      return startBackgroundPatrol(currentJob.config, "resume", currentJob);
+      return startBackgroundPatrol(currentJob.config, "resume", currentJob, sender.tab?.windowId ?? msg.windowId);
     }).then(sendResponse);
     return true;
   }
   if (msg.type === "START_PATROL") {
-    startBackgroundPatrol(msg.config, "manual").then(sendResponse);
+    startBackgroundPatrol(msg.config, "manual", null, sender.tab?.windowId ?? msg.windowId).then(sendResponse);
     return true;
   }
 
@@ -795,7 +903,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: false, error: "请先在侧边栏填写品牌与题词后再启动巡检" });
         return;
       }
-      startBackgroundPatrol(savedConfig, "manual").then(sendResponse);
+      startBackgroundPatrol(savedConfig, "manual", null, sender.tab?.windowId).then(sendResponse);
     });
     return true;
   }

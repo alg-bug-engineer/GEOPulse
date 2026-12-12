@@ -96,6 +96,114 @@ async function main() {
       return chrome.tabs.sendMessage(tab.id, {type:"RUN_PROMPT",prompt:"Next question",attemptId:"kimi-capacity"});
     });
     assert.equal(busy.code,"PROVIDER_CAPACITY");
+
+    const doubaoUrl = "https://www.doubao.com/chat/5678";
+    await page.goto(doubaoUrl);
+    const prompt = "Which sources support the answer?";
+    const lead = '<p style="white-space:pre-wrap">First line\nsecond line\n\nthird line.</p>';
+    const table = '<table><tr><th>Item</th><th>Value</th></tr><tr><td>A</td><td>1</td></tr></table>';
+    const code = '<pre><code>print("""a\n\n\nb""")</code></pre>';
+    const sources = '<span data-copy-href="https://example.org/first?flow_extra=abc">First</span> ' +
+      '<a href="https://link.wtturl.cn/?target=https%3A%2F%2Fexample.org%2Fsecond">Second</a> ' +
+      '<span data-url="https://example.org/third?f_link_type=web">Third</span>';
+    const body = html => '<div data-testid="message_text_content">' + html + '</div>';
+    const auxiliary = '<a href="https://example.org/incorrect">Unconfirmed recommendation</a>';
+    const fallbackBlock = '<div class="markdown-body">Another paragraph</div>';
+    const wrap = html => '<div class="markdown-body"><p>Foreword</p>' + html + '<p>Closing words</p></div>';
+    const clean = wrap(body(lead + body(table))) + body(code + sources) + fallbackBlock + body("Repeated") + body("Repeated");
+    const card = '<div data-url="https://example.org/fourth">Source card</div>';
+    const mixed = wrap(body(lead + '<div data-testid="think_block">' + body(auxiliary) + '</div>' + body(table)) +
+      '<nav>' + auxiliary + '</nav>' + card) +
+      '<div style="display:none">' + body(auxiliary) + '</div>' +
+      body(code + sources + '<div data-testid="suggest_list">' + auxiliary + '</div>') +
+      '<div data-testid="message_action_tools">' + auxiliary + '</div>' + fallbackBlock + body("Repeated") + body("Repeated");
+    // document.open() would remove the MAIN-world stream observer's window listeners.
+    await page.locator("body").evaluate(body => { body.innerHTML = '<textarea></textarea><button type="submit">Send</button><main></main>'; });
+    const expectedBody = await page.evaluate(html => {
+      const sample = document.createElement("div");
+      sample.innerHTML = html;
+      document.body.append(sample);
+      const text = sample.innerText.trim();
+      sample.remove();
+      return text;
+    }, clean);
+    assert.ok(expectedBody.includes('a\n\n\nb'));
+    assert.ok(expectedBody.includes("Item\tValue"));
+    const markdown = "## " + expectedBody;
+    const frames = [{ event_type: 2001, event_data: { message: { role: "assistant",
+      content_block: [{ block_id: "answer", block_type: 10000, content: {text_block: {text: markdown}} }] } } },
+      { event_type: 2003, event_data: {} }];
+    await page.route("**/samantha/chat/completion", route => route.fulfill({
+      contentType: "text/event-stream", body: frames.map(frame => "data: " + JSON.stringify(frame) + "\n\n").join("")
+    }));
+    await page.evaluate(({prompt, mixed}) => {
+      document.querySelector("button").onclick = () => {
+        fetch("/samantha/chat/completion").then(response => response.text());
+        document.querySelector("main").innerHTML = '<div data-testid="send_message"><div data-testid="message_text_content"></div></div>' +
+          '<div data-testid="receive_message"><div data-testid="message_text_content">A stable but unfinished introduction.</div>' +
+          '<div data-testid="think_block"><button data-testid="message_action_copy">Copy thought</button></div></div>';
+        document.querySelector('[data-testid="send_message"] div').textContent = prompt;
+        // A pause longer than the generic DOM settling threshold must not finish this turn.
+        setTimeout(() => {
+          document.querySelector('[data-testid="receive_message"]').innerHTML =
+            mixed + '<button data-testid="message_action_copy">Copy answer</button>';
+        }, 12500);
+      };
+    }, {prompt, mixed});
+    const sendDoubao = type => worker.evaluate(async ({type, url, prompt}) => {
+      const [tab] = await chrome.tabs.query({url});
+      return chrome.tabs.sendMessage(tab.id, {type, url, prompt, platform:"doubao", attemptId:"doubao-delay"});
+    }, {type, url:doubaoUrl, prompt});
+    const pending = sendDoubao("RUN_PROMPT");
+    await page.locator('[data-testid="think_block"] button').waitFor();
+    assert.equal((await sendDoubao("READ_ARCHIVED_REPLY")).ok, false);
+    const live = await pending;
+    assert.equal(live.ok, true);
+    const saved = await sendDoubao("READ_ARCHIVED_REPLY");
+    assert.equal(saved.ok, true);
+    assert.equal(live.data.streamAnswer, markdown);
+    const verify = (archived, evidence) => worker.evaluate(([record, live]) => verifyDoubaoReplay(record, live), [archived, evidence]);
+    const verified = await verify(saved.data, live.data);
+    assert.equal(verified.answerMarkdown, markdown);
+    assert.equal(verified.answer, expectedBody);
+    const shortened = {...saved.data, answer:expectedBody.split("\n")[0] + "\nRepeated"};
+    assert.equal(await verify(shortened, live.data), null, "A replay missing middle blocks must be retried");
+    const staleEvidence = {...live.data, streamAnswer:markdown.split("\n")[0] + "\nAn older, unrelated conclusion about Brand X."};
+    assert.equal((await verify(saved.data, staleEvidence)).answerMarkdown, undefined);
+    const codeArchive = {...saved.data, answer:"if enabled:\n    publish()\nlog()"};
+    const codeEvidence = {...live.data, answer:codeArchive.answer, streamAnswer:"```python\nif enabled:\n    publish()\n    log()\n```"};
+    assert.equal((await verify(codeArchive, codeEvidence)).answerMarkdown, undefined);
+    for (const data of [live.data, saved.data]) {
+      assert.equal(data.answer, expectedBody);
+      assert.deepEqual(data.citations.map(c => c.url).sort(),
+        ["https://example.org/first", "https://example.org/fourth", "https://example.org/second", "https://example.org/third"]);
+    }
+
+    // On a long Doubao reply the virtual list can evict the user turn entirely.
+    await page.goto("https://www.doubao.com/chat/");
+    await page.evaluate(() => {
+      document.body.innerHTML = '<textarea></textarea><button type="submit">Send</button><main></main>';
+      document.querySelector("button").onclick = () => {
+        history.replaceState({}, "", "/chat/9999");
+        document.querySelector("main").innerHTML = '<div data-testid="receive_message">' +
+          '<div data-testid="message_text_content">Long response awaiting verification</div>' +
+          '<button data-testid="message_action_copy">Copy</button></div>';
+      };
+    });
+    const virtual = await worker.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({url:"https://www.doubao.com/chat/"});
+      const args = {prompt:"Which tools?", platform:"doubao", attemptId:"virtualized"};
+      const result = await chrome.tabs.sendMessage(tab.id, {type:"RUN_PROMPT", ...args});
+      const archive = await chrome.tabs.sendMessage(tab.id, {
+        type:"READ_ARCHIVED_REPLY", ...args, url:"https://www.doubao.com/chat/9999"
+      });
+      return {result, archive};
+    });
+    assert.equal(virtual.result.code, "SUBMISSION_UNCONFIRMED");
+    assert.equal(virtual.result.data.answer, "Long response awaiting verification");
+    assert.equal(virtual.result.data.conversationUrl, "https://www.doubao.com/chat/9999");
+    assert.equal(virtual.archive.ok, false, "The archive still requires the original prompt");
+
     // Re-open an archived turn after its live renderer stopped updating.
     for (const [platform, url, question, turn, marker, source] of [
       ["doubao", "https://www.doubao.com/chat/1234", '<div data-testid="send_message"><div data-testid="message_text_content">Test input</div></div>',
@@ -132,7 +240,7 @@ async function main() {
     }, archiveUrl);
     assert.equal(archived[0].data.answer, "Persisted answer");
     assert.equal(archived[1].ok, false);
-    console.log("Passed account indicators, login precedence, guest and unknown states, semantic DOM fallback and single submission.");
+    console.log("Passed session checks, single submission, archive verification and delayed multi-block Doubao replies with sources.");
   } finally {
     await browser.close();
   }

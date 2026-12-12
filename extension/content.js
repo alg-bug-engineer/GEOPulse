@@ -83,17 +83,23 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
   // Only streams that start during the current question may influence settling.
   let sseState;
   function resetSseState() {
-    sseState = { seen: false, streams: new Set(), urls: new Set() };
+    sseState = { seen: false, streams: new Set(), urls: new Set(), completedAnswer: undefined };
   }
 
   window.addEventListener("message", event => {
     if (!sseState || event.source !== window || event.data?.source !== "GEO_PULSE_SSE") return;
-    const { type, streamId, urls, isDoneToken } = event.data;
+    const { type, streamId, urls, isDoneToken, answerText } = event.data;
     if (typeof streamId !== "string") return;
     if (type === "SSE_START") {
       sseState.seen = true;
       sseState.streams.add(streamId);
     } else if (sseState.streams.has(streamId)) {
+      if (type === "SSE_CHUNK" && isDoneToken && location.hostname === "www.doubao.com"
+          && typeof answerText === "string" && answerText.length > 0 && answerText.length <= 256 * 1024) {
+        // Concurrent, disagreeing completions cannot be assigned to this turn.
+        if (sseState.completedAnswer === undefined) sseState.completedAnswer = answerText;
+        else if (sseState.completedAnswer !== answerText) sseState.completedAnswer = null;
+      }
       if (Array.isArray(urls)) for (const url of urls) {
         if (sseState.urls.size < 500) sseState.urls.add(url);
       }
@@ -132,8 +138,98 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
     return null;
   }
 
+  const doubaoTurn = '[data-testid="receive_message"]';
+  const doubaoQuestion = '[data-testid="send_message"] [data-testid="message_text_content"]';
+  const doubaoMarker = '[data-testid="message_action_copy"]';
+  const doubaoAuxiliary = [
+    '[data-testid="send_message"]', '[data-testid*="think"]', '[data-testid*="reason"]', '[data-testid*="suggest"]',
+    '[class*="thinking"]', '[class*="think-"]', '[class*="reasoning"]', '[class*="suggest"]'
+  ].join(",");
+  const doubaoExcluded = [doubaoAuxiliary, '[data-testid*="message_action"]', '[class*="copy-btn"]', '[class*="copy-button"]',
+    '[aria-hidden="true"]', '[hidden]', 'details:not([open])', 'nav', 'aside', '[role="navigation"]', 'script', 'style', 'svg'].join(",");
+  const doubaoSourceCards = '[data-testid*="source_card"],[data-testid*="reference_card"],:is(article,section,div,li)[data-url]';
+  const doubaoNonText = [doubaoExcluded, doubaoSourceCards].join(",");
+  let doubaoTextStyles;
+
+  function rendered(el) {
+    if (!el || el.closest('[hidden],[aria-hidden="true"]')) return false;
+    // display: contents has no box of its own, but its children can be rendered.
+    if (getComputedStyle(el).display === "contents") {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return getComputedStyle(el).visibility === "visible" && range.getClientRects().length > 0;
+    }
+    return el.checkVisibility({checkVisibilityCSS:true});
+  }
+
+  function lastRendered(selector) {
+    return [...document.querySelectorAll(selector)].findLast(rendered);
+  }
+
+  function doubaoQuestionMatches(turn, prompt) {
+    const question = lastRendered(doubaoQuestion);
+    return question?.innerText.trim() === prompt.trim()
+      && Boolean(question.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+
+  function doubaoComplete(turn) {
+    return [...turn.querySelectorAll(doubaoMarker)].some(marker =>
+      marker.closest(doubaoTurn) === turn && !marker.closest(`${doubaoAuxiliary},${doubaoSourceCards},nav,aside,[role="navigation"],pre,code,details:not([open])`)
+      && rendered(marker));
+  }
+
+  function doubaoBody(turn, selectors) {
+    const selected = new Set();
+    for (const selector of selectors) {
+      if (selector === doubaoTurn) continue;
+      try {
+        for (const el of turn.querySelectorAll(selector)) {
+          if (el.closest(doubaoTurn) === turn && !el.closest(doubaoNonText) && rendered(el)) selected.add(el);
+        }
+      } catch { continue; }
+    }
+    const blocks = [...selected].filter(block => {
+      for (let p = block.parentElement; p && p !== turn; p = p.parentElement) if (selected.has(p)) return false;
+      return true;
+    }).sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+    if (!blocks.length) return {blocks, text:""};
+
+    // Read the browser's rendered text, including pre-wrap, table cells and code.
+    // A synchronous stylesheet hides nested controls without mutating the site's DOM.
+    const hideControls = blocks.some(block => block.querySelector(doubaoNonText));
+    if (hideControls) {
+      if (!doubaoTextStyles) {
+        doubaoTextStyles = new CSSStyleSheet();
+        doubaoTextStyles.replaceSync(`${doubaoTurn} :is(${doubaoNonText}) { display: none !important }`);
+      }
+      document.adoptedStyleSheets.push(doubaoTextStyles);
+    }
+    try {
+      if (blocks.length === 1) return {blocks, text:blocks[0].innerText.trim()};
+      const parts = blocks.map(block => block.innerText).filter(text => text.trim());
+      // Preserve the browser's block separators when they separate consecutive body nodes.
+      const full = turn.innerText;
+      let offset = 0, text = "";
+      for (const part of parts) {
+        const index = full.indexOf(part, offset);
+        const gap = index >= 0 ? full.slice(offset, index) : null;
+        if (text) text += gap !== null && !gap.trim() ? gap : "\n";
+        text += part;
+        if (index >= 0) offset = index + part.length;
+      }
+      return {blocks, text:text.trim()};
+    } finally {
+      if (hideControls) document.adoptedStyleSheets.splice(document.adoptedStyleSheets.indexOf(doubaoTextStyles), 1);
+    }
+  }
+
   const semanticReplies = ['[data-message-author-role="assistant"]', '[data-turn="assistant"]', '[data-role="assistant"]', '[data-author="assistant"]'];
-  function lastReply(selector) {
+  function lastReply(selector, adapter) {
+    if (selector === doubaoTurn && adapter.name === ADAPTERS.doubao.name) {
+      const turns = [...document.querySelectorAll(selector)].filter(rendered);
+      const node = turns.at(-1);
+      return {count:turns.length, node, path:location.pathname, ...(node ? doubaoBody(node, adapter.messageSelectors) : {text:""})};
+    }
     try {
       const nodes = [...document.querySelectorAll(selector)].filter(el => isVisible(el)
         && !el.closest('[contenteditable="true"],nav,aside,[role="dialog"],[data-message-author-role="user"],[data-turn="user"],[data-role="user"]'));
@@ -141,9 +237,16 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
     } catch { return { count:0, text:"" }; } // An obsolete remote selector should not disable local adapters.
   }
 
-  function changedReply(baseline, prompt) {
+  function changedReply(baseline, prompt, adapter) {
     for (const [selector, before] of baseline) {
-      const now = lastReply(selector);
+      const now = lastReply(selector, adapter);
+      if (now.blocks && !doubaoQuestionMatches(now.node, prompt)) {
+        // A long live reply can unmount the prompt. A newly created permalink
+        // permits replay only. The archive must still show the exact question.
+        if (before.count || before.path === now.path || !/^\/chat\/\d+$/.test(now.path)
+            || lastRendered('[data-testid="send_message"]') || !doubaoComplete(now.node)) continue;
+        now.needsPromptCheck = true;
+      }
       if (now.text && now.text !== prompt && (now.count > before.count || (now.count === before.count && now.text !== before.text))) return now;
     }
     return {text:""};
@@ -207,46 +310,45 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
     return null;
   }
 
-  function mergeCitations(latestNode, exactScope = false) {
+  function mergeCitations(latestNode, exactScope = false, bodyBlocks = null) {
+    if (!latestNode) return [];
     const map = new Map();
 
-    if (latestNode) {
-      const scope = exactScope ? latestNode : latestNode.closest('[data-testid="receive_message"], [data-message-author-role="assistant"]') || latestNode;
-      const walker = document.createTreeWalker(latestNode, NodeFilter.SHOW_TEXT);
+    function add(raw, title) {
+      try {
+        let url = new URL(raw);
+        if (url.hostname === "link.wtturl.cn" && url.searchParams.has("target")) url = new URL(url.searchParams.get("target"));
+        if (!["http:", "https:"].includes(url.protocol) || url.hostname === location.hostname) return;
+        if (ADAPTERS.doubao.match()) {
+          url.searchParams.delete("flow_extra");
+          url.searchParams.delete("f_link_type");
+        }
+        map.set(url.href, {url:url.href, title:title?.trim() || url.hostname});
+      } catch { /* Source cards may contain placeholders. */ }
+    }
+    const keep = el => !bodyBlocks || (el.closest(doubaoTurn) === latestNode && rendered(el) && !el.closest(doubaoExcluded));
+    for (const root of bodyBlocks || [latestNode]) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       const textParts = [];
       while (walker.nextNode()) {
-        if (!walker.currentNode.parentElement?.closest("a[href]")) textParts.push(walker.currentNode.textContent);
+        const parent = walker.currentNode.parentElement;
+        if (parent && !parent.closest("a[href]") && keep(parent) && !(bodyBlocks && parent.closest(doubaoSourceCards))) {
+          textParts.push(walker.currentNode.textContent);
+        }
       }
       const plainUrls = textParts.join("\n").match(/https?:\/\/[^\s<>"'，。；）】]+/gi) || [];
-      for (const raw of plainUrls) {
-        try {
-          const url = new URL(raw.replace(/[.,;!?]+$/, ""));
-          if (url.hostname !== location.hostname) map.set(url.href, { title: url.hostname, url: url.href });
-        } catch { /* Skip malformed text. */ }
-      }
-      for (const chip of latestNode.querySelectorAll("[data-copy-href]")) {
-        try {
-          const url = new URL(chip.getAttribute("data-copy-href"));
-          if (!["http:", "https:"].includes(url.protocol) || url.hostname === location.hostname) continue;
-          if (location.hostname.endsWith(".doubao.com")) {
-            url.searchParams.delete("flow_extra");
-            url.searchParams.delete("f_link_type");
-          }
-          map.set(url.href, {url:url.href, title:chip.getAttribute("data-copy-label") || chip.innerText || url.hostname});
-        } catch { /* A source chip may be a placeholder. */ }
-      }
-      Array.from(scope.querySelectorAll("a[href^='http']"))
-        .filter((a) => a.hostname !== location.hostname)
-        .forEach((a) => {
-          let url = new URL(a.href);
-          if (url.hostname === "link.wtturl.cn" && url.searchParams.has("target")) {
-            try { url = new URL(url.searchParams.get("target")); } catch { return; }
-          }
-          if (!["https:", "http:"].includes(url.protocol)) return;
-          map.set(url.href, { title: (a.innerText || a.getAttribute("title") || url.href).trim(), url: url.href });
-        });
+      for (const raw of plainUrls) add(raw.replace(/[.,;!?]+$/, ""));
     }
-
+    // A source chip can be a sibling of the body within the same assistant turn.
+    for (const chip of latestNode.querySelectorAll(bodyBlocks ? "[data-copy-href],[data-url]" : "[data-copy-href]")) {
+      if (keep(chip)) add(chip.dataset.copyHref || chip.dataset.url, chip.dataset.copyLabel || chip.title || chip.innerText);
+    }
+    const scope = exactScope ? latestNode : latestNode.closest('[data-testid="receive_message"], [data-message-author-role="assistant"]') || latestNode;
+    for (const a of scope.querySelectorAll("a[href^='http']")) {
+      if (keep(a) && (!bodyBlocks || a.closest(doubaoSourceCards) || bodyBlocks.some(block => block.contains(a)))) {
+        add(a.href, a.innerText || a.title || a.href);
+      }
+    }
     return Array.from(map.values());
   }
 
@@ -283,24 +385,30 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
 
   async function readArchive(platform, prompt, url) {
     const rules = {
-      doubao: ['[data-testid="send_message"] [data-testid="message_text_content"]', '[data-testid="receive_message"]', '[data-testid="message_text_content"]', '[data-testid="message_action_copy"]'],
       kimi: ['.segment-user .user-content__text', '.segment-assistant', '.process-flow__entry.is-body-text .markdown, .markdown-container > .markdown', '.speech-button, .segment-assistant-actions, .segment-assistant-action'],
       yuanbao: ['[data-conv-speaker="human"] .hyc-content-text', '[data-conv-speaker="ai"][data-conv-outputting="false"]', '.hyc-content-md', '.agent-chat__toolbar']
     };
     const rule = rules[platform];
     const adapter = ADAPTERS[platform];
-    if (!rule || !adapter.match() || location.origin + location.pathname !== url) return null;
+    const doubao = platform === "doubao";
+    if ((!doubao && !rule) || !adapter.match() || location.origin + location.pathname !== url) return null;
     const last = (root, selector) => Array.from(root.querySelectorAll(selector)).at(-1);
-    const question = last(document, rule[0]);
-    const turn = last(document, rule[1]);
-    if (!question || question.innerText.trim() !== prompt.trim() || !turn ||
-        !(question.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING) || !turn.querySelector(rule[3])) return null;
-    const node = last(turn, rule[2]);
-    const answer = node?.innerText.trim();
+    const turn = doubao ? lastRendered(doubaoTurn) : last(document, rule[1]);
+    if (!turn) return null;
+    if (doubao) {
+      if (!doubaoQuestionMatches(turn, prompt) || !doubaoComplete(turn) || queryFirstVisible(adapter.stopBtnSelectors)) return null;
+    } else {
+      const question = last(document, rule[0]);
+      if (!question || question.innerText.trim() !== prompt.trim() ||
+          !(question.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING) || !turn.querySelector(rule[3])) return null;
+    }
+    const node = doubao ? turn : last(turn, rule[2]);
+    const body = doubao ? doubaoBody(turn, adapter.messageSelectors) : null;
+    const answer = body ? body.text : node?.innerText.trim();
     if (!answer || answer === prompt.trim()) return null;
     const sources = platform === "yuanbao" ? await yuanbaoSources(turn) : [];
     if (!sources) return null;
-    return {platform:adapter.name, prompt, answer, citations:[...mergeCitations(node), ...sources], citationExtraction:"dom",
+    return {platform:adapter.name, prompt, answer, citations:[...mergeCitations(node, false, body?.blocks), ...sources], citationExtraction:"dom",
       captureMethod:"conversation", conversationUrl:url, usedSSE:false, timestamp:new Date().toISOString()};
   }
 
@@ -341,7 +449,7 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
         });
         lastRead = performance.now();
         checkPlatformAvailability(adapter);
-        const { node:latestNode, text:currentText } = changedReply(baseline, promptText);
+        const { node:latestNode, text:currentText, blocks, needsPromptCheck } = changedReply(baseline, promptText, adapter);
         if (/^(注册并重复您的请求[。.!]?|请登录后(再试|重试|继续)[。.!]?|(?:sign up|sign in) (?:and|to) (?:repeat|retry) your request[.!]?)$/i.test(currentText)) {
           throw Object.assign(new Error("平台要求登录后重试"), { code: "LOGIN_REQUIRED" });
         }
@@ -355,15 +463,19 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
         // Several sites finish a search stream before the answer finishes rendering.
         const isGenerating = !!queryFirstVisible(adapter.stopBtnSelectors);
         if (!hasNewContent && !isGenerating && Date.now() - lastProgress >= 70000) break;
-        if (!hasNewContent) continue;
-
-
-        if (currentText.length > 8 && currentText === lastText && !isGenerating) {
+        if (!hasNewContent) {
+          stableSince = 0;
+          lastText = "";
+          continue;
+        }
+        const complete = blocks ? doubaoComplete(latestNode) : currentText.length > 8;
+        if (complete && currentText === lastText && !isGenerating) {
           if (!stableSince) stableSince = Date.now();
           if (Date.now() - stableSince >= (sseState.streams.size > 0 ? 15000 : 8000)) {
             return {
               text: currentText,
-              citations: mergeCitations(latestNode),
+              needsPromptCheck,
+              citations: mergeCitations(latestNode, false, blocks),
               usedSSE: sseState.seen,
               retrievedSourceCount: sseState.urls.size
             };
@@ -376,7 +488,12 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
     } finally {
       observer.disconnect();
     }
-    throw Object.assign(new Error(`${adapter.name} 等待回答超时，未获得完整回答，请检查原对话`), { code: "RESPONSE_TIMEOUT" });
+    const timeout = Object.assign(new Error(`${adapter.name} 等待回答超时，未获得完整回答，请检查原对话`), { code: "RESPONSE_TIMEOUT" });
+    if (adapter.name === ADAPTERS.doubao.name && sseState.completedAnswer) {
+      timeout.replayEvidence = { prompt: promptText, conversationUrl: conversationUrl(adapter),
+        streamAnswer: sseState.completedAnswer, usedSSE: true, retrievedSourceCount: sseState.urls.size };
+    }
+    throw timeout;
   }
 
   async function runSinglePrompt(promptText, adapterOverride) {
@@ -395,8 +512,8 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
       throw Object.assign(new Error(`未在 ${adapter.name} 找到可见输入框，请确认已完成登录`), { code: "INPUT_UNAVAILABLE" });
     }
 
-    const selectors = new Set([...adapter.messageSelectors, ...semanticReplies]);
-    const baseline = new Map([...selectors].map(selector => [selector, lastReply(selector)]));
+    const selectors = adapter.name === ADAPTERS.doubao.name ? [doubaoTurn] : new Set([...adapter.messageSelectors, ...semanticReplies]);
+    const baseline = new Map([...selectors].map(selector => [selector, lastReply(selector, adapter)]));
     const readDraft = el => (el.value ?? (adapter.name === "Kimi" && el.isContentEditable ? el.textContent : el.innerText)).trim();
     await setInputValue(inputEl, promptText);
     checkPlatformAvailability(adapter);
@@ -438,10 +555,11 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
     }
 
     const result = await waitForGenerationComplete(adapter, baseline, promptText);
-    return {
+    const data = {
       platform: adapter.name,
       prompt: promptText,
       answer: result.text,
+      ...(sseState.completedAnswer ? { streamAnswer: sseState.completedAnswer } : {}),
       citations: result.citations,
       citationExtraction: "dom",
       usedSSE: result.usedSSE,
@@ -449,6 +567,12 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
       conversationUrl: conversationUrl(adapter),
       timestamp: new Date().toISOString()
     };
+    if (result.needsPromptCheck) {
+      throw Object.assign(new Error("豆包实时页面未显示题目，需在原对话核实"), {
+        code: "SUBMISSION_UNCONFIRMED", replayEvidence: data
+      });
+    }
+    return data;
   }
 
   globalThis.bclCaptureSelection = async () => {
@@ -505,7 +629,8 @@ if (!window.__GEO_PULSE_CONTENT_V4__) {
       }
       if (!same) {
         const result = runSinglePrompt(msg.prompt, msg.adapterOverride)
-          .then(data => ({ok:true, data}), err => ({ok:false, error:err.message, code:err.code}))
+          .then(data => ({ok:true, data}), err => ({ok:false, error:err.message, code:err.code,
+            ...(err.replayEvidence ? {data:err.replayEvidence} : {})}))
           .finally(() => { currentAttempt.pending = false; sseState = null; window.dispatchEvent(new Event("bcl-patrol-stream-end")); });
         currentAttempt = {id:msg.attemptId, result, pending:true};
       }
