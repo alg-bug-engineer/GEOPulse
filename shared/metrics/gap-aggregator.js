@@ -1,0 +1,202 @@
+/**
+ * 差距与来源渠道聚合分析引擎
+ * 从本地存储的 conversations + citations 真实聚合计算：
+ * - 来源渠道分布与覆盖短板
+ * - 内容形态占比
+ * - 高权重竞品引用页面清单（信源缺口）
+ * - 实体认知标签与竞品感知矩阵
+ * - 平台内部检索改写词承接分析
+ */
+
+const CHANNEL_FORMAT_HINTS = {
+  抖音: '短视频口播/实拍',
+  今日头条: '实测图文对比',
+  知乎: '选购问答/长文',
+  小红书: '用户实测笔记',
+  CSDN: '技术拆解文章',
+  微信公众号: '深度图文',
+  什么值得买: '评测攻略',
+  品牌官网: '产品参数页',
+  海外网站: '海外软件目录',
+  其他: '综合网页'
+};
+
+const FORMAT_EXAMPLES = {
+  短视频实拍与口播: '抖音 / 视频号 / YouTube（实拍与口播）',
+  实测对比与选购图文: '今日头条 / 小红书 / 公众号 / 什么值得买',
+  社区问答与售后讨论: '知乎 / CSDN / 社区问答与售后帖',
+  品牌官网与参数文档: '官网产品页、参数对照表与资质 FAQ'
+};
+
+export function aggregateSourceChannels(conversations = [], citations = [], platformFilter = 'ALL') {
+  const cited = citations.filter(
+    (c) => c.citeType === 'cited' && (platformFilter === 'ALL' || c.platform === platformFilter)
+  );
+  const totalCited = cited.length || 1;
+  const brandTotal = cited.filter((c) => c.mentionsBrand).length;
+
+  const byChannel = new Map();
+  for (const c of cited) {
+    const ch = c.channelCategory || '其他';
+    if (!byChannel.has(ch)) {
+      byChannel.set(ch, { channel: ch, total: 0, brand: 0, domains: new Set() });
+    }
+    const row = byChannel.get(ch);
+    row.total += 1;
+    if (c.mentionsBrand) row.brand += 1;
+    if (c.domain) row.domains.add(c.domain);
+  }
+
+  const rows = [...byChannel.values()].map((r) => {
+    const totalShare = Math.round((r.total / totalCited) * 100);
+    const brandShare = brandTotal > 0 ? Math.round((r.brand / r.total) * 100) : 0;
+    let gapLevel = '基本持平';
+    let note = '已有基础覆盖，建议保持内容更新频率';
+    if (brandShare === 0) {
+      gapLevel = '覆盖空白';
+      note = `AI 在该渠道高频采信（占比 ${totalShare}%），当前暂无我方正面内容覆盖`;
+    } else if (brandShare < 20) {
+      gapLevel = '待加强';
+      note = '已被部分收录，建议补充核心参数对比与真实场景评测';
+    } else if (brandShare >= 35) {
+      gapLevel = '优势渠道';
+      note = '该渠道已稳定为本品牌提供正向信源支撑';
+    }
+    const domStr = [...r.domains].slice(0, 2).join('/');
+    return {
+      channel: domStr ? `${r.channel} (${domStr})` : r.channel,
+      rawChannel: r.channel,
+      formatHint: CHANNEL_FORMAT_HINTS[r.channel] || '综合内容',
+      totalShare,
+      brandShare,
+      gapLevel,
+      note
+    };
+  });
+
+  rows.sort((a, b) => b.totalShare - a.totalShare);
+  return rows;
+}
+
+export function aggregateFormatStats(citations = []) {
+  const cited = citations.filter((c) => c.citeType === 'cited');
+  const total = cited.length || 1;
+  const brandCited = cited.filter((c) => c.mentionsBrand);
+  const brandTotal = brandCited.length || 1;
+
+  const formats = ['短视频实拍与口播', '实测对比与选购图文', '社区问答与售后讨论', '品牌官网与参数文档'];
+  return formats.map((fmt) => {
+    const aiCount = cited.filter((c) => c.contentFormat === fmt).length;
+    const myCount = brandCited.filter((c) => c.contentFormat === fmt).length;
+    const aiShare = cited.length ? Math.round((aiCount / total) * 100) : 0;
+    const myShare = brandCited.length ? Math.round((myCount / brandTotal) * 100) : 0;
+
+    let status = '基本匹配';
+    let insight = '当前内容形态占比与 AI 采信偏好基本匹配';
+    if (aiShare > 0 && myShare === 0) {
+      status = '覆盖空白';
+      insight = `AI 引用占比 ${aiShare}%，但我方该形态内容为空白，建议优先补齐`;
+    } else if (aiShare - myShare >= 15) {
+      status = '覆盖不足';
+      insight = '带清晰参数对照与真实结论的内容更容易进入正文引用';
+    } else if (fmt === '品牌官网与参数文档' && myShare >= 40) {
+      status = '渠道单一';
+      insight = '仅依赖官网难以建立第三方可信度，需与外部社区内容协同';
+    }
+
+    return {
+      format: fmt,
+      examples: FORMAT_EXAMPLES[fmt] || '',
+      aiShare,
+      myShare,
+      status,
+      insight
+    };
+  });
+}
+
+export function aggregateCitationGaps(conversations = [], citations = [], project = {}) {
+  const convMap = new Map(conversations.map((c) => [c.id, c]));
+  const grouped = new Map();
+
+  for (const cite of citations) {
+    if (cite.citeType !== 'cited' || cite.mentionsBrand) continue;
+    const conv = convMap.get(cite.conversationId);
+    if (!conv || (conv.recommended && !conv.misidentified)) continue;
+
+    if (!grouped.has(cite.url)) {
+      grouped.set(cite.url, {
+        domain: cite.domain,
+        title: cite.title || cite.url,
+        url: cite.url,
+        platforms: new Set([cite.platform]),
+        competitorsPresent: new Set(conv.competitorsFound || []),
+        brandStatus: conv.misidentified ? '品牌混淆' : '未覆盖',
+        gapType: conv.misidentified
+          ? '需主体消歧'
+          : cite.contentFormat === '短视频实拍与口播'
+          ? '短视频渠道空白'
+          : '高权重内容缺失'
+      });
+    } else {
+      const g = grouped.get(cite.url);
+      g.platforms.add(cite.platform);
+      for (const comp of conv.competitorsFound || []) g.competitorsPresent.add(comp);
+    }
+  }
+
+  return [...grouped.values()].map((g) => ({
+    domain: g.domain,
+    title: g.title,
+    url: g.url,
+    platforms: [...g.platforms],
+    competitorsPresent: [...g.competitorsPresent].slice(0, 3),
+    brandStatus: g.brandStatus,
+    gapType: g.gapType
+  }));
+}
+
+export function aggregateEntityMatrix(conversations = [], project = {}) {
+  const pos = new Set();
+  const neg = new Set();
+  for (const conv of conversations) {
+    for (const t of conv.entityTags?.positive || []) pos.add(t);
+    for (const t of conv.entityTags?.negative || []) neg.add(t);
+  }
+  const comps = project?.competitors || [];
+  const recRate = conversations.length
+    ? Math.round((conversations.filter((c) => c.recommended && !c.misidentified).length / conversations.length) * 100)
+    : 0;
+  const misCount = conversations.filter((c) => c.misidentified).length;
+
+  return {
+    positive: [...pos].slice(0, 8),
+    negative: [...neg].slice(0, 8),
+    table: [
+      ['AI 综合推荐表现', `${recRate}% 推荐率`, '行业头部参照', '常见对比竞品'],
+      ['实体识别准确度', misCount > 0 ? `存在 ${misCount} 处混淆` : '识别清晰', '高', '较高'],
+      ['核心卖点曝光', project?.realSellingPoints ? '已配置卖点锚点' : '待补充卖点', '强', '中等']
+    ],
+    competitors: comps
+  };
+}
+
+export function aggregateFanoutGaps(conversations = [], citations = []) {
+  const rows = [];
+  for (const conv of conversations) {
+    const queries = Array.isArray(conv.fanoutQueries) ? conv.fanoutQueries : [];
+    const convCites = citations.filter((c) => c.conversationId === conv.id);
+    const recalledBrand = convCites.some((c) => c.mentionsBrand) || conv.mentioned;
+    for (const q of queries) {
+      rows.push({
+        platform: conv.platform,
+        userPrompt: conv.promptText,
+        internalQuery: q,
+        recalledBrand,
+        citedBrand: Boolean(conv.citedBrand),
+        gap: conv.lossReason || (conv.recommended ? '已准确承接并推荐' : '建议针对该检索词补充结构化实测内容')
+      });
+    }
+  }
+  return rows;
+}

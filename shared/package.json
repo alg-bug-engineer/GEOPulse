@@ -1,0 +1,7 @@
+{
+  "name": "geopulse-shared",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared pure JS adapters, parsers, metrics scorers and prompt builders for GEOPulse"
+}

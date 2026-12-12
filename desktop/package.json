@@ -1,0 +1,39 @@
+{
+  "name": "geopulse-desktop",
+  "productName": "GEOPulse Desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GEOPulse Desktop — 本地优先的 AI 搜索品牌监测与优化工作台（买断版 · macOS Apple Silicon）",
+  "author": "BrandCiteLab",
+  "main": "out/main/index.js",
+  "scripts": {
+    "postinstall": "electron-builder install-app-deps",
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test test/*.test.mjs",
+    "start": "electron-vite preview",
+    "dist": "electron-vite build && electron-builder --mac --arm64 --publish never",
+    "dist:dir": "electron-vite build && electron-builder --mac --arm64 --dir --publish never"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "electron": "45.5.0",
+    "electron-builder": "^26.0.0",
+    "electron-vite": "^6.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "~5.9.3",
+    "vite": "^8.0.0",
+    "zustand": "^5.0.0"
+  }
+}

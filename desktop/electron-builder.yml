@@ -1,0 +1,24 @@
+appId: com.brandcitelab.geopulse.desktop
+productName: GEOPulse Desktop
+copyright: Copyright © 2026 BrandCiteLab
+directories:
+  output: release
+files:
+  - out/**/*
+  - resources/**/*
+asarUnpack:
+  - node_modules/better-sqlite3/**/*
+mac:
+  target:
+    - target: dmg
+      arch:
+        - arm64
+    - target: zip
+      arch:
+        - arm64
+  category: public.app-category.business
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  notarize: false
+  artifactName: GEOPulse-${version}-${arch}.${ext}

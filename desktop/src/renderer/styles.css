@@ -1,0 +1,90 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace;
+  --color-accent: #0969DA;
+  --color-surface-light: #FFFFFF;
+  --color-surface-dark: #18181B;
+  --color-canvas-light: #F4F4F5;
+  --color-canvas-dark: #111113;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(113, 113, 122, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(113, 113, 122, 0.45);
+}
+
+/* 原文实体标注高亮 */
+.hl-brand {
+  background: rgba(5, 150, 105, 0.14);
+  color: #065F46;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+.dark .hl-brand {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6EE7B7;
+}
+
+.hl-comp {
+  background: rgba(217, 119, 6, 0.14);
+  color: #92400E;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-weight: 500;
+}
+.dark .hl-comp {
+  background: rgba(245, 158, 11, 0.2);
+  color: #FCD34D;
+}
+
+.hl-misid {
+  background: rgba(225, 29, 72, 0.12);
+  color: #9F1239;
+  text-decoration: wavy underline #E11D48;
+  text-underline-offset: 3px;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+.dark .hl-misid {
+  background: rgba(244, 63, 94, 0.22);
+  color: #FDA4AF;
+}

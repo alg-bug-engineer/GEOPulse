@@ -30,3 +30,9 @@ server/backups/
 /GEO 技术原理与实战策略解析.pdf
 /GEO 效果评估解析.pdf
 /geo-pulse-*.zip
+
+# Desktop 客户端构建产物
+desktop/out/
+desktop/release/
+desktop/dist/
+
