@@ -1,11 +1,15 @@
 import json
 import os
+import re
 import secrets
 from typing import Literal
 from assessment import record_key
 import time
 from contextlib import asynccontextmanager
+from functools import lru_cache, partial
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
+from zlib import error as ZlibError
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -85,11 +89,13 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 TEMPLATES_DIR = BASE_DIR / "templates"
 DOWNLOADS_DIR = BASE_DIR / "downloads"
+EXTENSION_FILENAME = "brandcitelab-chrome.zip"
 FREE_HISTORY_DAYS = 7
 FREE_HISTORY_LIMIT = 20
 FREE_BRAND_LIMIT = 1
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+static_templates = Jinja2Templates(directory=str(STATIC_DIR))
 
 
 _PUBLIC_NAMES_EN = {
@@ -1056,12 +1062,37 @@ def api_public_benchmark() -> dict:
     }
 
 
-@app.api_route("/downloads/brandcitelab-chrome.zip", methods=["GET", "HEAD"])
+@lru_cache(maxsize=1)
+def _read_extension_version(path: Path, _file_identity: tuple[int, ...]) -> str:
+    with ZipFile(path) as package:
+        info = package.getinfo("manifest.json")
+        if info.file_size > 1024 * 1024:
+            return ""
+        manifest = json.loads(package.read(info))
+    version = manifest.get("version") if isinstance(manifest, dict) else None
+    if isinstance(version, str) and re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5}){0,3}", version):
+        return version
+    return ""
+
+
+def _extension_context() -> dict[str, str]:
+    path = DOWNLOADS_DIR / EXTENSION_FILENAME
+    try:
+        # A release can replace the ZIP without restarting the server, even with the same mtime.
+        stat = path.stat()
+        version = _read_extension_version(path, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+    except (OSError, BadZipFile, KeyError, ValueError, RuntimeError, EOFError, ZlibError):
+        # Keep pages usable without advertising a stale version if the package is unavailable.
+        version = ""
+    return {"extension_version": version, "extension_suffix": f" v{version}" if version else ""}
+
+
+@app.api_route(f"/downloads/{EXTENSION_FILENAME}", methods=["GET", "HEAD"])
 def download_extension() -> FileResponse:
-    zip_path = DOWNLOADS_DIR / "brandcitelab-chrome.zip"
+    zip_path = DOWNLOADS_DIR / EXTENSION_FILENAME
     if not zip_path.exists():
         raise HTTPException(status_code=404, detail="Extension package not found")
-    return FileResponse(zip_path, media_type="application/zip", filename="brandcitelab-chrome.zip")
+    return FileResponse(zip_path, media_type="application/zip", filename=EXTENSION_FILENAME)
 
 
 # --- GEO Protocols (robots.txt, sitemap.xml, llms.txt, IndexNow key) ---
@@ -1099,14 +1130,24 @@ def serve_llms_full_txt() -> PlainTextResponse:
     return PlainTextResponse(render_llms_txt(sectors, full=True), media_type="text/markdown; charset=utf-8")
 
 
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+_DOWNLOAD_PAGES = ("app.html", "en/app.html", "landing.html", "docs.html")
 
 
-def _serve_page(filename: str) -> FileResponse:
+def _serve_page(filename: str, request: Request) -> Response:
     target = STATIC_DIR / filename
     if not target.exists():
-        return FileResponse(STATIC_DIR / "landing.html")
-    return FileResponse(target, headers={"Cache-Control": "no-store, max-age=0"})
+        filename = "landing.html"
+    headers = {"Cache-Control": "no-store, max-age=0"}
+    if filename in _DOWNLOAD_PAGES:
+        return static_templates.TemplateResponse(request, filename, _extension_context(), headers=headers)
+    return FileResponse(target, headers=headers)
+
+
+# Render the same labels on direct links to the static HTML files.
+for _page in _DOWNLOAD_PAGES:
+    app.add_api_route(f"/static/{_page}", partial(_serve_page, _page),
+                      methods=["GET", "HEAD"], include_in_schema=False)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 def _geo_ctx(request: Request, lang: str, zh_path: str, en_path: str, title: str, desc: str, nav_active: str, jsonld: str = "") -> dict:
@@ -1115,6 +1156,7 @@ def _geo_ctx(request: Request, lang: str, zh_path: str, en_path: str, title: str
     en_url = f"{base}{en_path}"
     return {
         "request": request,
+        **_extension_context(),
         "lang": lang,
         "page_title": title,
         "page_desc": desc,
@@ -1147,8 +1189,8 @@ def _render_landing(request: Request, lang: str) -> HTMLResponse:
             else "通过轻量 Chrome 插件零风控实采豆包、DeepSeek、腾讯元宝、Kimi、ChatGPT 与 Perplexity 回答及引用外链，量化品牌提及率、Top-1 推荐率与竞品声量（SoV）。"
         ),
         nav_active="home",
-        jsonld=build_org_and_app_jsonld(lang),
     )
+    ctx["jsonld"] = build_org_and_app_jsonld(lang, ctx["extension_version"])
     ctx["benchmarks"] = benchmarks
     ctx["featured_content"] = featured
     return templates.TemplateResponse(request, "landing.html", ctx)
@@ -1209,8 +1251,8 @@ def _render_about(request: Request, lang: str) -> HTMLResponse:
             else "了解 BrandCiteLab 白帽 GEO 采样方法论、SSE 原文溯源机制与双轨数据隔离承诺。"
         ),
         nav_active="",
-        jsonld=build_org_and_app_jsonld(lang),
     )
+    ctx["jsonld"] = build_org_and_app_jsonld(lang, ctx["extension_version"])
     return templates.TemplateResponse(request, "about.html", ctx)
 
 
@@ -1434,13 +1476,13 @@ def _render_docs(request: Request, lang: str) -> HTMLResponse:
         en_path="/en/docs",
         title="Chrome Extension & White-Hat GEO Guide · BrandCiteLab" if is_en else "Chrome 插件与白帽 GEO 文档 · BrandCiteLab",
         desc=(
-            "Install BrandCiteLab v4.7 Chrome extension, bind your cloud workspace in one click, and run zero-block AI citation inspections."
+            "Install the BrandCiteLab Chrome extension, bind your cloud workspace in one click, and run zero-block AI citation inspections."
             if is_en
-            else "安装 BrandCiteLab v4.7 Chrome 插件，一键绑定云空间并启动零风控 AI 搜索引用巡检。"
+            else "安装 BrandCiteLab Chrome 插件，一键绑定云空间并启动零风控 AI 搜索引用巡检。"
         ),
         nav_active="docs",
-        jsonld=build_org_and_app_jsonld(lang),
     )
+    ctx["jsonld"] = build_org_and_app_jsonld(lang, ctx["extension_version"])
     return templates.TemplateResponse(request, "docs.html", ctx)
 
 
@@ -1514,10 +1556,10 @@ def serve_refund_en(request: Request) -> HTMLResponse:
     return _render_legal(request, "refund", "en")
 
 
-def _workspace_page(request: Request, filename: str) -> FileResponse:
+def _workspace_page(request: Request, filename: str) -> Response:
     choice = request.query_params.get("lang")
     lang = choice if choice in ("en", "zh") else request.cookies.get("bcl_lang", "zh")
-    response = _serve_page(f"en/{filename}" if lang == "en" else filename)
+    response = _serve_page(f"en/{filename}" if lang == "en" else filename, request)
     response.headers["Vary"] = "Cookie"
     if choice in ("en", "zh"):
         response.set_cookie("bcl_lang", choice, max_age=31536000, samesite="lax")
@@ -1535,7 +1577,7 @@ def serve_ext_auth(request: Request) -> FileResponse:
 
 
 @app.get("/app")
-def serve_app(request: Request) -> FileResponse:
+def serve_app(request: Request) -> Response:
     return _workspace_page(request, "app.html")
 
 

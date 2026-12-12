@@ -97,8 +97,8 @@
         <div>
           <strong style="display:block;margin-bottom:10px;color:var(--ink);">{{ 'Product, Protocols & Legal' if lang == 'en' else '产品、协议与合规' }}</strong>
           <div style="display:flex;flex-direction:column;gap:7px;">
-            <a href="{{ '/en/docs' if lang == 'en' else '/docs' }}" class="muted">{{ 'Chrome Extension v4.8 Guide' if lang == 'en' else 'Chrome 插件 v4.8 安装指南' }}</a>
-            <a href="/downloads/brandcitelab-chrome.zip" class="muted">{{ 'Download Extension (.zip)' if lang == 'en' else '下载 Chrome 插件包' }}</a>
+            <a href="{{ '/en/docs' if lang == 'en' else '/docs' }}" class="muted">{{ 'Chrome Extension' if lang == 'en' else 'Chrome 插件' }}{{ extension_suffix }} {{ 'Guide' if lang == 'en' else '安装指南' }}</a>
+            <a href="/downloads/brandcitelab-chrome.zip" class="muted">{{ 'Download Extension' if lang == 'en' else '下载 Chrome 插件包' }}{{ extension_suffix }}</a>
             <a href="{{ '/en/privacy' if lang == 'en' else '/privacy' }}" class="muted">{{ 'Privacy Policy (Two-Track Isolation)' if lang == 'en' else '隐私政策（双轨隔离声明）' }}</a>
             <a href="{{ '/en/terms' if lang == 'en' else '/terms' }}" class="muted">{{ 'Terms of Service' if lang == 'en' else '服务条款' }}</a>
             <a href="{{ '/en/refund' if lang == 'en' else '/refund' }}" class="muted">{{ 'Refund & Cancellation Policy' if lang == 'en' else '退款与取消政策' }}</a>

@@ -2,7 +2,7 @@
 {% block content %}
 <main class="wrap section" style="max-width:980px;">
   <div class="block-title-wrap" style="margin-bottom:32px;">
-    <div class="block-kicker">CHROME EXTENSION v4.8</div>
+    <div class="block-kicker">CHROME EXTENSION{{ extension_suffix }}</div>
     <h1 class="block-title">
       {{ 'Chrome Extension Installation & Cloud Sync Guide' if lang == 'en' else 'Chrome 插件安装与云端同步指南' }}
     </h1>
@@ -14,14 +14,14 @@
   <div class="feature-stage-card" style="padding:28px 32px;margin-bottom:28px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
     <div>
       <h2 style="margin:0 0 6px;font-size:20px;color:var(--ink);">
-        {{ 'BrandCiteLab Chrome Extension v4.8' if lang == 'en' else 'BrandCiteLab Chrome 插件包 v4.8' }}
+        {{ 'BrandCiteLab Chrome Extension' if lang == 'en' else 'BrandCiteLab Chrome 插件包' }}{{ extension_suffix }}
       </h2>
       <p class="muted" style="margin:0;">
         {{ 'Includes anti-throttling popup capture, SSE citation interception, one-click cloud binding, background auto-sync, and 6-engine support.' if lang == 'en' else '包含独立抗休眠小窗巡检、SSE 网络层外链拦截、网页一键登录绑定、后台无感自动同步及 6 大 AI 引擎适配。' }}
       </p>
     </div>
-    <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-grad btn-lg">
-      {{ 'Download Chrome Extension (.zip)' if lang == 'en' else '下载 Chrome 插件 (.zip)' }}
+    <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-grad btn-lg" style="max-width:100%;white-space:normal;text-align:center;">
+      {{ 'Download Extension' if lang == 'en' else '下载 Chrome 插件' }}{{ extension_suffix }}
     </a>
   </div>
 

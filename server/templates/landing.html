@@ -5,7 +5,7 @@
   <div class="wrap hero-editorial-grid">
     <div>
       <span class="tag tag-primary" style="margin-bottom:14px;">
-        {{ 'WHITE-HAT GEO INTELLIGENCE · v4.8' if lang == 'en' else '白帽 GEO 品牌引用实验室 · v4.8' }}
+        {{ 'WHITE-HAT GEO INTELLIGENCE' if lang == 'en' else '白帽 GEO 品牌引用实验室' }}{% if extension_version %} · v{{ extension_version }}{% endif %}
       </span>
       <h1 style="font-size:40px;line-height:1.18;letter-spacing:-0.025em;color:var(--ink);margin:0 0 14px;">
         {% if lang == 'en' %}
@@ -30,7 +30,7 @@
           {{ 'Read Public Research →' if lang == 'en' else '阅读《AI 引用行业观察》 →' }}
         </a>
         <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-ghost btn-lg">
-          {{ 'Extension v4.8 (.zip)' if lang == 'en' else '下载 Chrome 插件 v4.8' }}
+          {{ 'Download Extension' if lang == 'en' else '下载 Chrome 插件' }}{{ extension_suffix }}
         </a>
       </div>
 

@@ -137,7 +137,7 @@ def render_llms_txt(benchmarks: list[dict], full: bool = False) -> str:
         f"- [Articles & Playbooks]({base}/en/insights): Practical white-hat GEO methodology and guides.",
         f"- [Video Walkthroughs & Transcripts]({base}/en/videos): Product tutorials with full structured transcripts.",
         f"- [Events & Open Sessions]({base}/en/events): Live webinars and archived session notes.",
-        f"- [Chrome Extension v4.8 & Docs]({base}/en/docs): Setup guide for zero-block browser capture.",
+        f"- [Chrome Extension & Docs]({base}/en/docs): Setup guide for zero-block browser capture.",
         f"- [About & Methodology]({base}/en/about): Research methodology & two-track isolation guarantee.",
         f"- [Privacy Policy]({base}/privacy): Private vault vs public benchmark isolation commitment.",
         "",
@@ -173,7 +173,7 @@ def render_llms_txt(benchmarks: list[dict], full: bool = False) -> str:
     return "\n".join(lines) + "\n"
 
 
-def build_org_and_app_jsonld(lang: str = "zh") -> str:
+def build_org_and_app_jsonld(lang: str = "zh", extension_version: str = "") -> str:
     base = get_site_base_url()
     is_en = lang == "en"
     payload = [
@@ -195,7 +195,7 @@ def build_org_and_app_jsonld(lang: str = "zh") -> str:
             "name": "BrandCiteLab",
             "applicationCategory": "BusinessApplication",
             "operatingSystem": "Chrome, Edge, Web",
-            "softwareVersion": "4.8.0",
+            **({"softwareVersion": extension_version} if extension_version else {}),
             "url": f"{base}/en/" if is_en else base,
             "offers": [
                 {"@type": "Offer", "name": "Starter Free", "price": "0", "priceCurrency": "USD"},

@@ -2,10 +2,14 @@ import base64
 import hashlib
 import hmac
 import json
+import os
+import re
 import sys
 import time
 import xml.etree.ElementTree as ET
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 import httpx
 import pytest
@@ -204,7 +208,7 @@ def test_geo_ssr_protocols_and_noindex_reports(client, monkeypatch):
         ("/benchmark", "飞书 / Lark"),
         ("/benchmark/dtc", "Anker"),
         ("/en/benchmark/dtc", "Wirecutter"),
-        ("/docs", "v4.7"),
+        ("/docs", "Chrome 插件安装与云端同步指南"),
         ("/en/docs", "One-Click Cloud Workspace Binding"),
         ("/privacy", "双轨物理隔离"),
         ("/en/privacy", "Two-Track Physical Data Isolation"),
@@ -841,6 +845,54 @@ def test_admin_users_overview_and_entitlement_grants(client, monkeypatch):
 
 
 
+
+
+def test_download_labels_match_served_zip(client):
+    path = "/downloads/brandcitelab-chrome.zip"
+    response = client.get(path)
+    assert response.status_code == 200
+    with ZipFile(BytesIO(response.content)) as package:
+        version = json.loads(package.read("manifest.json"))["version"]
+    for url in (
+        "/", "/en/", "/docs", "/en/docs", "/app?lang=zh", "/app?lang=en",
+        "/videos/chrome-extension-geo-walkthrough", "/en/videos/chrome-extension-geo-walkthrough",
+        "/static/app.html", "/static/en/app.html", "/static/landing.html", "/static/docs.html",
+    ):
+        page = client.get(url)
+        assert page.status_code == 200, url
+        links = re.findall(r'<a\b[^>]*href="' + re.escape(path) + r'"[^>]*>(.*?)</a>', page.text, re.S)
+        assert len(links) >= (1 if url == "/static/docs.html" else 2), url
+        assert all(f" v{version}" in label for label in links), (url, links)
+        assert "{{ extension_" not in page.text
+
+
+def test_download_version_follows_replacement_without_restart(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module, "DOWNLOADS_DIR", tmp_path)
+    target = tmp_path / "brandcitelab-chrome.zip"
+    for version in ("5.1.2", "5.1.3", "5.1.3.4"):
+        staged = tmp_path / "staged.zip"
+        with ZipFile(staged, "w") as package:
+            package.writestr("manifest.json", json.dumps({"version": version}))
+        # Two releases can have the same file length and modification timestamp.
+        os.utime(staged, (1700000000, 1700000000))
+        staged.replace(target)
+        home = client.get("/").text
+        assert f"下载 Chrome 插件 v{version}" in home
+        assert f'"softwareVersion": "{version}"' in home
+        assert f"Download Extension v{version}" in client.get("/en/docs").text
+        assert f"Download extension v{version}" in client.get("/app?lang=en").text
+
+    for bad_manifest in (None, "invalid JSON", '{"version": "<bad>"}', "[]"):
+        with ZipFile(target, "w") as package:
+            if bad_manifest is not None:
+                package.writestr("manifest.json", bad_manifest)
+        assert "下载 Chrome 插件 v" not in client.get("/").text
+    target.write_bytes(b"broken archive")
+    assert " v5.1.3" not in client.get("/docs").text
+    target.unlink()
+    assert client.get("/downloads/brandcitelab-chrome.zip").status_code == 404
+    assert "下载 Chrome 插件" in client.get("/").text
+    assert "softwareVersion" not in client.get("/").text
 
 
 def test_workspace_language_switch_and_preferences(client):
