@@ -10,6 +10,12 @@
     .top-bar h2 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 6px; }
     .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #e0e7ff; color: #4338ca; font-weight: 600; }
     .badge.running { background: #dcfce7; color: #15803d; }
+    .update-notice { margin-bottom: 10px; padding: 9px 10px; color: #3730a3; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 9px; font-size: 12px; }
+    .update-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .update-actions strong { margin-right: auto; overflow-wrap: anywhere; }
+    .update-actions a { color: white; background: #4f46e5; padding: 5px 9px; border-radius: 6px; font-weight: 600; text-decoration: none; }
+    .update-actions button { border: 0; background: transparent; color: #475569; font-size: 12px; padding: 5px; cursor: pointer; }
+    .update-notice p { margin: 5px 0 0; color: #475569; font-size: 11px; line-height: 1.5; }
     .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #e2e8f0; padding: 3px; border-radius: 9px; margin-bottom: 12px; }
     .tab-btn { border: none; background: transparent; padding: 7px 4px; border-radius: 7px; font-size: 11px; font-weight: 600; color: #475569; cursor: pointer; transition: 0.15s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tab-btn.active { background: #fff; color: #4f46e5; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
@@ -122,6 +128,15 @@
   <div class="top-bar">
     <h2>BrandCiteLab <span style="font-size:11px;color:#2563eb;font-weight:700;" id="ext-version"></span></h2>
     <span id="status-badge" class="badge">网页巡检</span>
+  </div>
+
+  <div id="extension-update" class="update-notice" hidden>
+    <div class="update-actions">
+      <strong role="status">发现新版本 <span id="latest-version"></span></strong>
+      <a href="https://brandcitelab.com/downloads/brandcitelab-chrome.zip" rel="noreferrer">下载更新</a>
+      <button type="button" id="dismiss-update">稍后</button>
+    </div>
+    <p>解压到原插件目录，再到扩展管理页点“重新加载”。</p>
   </div>
 
   <details class="card" id="cloud-settings" open>

@@ -3,6 +3,43 @@
 const BCL_API_BASE = 'https://brandcitelab.com';
 const BCL_TOKEN_KEY = 'bclCloudToken';
 
+function isNewerExtensionVersion(latest, installed) {
+  const parse = value => {
+    if (typeof value !== 'string') return null;
+    const parts = value.split('.');
+    if (parts.length > 4 || parts.some(n => !/^(0|[1-9]\d{0,4})$/.test(n) || Number(n) > 65535)) return null;
+    return parts.map(Number);
+  };
+  const next = parse(latest);
+  const current = parse(installed);
+  if (!next || !current) return false;
+  for (let i = 0; i < 4; i++) {
+    const diff = (next[i] ?? 0) - (current[i] ?? 0);
+    if (diff !== 0) return diff > 0;
+  }
+  return false;
+}
+
+async function checkExtensionUpdate() {
+  // Public release metadata never needs the user's cloud token or cookies.
+  let latest;
+  try {
+    const response = await fetch(BCL_API_BASE + '/api/extension/version', {
+      cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) return;
+    latest = (await response.json())?.version;
+  } catch {
+    // Offline patrols remain usable. The next panel opening will check again.
+    return;
+  }
+  if (!isNewerExtensionVersion(latest, chrome.runtime.getManifest().version)) return;
+  const notice = document.getElementById('extension-update');
+  document.getElementById('latest-version').textContent = 'v' + latest;
+  document.getElementById('dismiss-update').onclick = () => { notice.hidden = true; };
+  notice.hidden = false;
+}
+
 async function getCloudToken() {
   const res = await chrome.storage.local.get(BCL_TOKEN_KEY);
   return (res[BCL_TOKEN_KEY] || '').trim();
@@ -76,6 +113,7 @@ async function refreshCloudStatus() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  void checkExtensionUpdate();
   const saveBtn = document.getElementById('cloud-save');
   const oneclickBtn = document.getElementById('cloud-oneclick');
   const clearBtn = document.getElementById('cloud-clear');

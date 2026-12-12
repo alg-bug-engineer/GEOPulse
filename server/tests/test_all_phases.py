@@ -847,12 +847,24 @@ def test_admin_users_overview_and_entitlement_grants(client, monkeypatch):
 
 
 
+def _assert_extension_version(client, expected: str | None):
+    response = client.get("/api/extension/version")
+    assert response.headers["cache-control"] == "no-store"
+    if expected is None:
+        assert response.status_code == 503
+        assert "version" not in response.json()
+    else:
+        assert response.status_code == 200
+        assert response.json() == {"version": expected}
+
+
 def test_download_labels_match_served_zip(client):
     path = "/downloads/brandcitelab-chrome.zip"
     response = client.get(path)
     assert response.status_code == 200
     with ZipFile(BytesIO(response.content)) as package:
         version = json.loads(package.read("manifest.json"))["version"]
+    _assert_extension_version(client, version)
     for url in (
         "/", "/en/", "/docs", "/en/docs", "/app?lang=zh", "/app?lang=en",
         "/videos/chrome-extension-geo-walkthrough", "/en/videos/chrome-extension-geo-walkthrough",
@@ -876,20 +888,25 @@ def test_download_version_follows_replacement_without_restart(client, tmp_path, 
         # Two releases can have the same file length and modification timestamp.
         os.utime(staged, (1700000000, 1700000000))
         staged.replace(target)
+        _assert_extension_version(client, version)
         home = client.get("/").text
         assert f"下载 Chrome 插件 v{version}" in home
         assert f'"softwareVersion": "{version}"' in home
         assert f"Download Extension v{version}" in client.get("/en/docs").text
         assert f"Download extension v{version}" in client.get("/app?lang=en").text
 
-    for bad_manifest in (None, "invalid JSON", '{"version": "<bad>"}', "[]"):
+    for bad_manifest in (None, "invalid JSON", "{}", '{"version": "<bad>"}', "[]",
+                         '{"version": "5.02"}', '{"version": "65536"}', '{"version": "5.1.2.3.4"}'):
         with ZipFile(target, "w") as package:
             if bad_manifest is not None:
                 package.writestr("manifest.json", bad_manifest)
+        _assert_extension_version(client, None)
         assert "下载 Chrome 插件 v" not in client.get("/").text
     target.write_bytes(b"broken archive")
+    _assert_extension_version(client, None)
     assert " v5.1.3" not in client.get("/docs").text
     target.unlink()
+    _assert_extension_version(client, None)
     assert client.get("/downloads/brandcitelab-chrome.zip").status_code == 404
     assert "下载 Chrome 插件" in client.get("/").text
     assert "softwareVersion" not in client.get("/").text

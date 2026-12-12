@@ -1070,21 +1070,36 @@ def _read_extension_version(path: Path, _file_identity: tuple[int, ...]) -> str:
             return ""
         manifest = json.loads(package.read(info))
     version = manifest.get("version") if isinstance(manifest, dict) else None
-    if isinstance(version, str) and re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5}){0,3}", version):
-        return version
+    if isinstance(version, str):
+        parts = version.split(".")
+        if len(parts) <= 4 and all(re.fullmatch(r"0|[1-9][0-9]{0,4}", n) and int(n) <= 65535 for n in parts):
+            return version
     return ""
 
 
-def _extension_context() -> dict[str, str]:
+def _published_extension_version() -> str:
     path = DOWNLOADS_DIR / EXTENSION_FILENAME
     try:
         # A release can replace the ZIP without restarting the server, even with the same mtime.
         stat = path.stat()
-        version = _read_extension_version(path, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+        return _read_extension_version(path, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
     except (OSError, BadZipFile, KeyError, ValueError, RuntimeError, EOFError, ZlibError):
-        # Keep pages usable without advertising a stale version if the package is unavailable.
-        version = ""
+        return ""
+
+
+def _extension_context() -> dict[str, str]:
+    version = _published_extension_version()
     return {"extension_version": version, "extension_suffix": f" v{version}" if version else ""}
+
+
+@app.get("/api/extension/version")
+def api_extension_version(response: Response) -> dict[str, str]:
+    version = _published_extension_version()
+    headers = {"Cache-Control": "no-store"}
+    if not version:
+        raise HTTPException(status_code=503, detail="Extension version unavailable", headers=headers)
+    response.headers.update(headers)
+    return {"version": version}
 
 
 @app.api_route(f"/downloads/{EXTENSION_FILENAME}", methods=["GET", "HEAD"])
