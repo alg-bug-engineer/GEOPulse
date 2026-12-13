@@ -50,6 +50,7 @@ export const CommandPaletteModal: React.FC = () => {
   if (!cmdkOpen) return null
 
   const navTargets: Array<{ label: string; view: ViewId; hint: string }> = [
+    { label: '品牌与竞品', view:'brand', hint:'编辑官网、别名、客户、卖点及对比品牌' },
     { label: '跳转：效果总览', view: 'overview', hint: '核心指标与趋势对比' },
     { label: '跳转：差距诊断', view: 'diagnosis', hint: '信源矩阵与品牌心智' },
     { label: '跳转：策略与内容', view: 'studio', hint: '行动清单与多渠道草稿' },
@@ -165,9 +166,12 @@ export const PatrolModal: React.FC = () => {
     showToast
   } = useAppStore()
   const [selectedPlatforms, setSelectedPlatforms] = useState<PlatformKey[]>([])
-  const [promptScope, setPromptScope] = useState<'all_enabled' | 'only_unrecommended'>('all_enabled')
+  const [promptScope, setPromptScope] = useState<'all_enabled' | 'only_unrecommended' | 'fixed'>('all_enabled')
   const [autoAnalyze, setAutoAnalyze] = useState(true)
   const [useNewChat, setUseNewChat] = useState(true)
+  const [concurrency, setConcurrency] = useState(0)
+  const [frequency, setFrequency] = useState(-2)
+  const [time, setTime] = useState('09:00')
   const [launching, setLaunching] = useState(false)
 
   const readyAccounts = accounts.filter((a) => a.status === 'ready')
@@ -175,6 +179,8 @@ export const PatrolModal: React.FC = () => {
 
   useEffect(() => {
     if (patrolModalOpen) {
+      setFrequency(-2)
+      setPromptScope('all_enabled')
       setSelectedPlatforms(readyPlatforms)
     }
   }, [patrolModalOpen, accounts.length])
@@ -182,6 +188,14 @@ export const PatrolModal: React.FC = () => {
   const project = projects.find((p) => p.id === currentProjectId)
   const enabledPrompts = prompts.filter((p) => p.enabled)
 
+  const [group, setGroup] = useState('通用')
+  const sample = enabledPrompts.filter(p => {
+    const mentions = (terms:string[]) => terms.some(t=>t.trim() && p.text.toLowerCase().includes(t.trim().toLowerCase()))
+    if(p.stage==='视频') return group==='视频'||group==='全部'
+    const category = project && mentions([project.name,...project.aliases,...project.ownedDomains]) ? '品牌' :
+      project && mentions([...project.competitors,project.topCompetitor]) ? '竞品' : '通用'
+    return group==='全部' || group===category
+  }).map(({id,text})=>({id,text}))
   const handleStart = async () => {
     if (!currentProjectId) {
       showToast('请先创建监测项目', 'warning')
@@ -197,16 +211,20 @@ export const PatrolModal: React.FC = () => {
     }
     setLaunching(true)
     try {
-      await window.geopulse.patrol.startBatch({
+      const options = {
+        concurrency,
         projectId: currentProjectId,
         platforms: selectedPlatforms,
         promptScope,
+        sample: promptScope==='fixed' ? sample : undefined,
         autoAnalyze,
         useNewChat
-      })
+      }
+      if (frequency === -2) await window.geopulse.patrol.startBatch(options)
+      else await window.geopulse.schedule.set(currentProjectId, {options, time, weekday: frequency})
       setModalOpen('patrol', false)
       setView('missions')
-      showToast('巡检队列已启动，请在任务调度查看实时采集进度', 'success')
+      showToast(frequency === -2 ? '已启动，可在「采集任务」查看进度' : '已保存定时检测', 'success')
     } catch (e: any) {
       showToast(e?.message || '启动巡检失败', 'error')
     } finally {
@@ -229,7 +247,7 @@ export const PatrolModal: React.FC = () => {
         </div>
 
         <div>
-          <div className="font-medium text-zinc-800 dark:text-zinc-200 mb-2">选择参战平台（需已登录且状态为就绪）</div>
+          <div className="font-medium text-zinc-800 dark:text-zinc-200 mb-2">选择检测平台（需已登录且状态为就绪）</div>
           {accounts.length === 0 ? (
             <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
               <span>尚未添加任何 AI 平台账号。</span>
@@ -288,7 +306,18 @@ export const PatrolModal: React.FC = () => {
         </div>
 
         <div className="space-y-2">
-          <div className="font-medium text-zinc-800 dark:text-zinc-200">执行范围与采集选项</div>
+          <div className="flex flex-wrap gap-3 items-center">
+            <label>同时检测　<select value={concurrency} onChange={e => setConcurrency(Number(e.target.value))}>
+              <option value={0}>按电脑配置自动选择</option>
+              {[1,2,3,4,5,6].map(n => <option key={n} value={n}>{n} 个平台</option>)}
+            </select></label>
+            <label>运行时间　<select value={frequency} onChange={e => setFrequency(Number(e.target.value))}>
+              <option value={-2}>立即</option><option value={-1}>每天</option>
+              {Array.from('日一二三四五六').map((d,i) => <option key={i} value={i}>每周{d}</option>)}
+            </select></label>
+            {frequency !== -2 && <input aria-label="本机时间" type="time" value={time} onChange={e => setTime(e.target.value)} />}
+          </div>
+          {frequency !== -2 && <p className="text-zinc-500">保存会替换本项目的定时计划。请保持电脑唤醒和应用运行，按本机时间执行，忙碌或错过时跳过。</p>}
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-1.5 cursor-pointer">
               <input
@@ -306,7 +335,15 @@ export const PatrolModal: React.FC = () => {
               />
               <span>仅复测未推荐题</span>
             </label>
+            <label><input type="radio" checked={promptScope==='fixed'} onChange={()=>setPromptScope('fixed')} /> 固定题组</label>
           </div>
+          {promptScope==='fixed' && <div className="space-y-2">
+            <select className="bg-transparent border rounded p-1" value={group} onChange={e=>setGroup(e.target.value)}>
+              {['通用','品牌','竞品','视频','全部'].map(g=><option key={g}>{g}</option>)}
+            </select>　{sample.length} 题 × {selectedPlatforms.length} 个平台
+            <p>按项目名称、别名、域名与竞品文字分组，优先归入品牌题。请核对下方题目。定时执行时锁定题目，题目变更或停用会暂停本次检测。</p>
+            <ol className="max-h-28 overflow-y-auto list-decimal list-inside">{sample.map(p=><li key={p.id}>{p.text}</li>)}</ol>
+          </div>}
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={useNewChat} onChange={(e) => setUseNewChat(e.target.checked)} />
             <span>每条提示词开启独立新会话（推荐，避免上下文污染）</span>
@@ -328,11 +365,11 @@ export const PatrolModal: React.FC = () => {
             取消
           </button>
           <button
-            disabled={launching || selectedPlatforms.length === 0 || enabledPrompts.length === 0}
+            disabled={launching || (promptScope==="fixed" && !sample.length) || selectedPlatforms.length === 0 || enabledPrompts.length === 0}
             onClick={handleStart}
             className="h-8 px-4 rounded bg-accent text-white font-medium disabled:opacity-50"
           >
-            {launching ? '启动中...' : '立即开始巡检'}
+            {launching ? '处理中…' : frequency === -2 ? '立即开始检测' : '保存定时检测'}
           </button>
         </div>
       </div>
@@ -379,19 +416,23 @@ export const CaptchaModal: React.FC = () => {
 }
 
 export const ReportModal: React.FC = () => {
-  const { reportModalOpen, setModalOpen, projects, currentProjectId, systemStatus, showToast } = useAppStore()
+  const { reportModalOpen, setModalOpen, projects, currentProjectId, systemStatus, showToast, batches } = useAppStore()
   const project = projects.find((p) => p.id === currentProjectId)
   const [title, setTitle] = useState('')
   const [orgName, setOrgName] = useState('')
   const [hideWatermark, setHideWatermark] = useState(false)
+  const [research,setResearch]=useState(true)
+  const [batchId,setBatchId]=useState('')
+  const completed=batches.filter(b=>b.status==='completed'||b.status==='partial')
   const [includeOverview, setIncludeOverview] = useState(true)
   const [includeDiagnosis, setIncludeDiagnosis] = useState(true)
   const [includeStudio, setIncludeStudio] = useState(true)
-  const [includeVault, setIncludeVault] = useState(true)
+  const [includeVault, setIncludeVault] = useState(false)
   const [exporting, setExporting] = useState(false)
 
   useEffect(() => {
     if (reportModalOpen) {
+      setBatchId('')
       setTitle(project ? `${project.name} GEO 诊断与优化交付报告` : 'GEO 品牌监测报告')
       setOrgName(systemStatus?.reportSettings.defaultOrgName || '')
       setHideWatermark(Boolean(systemStatus?.reportSettings.defaultHideWatermark))
@@ -406,7 +447,7 @@ export const ReportModal: React.FC = () => {
         projectId: currentProjectId,
         title: title.trim() || `${project?.name || '项目'} GEO 报告`,
         orgName: orgName.trim(),
-        hideWatermark,
+        hideWatermark,research,batchId:research ? batchId||completed[0]?.id : undefined,
         includeOverview,
         includeDiagnosis,
         includeStudio,
@@ -443,7 +484,18 @@ export const ReportModal: React.FC = () => {
             className="w-full h-8 px-2.5 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 outline-none focus:border-accent"
           />
         </div>
-        <div className="space-y-1.5 pt-1">
+        <div className="flex gap-2 flex-wrap">
+          <select className="border p-2 rounded bg-transparent" value={research?'research':'simple'} onChange={e=>setResearch(e.target.value==='research')}>
+            <option value="research">品牌诊断研报 · 单轮与复测</option><option value="simple">历史汇总 · 自选章节</option>
+          </select>
+          {research&&<select className="border p-2 rounded bg-transparent" value={batchId||completed[0]?.id||''} onChange={e=>setBatchId(e.target.value)}>
+            {!completed.length&&<option value="">仅搜索与优化任务</option>}
+            {completed.map(b=><option key={b.id} value={b.id}>第 {b.cycleNumber} 轮 · {new Date(b.startedAt).toLocaleDateString()}</option>)}
+          </select>}
+        </div>
+        {research?<div className="space-y-2"><p>包含搜索可见度、品牌覆盖、竞品、来源占比、优化建议、发布追踪与同题复测。搜索使用截至导出时最近 20 次联网查询，独立于检测轮次。离线打开可打印 PDF。</p>
+          <label><input type="checkbox" checked={includeVault} onChange={e=>setIncludeVault(e.target.checked)}/> 附本轮问题及回答原文</label>
+          <p className="text-zinc-500">含项目名称、搜索词、任务和公开链接，分享前请检查敏感信息。</p></div>:<div className="space-y-1.5 pt-1">
           <div className="font-medium text-zinc-700 dark:text-zinc-300">报告包含章节</div>
           {[
             { checked: includeOverview, set: setIncludeOverview, label: '效果总览与多轮真实趋势图' },
@@ -456,7 +508,7 @@ export const ReportModal: React.FC = () => {
               <span>{sec.label}</span>
             </label>
           ))}
-        </div>
+        </div>}
         <label className="flex items-center gap-2 cursor-pointer pt-1">
           <input type="checkbox" checked={hideWatermark} onChange={(e) => setHideWatermark(e.target.checked)} />
           <span>隐藏 GEOPulse 工具底部标识（纯白标交付）</span>
@@ -552,30 +604,7 @@ export const ProjectModal: React.FC = () => {
 
   const handleDelete = async () => {
     if (!editingProject) return
-    if (!window.confirm(`确认删除项目「${editingProject.name}」及其所有提示词、对话、批次和任务？此操作不可撤销。`)) {
-      return
-    }
-    await window.geopulse.projects.delete(editingProject.id)
-    setModalOpen('project', false)
-    await refreshGlobalMeta()
-    const nextProjects = useAppStore.getState().projects
-    const nextId = nextProjects[0]?.id || ''
-    if (nextId) {
-      await setCurrentProject(nextId)
-    } else {
-      useAppStore.setState({
-        currentProjectId: '',
-        overview: null,
-        sourceGaps: null,
-        entityMatrix: null,
-        fanoutGaps: [],
-        workItems: [],
-        prompts: [],
-        conversations: [],
-        batches: []
-      })
-    }
-    showToast('项目已永久删除', 'info')
+    await useAppStore.getState().deleteProject(editingProject.id)
   }
 
   return (

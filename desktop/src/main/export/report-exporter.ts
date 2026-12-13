@@ -1,3 +1,5 @@
+import {publication} from '../../../../shared/metrics/draft-sources.js'
+import { diagnosis } from './diagnosis'
 import { dialog } from 'electron'
 import fs from 'fs'
 import type { VaultDatabase } from '../db/database'
@@ -64,12 +66,8 @@ export class ReportExporter {
     const project = this.db.getProject(opts.projectId)
     if (!project) throw new Error('未找到项目')
 
-    const overview = this.db.getOverview(project.id)
-    const sourceGaps = this.db.getSourceGaps(project.id, 'ALL')
-    const workItems = this.db.listWorkItems(project.id)
-    const convs = this.db.queryConversations({ projectId: project.id }).filter((c) => c.status === 'success')
-
-    const defaultFilename = `${project.name}_AI搜索诊断报告_${new Date().toISOString().slice(0, 10)}.html`
+    const cycle = opts.research && this.db.listBatches(project.id).find(b=>b.id===opts.batchId)
+    const defaultFilename = `${project.name.replace(/[\\/:*?"<>|]/g,'_')}_AI搜索诊断报告_${cycle?'第'+cycle.cycleNumber+'轮_':''}${new Date().toLocaleDateString('sv-SE')}.html`
     const saveRes = await dialog.showSaveDialog({
       title: '导出单文件离线诊断报告',
       defaultPath: defaultFilename,
@@ -79,6 +77,14 @@ export class ReportExporter {
       return { ok: false, canceled: true }
     }
 
+    if (opts.research) {
+      fs.writeFileSync(saveRes.filePath, diagnosis(this.db,opts), {encoding:'utf8',mode:0o600})
+      return {ok:true,filePath:saveRes.filePath}
+    }
+    const overview = this.db.getOverview(project.id)
+    const sourceGaps = this.db.getSourceGaps(project.id, 'ALL')
+    const workItems = this.db.listWorkItems(project.id)
+    const convs = this.db.queryConversations({ projectId: project.id }).filter((c) => c.status === 'success')
     const html = this.buildSingleFileHtml({
       opts,
       projectName: project.name,
@@ -90,7 +96,7 @@ export class ReportExporter {
       convs
     })
 
-    fs.writeFileSync(saveRes.filePath, html, 'utf8')
+    fs.writeFileSync(saveRes.filePath, html, {encoding:'utf8',mode:0o600})
     return { ok: true, filePath: saveRes.filePath }
   }
 
@@ -116,7 +122,7 @@ export class ReportExporter {
       '平台',
       '阶段',
       '测试问题',
-      '自然提及',
+      '提及（含点名）',
       '实际推荐',
       '推荐位次',
       '品牌误判',
@@ -220,9 +226,9 @@ export class ReportExporter {
 
   ${
     opts.includeOverview
-      ? `<div class="card"><h2>一、核心表现与多周期趋势</h2><p style="margin:0 0 14px; font-size:13.5px;">${esc(overview.headlineSummary)}</p>
+      ? `<div class="card"><h2>一、核心表现与多周期趋势</h2><p style="margin:0 0 14px; font-size:13.5px;">${esc(overview.latestSummary)}</p><p>${esc(overview.headlineSummary)}</p>
          <div class="kpis">
-           <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">自然提及率</div><div class="kpi-num">${esc(m.mentionRate)}</div><div style="font-size:12px;color:var(--muted);">${m.mentionedCount}/${m.total} 题 · 竞品 ${esc(overview.topCompetitorStats.mention)}</div></div>
+           <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">提及率（含点名）</div><div class="kpi-num">${esc(m.mentionRate)}</div><div style="font-size:12px;color:var(--muted);">${m.mentionedCount}/${m.total} 题 · 竞品 ${esc(overview.topCompetitorStats.mention)}</div></div>
            <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">实际推荐率</div><div class="kpi-num" style="color:var(--accent);">${esc(m.recommendRate)}</div><div style="font-size:12px;color:var(--muted);">${m.recommendedCount}/${m.total} 题 · 竞品 ${esc(overview.topCompetitorStats.recommend)}</div></div>
            <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">品牌误判率</div><div class="kpi-num" style="color:${m.misidCount ? 'var(--rose)' : 'var(--green)'};">${esc(m.misidRate)}</div><div style="font-size:12px;color:var(--muted);">${m.misidCount} 题出现混淆</div></div>
            <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">品牌信源引用率</div><div class="kpi-num">${esc(m.citeRate)}</div><div style="font-size:12px;color:var(--muted);">${m.citedCount}/${m.total} 题 · 竞品 ${esc(overview.topCompetitorStats.cite)}</div></div>
@@ -254,7 +260,7 @@ export class ReportExporter {
            .join('')}</tbody></table>
          ${
            sourceGaps.citationGaps.length
-             ? `<h3 style="font-size:13.5px;margin:18px 0 8px;">高权重信源缺口（${sourceGaps.citationGaps.length} 条）</h3>
+             ? `<h3 style="font-size:13.5px;margin:18px 0 8px;">待核实引用（${sourceGaps.citationGaps.length} 条）</h3>
                 <table><thead><tr><th>页面标题与域名</th><th>采信平台</th><th>缺口类型</th></tr></thead>
                 <tbody>${sourceGaps.citationGaps
                   .map(
@@ -277,7 +283,7 @@ export class ReportExporter {
                    (w) => `<div style="margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid var(--border);">
                <div><span class="tag tag-rose">${esc(w.priority)} · ${esc(w.tag)}</span> <strong style="font-size:14px; margin-left:6px;">${esc(w.title)}</strong></div>
                <div style="font-size:12.5px; color:var(--muted); margin:6px 0;">诊断依据：${esc(w.why)} ｜ 建议渠道：${esc(w.targetChannels)}</div>
-               ${w.draftArticle ? `<pre>${esc(w.draftArticle)}</pre>` : ''}
+               ${w.draftArticle ? `<pre>${esc(publication(w.draftArticle).text)}</pre>` : ''}
              </div>`
                  )
                  .join('')

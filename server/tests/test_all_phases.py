@@ -978,3 +978,26 @@ def test_structured_data_gsc_requirements(client):
     bench_resp = client.get(f"/benchmark/{sector_id}")
     assert bench_resp.status_code == 200
     assert '"license": "https://creativecommons.org/licenses/by/4.0/"' in bench_resp.text
+
+
+def test_regional_trends_cache(client, monkeypatch):
+    import trends
+    monkeypatch.setattr(trends, "_attempted", {})
+    calls = []
+
+    def feed(url, **kwargs):
+        calls.append(kwargs["params"])
+        return httpx.Response(200, request=httpx.Request("GET", url), content=(
+            b"<rss><channel><item><title>coffee</title></item>"
+            b"<item><title>coffee</title></item></channel></rss>"
+        ))
+
+    monkeypatch.setattr(trends.httpx, "get", feed)
+    assert client.get("/api/trends?geo=TW&days=1").json()["terms"] == ["coffee"]
+    assert client.get("/api/trends?geo=TW&days=7").json()["terms"] == ["coffee"]
+    assert calls == [{"geo": "TW"}]
+    assert client.get("/api/trends?geo=TW&days=5").status_code == 422
+    with db_module.get_conn() as conn:
+        conn.execute("UPDATE regional_queries SET seen=seen-172800")
+    assert client.get("/api/trends?geo=TW&days=1").status_code == 503
+    assert client.get("/api/trends?geo=TW&days=7").json()["terms"] == ["coffee"]

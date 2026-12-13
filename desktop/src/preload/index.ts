@@ -1,16 +1,33 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  ArchiveFilter, ArchiveRow, SearchEngine, SearchRun,
   ExportHtmlOptions,
   PatrolProgressEvent,
   PlatformKey,
   Project,
   PromptItem,
   ReportSettings,
+  PatrolSchedule,
   StartBatchOptions,
   WorkItem
 } from '../shared-types'
 
 const api = {
+  search: {
+    configured: (): Promise<string[]> => ipcRenderer.invoke('search:configured'),
+    key: (engine:SearchEngine,key:string):Promise<string[]> => ipcRenderer.invoke('search:key',engine,key),
+    run: (id:string,engine:SearchEngine,query:string):Promise<SearchRun> => ipcRenderer.invoke('search:run',id,engine,query),
+    recent: (id:string):Promise<SearchRun[]> => ipcRenderer.invoke('search:recent',id)
+  },
+  archive: {
+    list: (f:ArchiveFilter):Promise<{rows:ArchiveRow[],total:number,providers:string[],kinds:string[]}> => ipcRenderer.invoke('archive:list',f),
+    detail: (id:number):Promise<unknown> => ipcRenderer.invoke('archive:detail',id),
+    export: (f:ArchiveFilter):Promise<number|null> => ipcRenderer.invoke('archive:export',f)
+  },
+  schedule: {
+    get: (id: string): Promise<PatrolSchedule | undefined> => ipcRenderer.invoke('schedule:get', id),
+    set: (id: string, plan: PatrolSchedule | null) => ipcRenderer.invoke('schedule:set', id, plan)
+  },
   projects: {
     list: () => ipcRenderer.invoke('projects:list'),
     upsert: (proj: Partial<Project> & { name: string }) => ipcRenderer.invoke('projects:upsert', proj),
@@ -20,6 +37,9 @@ const api = {
     importBundle: () => ipcRenderer.invoke('projects:importBundle')
   },
   prompts: {
+    guides: (): Promise<{keywords: string[], topics: string[]}[]> => ipcRenderer.invoke('prompts:guides'),
+    trends: (geo: string, days: number): Promise<{terms: string[], updated: number}> =>
+      ipcRenderer.invoke('prompts:trends', geo, days),
     list: (projectId: string) => ipcRenderer.invoke('prompts:list', projectId),
     bulkUpsert: (projectId: string, items: Array<Partial<PromptItem> & { text: string }>) =>
       ipcRenderer.invoke('prompts:bulkUpsert', projectId, items),
@@ -74,14 +94,25 @@ const api = {
     listBatches: (projectId: string) => ipcRenderer.invoke('analytics:listBatches', projectId)
   },
   studio: {
+    readArticle:(projectId:string,url:string):Promise<{url:string;title:string;text:string}>=>ipcRenderer.invoke('studio:readArticle',projectId,url),
+    stopWriting:(workId:string)=>ipcRenderer.invoke('studio:stopWriting',workId),
+    onWriting:(cb:(event:import('../shared-types').CopyProgress)=>void)=>{
+      const listener=(_e:unknown,value:import('../shared-types').CopyProgress)=>cb(value)
+      ipcRenderer.on('studio:writing',listener)
+      return ()=>{ipcRenderer.removeListener('studio:writing',listener)}
+    },
+    advice: (request: import('../shared-types').AdviceRequest): Promise<import('../shared-types').AdviceResult> =>
+      ipcRenderer.invoke('studio:advice', request),
     listWorkItems: (projectId: string) => ipcRenderer.invoke('studio:listWorkItems', projectId),
     createWorkItem: (item: Partial<WorkItem> & { projectId: string; title: string; why: string }) =>
       ipcRenderer.invoke('studio:createWorkItem', item),
     deleteWorkItem: (workId: string) => ipcRenderer.invoke('studio:deleteWorkItem', workId),
     generateFromBatch: (projectId: string, batchId?: string) =>
       ipcRenderer.invoke('studio:generateFromBatch', projectId, batchId),
-    regenDraft: (workId: string, sellingPoints: string) =>
-      ipcRenderer.invoke('studio:regenDraft', workId, sellingPoints),
+    plan:(project:string,batch:string,mode:string,facts:string):Promise<{issue:string;title:string;table:string;method:string}>=>ipcRenderer.invoke('studio:plan',project,batch,mode,facts),
+    history:(id:string,field:import('../shared-types').DraftKey):Promise<import('../shared-types').Revision[]>=>ipcRenderer.invoke('studio:history',id,field),
+    restore:(id:string,field:import('../shared-types').DraftKey,version:number)=>ipcRenderer.invoke('studio:restore',id,field,version),
+    writeCopy:(id:string,input:import('../shared-types').CopyRequest)=>ipcRenderer.invoke('studio:writeCopy',id,input),
     updateWorkItem: (workId: string, patch: Partial<WorkItem>) =>
       ipcRenderer.invoke('studio:updateWorkItem', workId, patch)
   },

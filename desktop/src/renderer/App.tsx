@@ -13,6 +13,7 @@ import {
   ReportModal
 } from './components/Modals'
 import { OnboardingView } from './views/OnboardingView'
+import { BrandView } from './views/BrandView'
 import { OverviewView } from './views/OverviewView'
 import { DiagnosisView } from './views/DiagnosisView'
 import { StudioView } from './views/StudioView'
@@ -23,10 +24,12 @@ import { PlatformsView } from './views/PlatformsView'
 import { LlmView } from './views/LlmView'
 import { SettingsView } from './views/SettingsView'
 
-const PROJECT_REQUIRED_VIEWS = new Set(['overview', 'diagnosis', 'studio', 'prompts', 'vault'])
+import { SearchView, ArchiveView } from './views/Discovery'
+const PROJECT_REQUIRED_VIEWS = new Set(['brand', 'overview', 'diagnosis', 'studio', 'prompts', 'vault', 'search'])
 
 export const App: React.FC = () => {
-  const { initialized, currentView, projects, bootstrap, pushPatrolProgress } = useAppStore()
+  const { initialized, currentView, currentProjectId, projects, bootstrap, pushPatrolProgress } = useAppStore()
+  React.useLayoutEffect(()=>{document.querySelector('main')?.scrollTo(0,0)},[currentView])
 
   useEffect(() => {
     bootstrap()
@@ -47,13 +50,19 @@ export const App: React.FC = () => {
     }
     switch (currentView) {
       case 'overview':
-        return <OverviewView />
+        return <OverviewView key={currentProjectId} />
+      case 'brand':
+        return <BrandView key={currentProjectId} />
       case 'diagnosis':
         return <DiagnosisView />
       case 'studio':
         return <StudioView />
       case 'prompts':
         return <PromptsView />
+      case 'search':
+        return <SearchView key={currentProjectId} />
+      case 'archive':
+        return <ArchiveView />
       case 'vault':
         return <VaultView />
       case 'missions':

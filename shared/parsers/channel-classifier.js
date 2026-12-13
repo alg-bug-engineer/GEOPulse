@@ -5,7 +5,10 @@
 import { extractBaseDomain } from './citation-normalizer.js';
 
 export const CHANNEL_RULES = [
-  { channel: '抖音', format: '短视频实拍与口播', domains: ['douyin.com', 'iesdouyin.com'] },
+  { channel: '科技媒体', format: '实测对比与选购图文', domains: ['ithome.com','stdaily.com','c114.com.cn','chinaz.com','martech.zone','newrank.cn'] },
+  { channel: '云厂商开发者社区', format: '社区问答与售后讨论', domains: ['developer.volcengine.com','bbs.huaweicloud.com','developer.cloud.tencent.com','developer.aliyun.com'] },
+  { channel: '开发者工具库', format: '品牌官网与参数文档', domains: ['pypi.org','apify.com'] },
+  { channel: '抖音', format: '抖音类型未确认', domains: ['douyin.com', 'iesdouyin.com'] },
   { channel: '今日头条', format: '实测对比与选购图文', domains: ['toutiao.com', 'ixigua.com'] },
   { channel: '知乎', format: '社区问答与售后讨论', domains: ['zhihu.com', 'zhuanlan.zhihu.com'] },
   { channel: '小红书', format: '实测对比与选购图文', domains: ['xiaohongshu.com', 'xhslink.com'] },
@@ -59,8 +62,9 @@ export function classifyCitation(rawUrl, ownedDomains = []) {
     }
   }
 
+  if (channelCategory === '抖音' && /\/note\//.test(pathname)) contentFormat = '实测对比与选购图文';
   // 3. 依据 URL 路径特征微调内容形态
-  if (/(\/video\/|\/shorts\/)/.test(pathname) || matchesDomain(hostname, 'bilibili.com')) {
+  if (/(\/video\/|\/shorts\/|\/zvideo\/)/.test(pathname)) {
     contentFormat = '短视频实拍与口播';
   }
 

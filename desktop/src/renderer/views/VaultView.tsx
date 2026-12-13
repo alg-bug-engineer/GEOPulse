@@ -1,10 +1,12 @@
+import { useTablePage } from '../components/TablePage'
 import React, { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { StatusBadge } from '../components/Badges'
 
 export const VaultView: React.FC = () => {
-  const { conversations, overview, vaultFilter, currentProjectId, setVaultFilter, openConvDrawer, showToast } =
+  const { deleteConv, conversations, overview, vaultFilter, currentProjectId, setVaultFilter, openConvDrawer, showToast } =
     useAppStore()
+  const records = useTablePage(conversations, JSON.stringify([currentProjectId, vaultFilter]))
   const [searchInput, setSearchInput] = useState(vaultFilter.search)
 
   useEffect(() => {
@@ -125,9 +127,9 @@ export const VaultView: React.FC = () => {
       </div>
 
       {/* 问答表格 */}
-      <div className="rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-x-auto">
+      <div ref={records.scroll} className="rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 max-h-[max(200px,calc(100vh-365px))] overflow-auto overscroll-contain">
         <table className="w-full text-left border-collapse text-[12px]">
-          <thead>
+          <thead className="sticky top-0 z-10 bg-white dark:bg-zinc-900">
             <tr className="text-[11px] text-zinc-500 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60">
               <th className="py-2.5 px-3 font-medium">平台 / 阶段</th>
               <th className="py-2.5 px-3 font-medium">测试问题与摘要</th>
@@ -144,7 +146,7 @@ export const VaultView: React.FC = () => {
                 </td>
               </tr>
             ) : (
-              conversations.map((c) => (
+              records.rows.map((c) => (
                 <tr key={c.id} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40">
                   <td className="py-3 px-3 whitespace-nowrap">
                     <div className="font-medium">{c.platform}</div>
@@ -175,7 +177,8 @@ export const VaultView: React.FC = () => {
                     </div>
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap text-[11.5px]">
-                    <div className="font-mono">{(c.citations || []).length} 条外链</div>
+                    {c.platformKey==='doubao' && <div>{c.searchSummary || (c.fanoutQueries.length ? c.fanoutQueries.length+' 个检索词' : '未获取检索明细')}</div>}
+                    <div className="font-mono">引用 {c.citations?.filter(x => x.citeType === 'cited').length || 0} · 仅检索 {c.citations?.filter(x => x.citeType === 'retrieved_only').length || 0}</div>
                     <div className="text-[10.5px] text-zinc-400 truncate max-w-[140px]">
                       {c.competitorsFound?.length ? `竞品: ${c.competitorsFound.join('、')}` : '无竞品词'}
                     </div>
@@ -187,6 +190,11 @@ export const VaultView: React.FC = () => {
                     >
                       查看与复核
                     </button>
+                    <button className="ml-2 text-rose-600 hover:underline" onClick={async e => {
+                      e.stopPropagation()
+                      if (!window.confirm(`删除「${c.platform}」的这条回答和引用？删除后无法恢复。\n${c.promptText}`)) return
+                      try { await deleteConv(c.id) } catch { showToast('删除失败，请重试', 'error') }
+                    }}>删除</button>
                   </td>
                 </tr>
               ))
@@ -194,6 +202,7 @@ export const VaultView: React.FC = () => {
           </tbody>
         </table>
       </div>
+          {records.footer}
     </div>
   )
 }

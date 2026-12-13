@@ -4,6 +4,7 @@ import re
 import secrets
 from typing import Literal
 from assessment import record_key
+from trends import router as trends_router
 import time
 from contextlib import asynccontextmanager
 from functools import lru_cache, partial
@@ -127,6 +128,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="BrandCiteLab API", version="2.2.0", docs_url=None, redoc_url=None, lifespan=lifespan)
+app.include_router(trends_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_ALLOWED_ORIGINS,

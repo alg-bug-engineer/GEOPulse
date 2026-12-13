@@ -22,17 +22,18 @@ export function buildFetchSseObserverScript(sseUrlPatterns: string[]): string {
             try {
               const reader = cloned.body.getReader();
               const decoder = new TextDecoder('utf-8');
+              const bodies = window.__GP_SSE_BODIES__;
+              const index = bodies.push('') - 1;
               let acc = '';
               while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
                 acc += decoder.decode(value, { stream: true });
-                if (acc.length > 4 * 1024 * 1024) break;
+                bodies[index] = acc;
+                if (acc.length > 16 * 1024 * 1024) { acc += '\\n[超过 16 MiB，已截断]'; void reader.cancel(); break; }
               }
               acc += decoder.decode();
-              if (acc && Array.isArray(window.__GP_SSE_BODIES__)) {
-                window.__GP_SSE_BODIES__.push(acc);
-              }
+              bodies[index] = acc;
             } catch {}
           })();
         }
@@ -159,7 +160,7 @@ export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: st
     const doubaoMarker = '[data-testid="message_action_copy"]';
     const doubaoAuxiliary = '[data-testid="send_message"],[data-testid*="think"],[data-testid*="reason"],[data-testid*="suggest"],[class*="thinking"],[class*="think-"],[class*="reasoning"],[class*="suggest"]';
     const doubaoExcluded = doubaoAuxiliary + ',[data-testid*="message_action"],[class*="copy-btn"],[class*="copy-button"],[aria-hidden="true"],[hidden],details:not([open]),nav,aside,[role="navigation"],script,style,svg';
-    const doubaoSourceCards = '[data-testid*="source_card"],[data-testid*="reference_card"],:is(article,section,div,li)[data-url]';
+    const doubaoSourceCards = '[data-testid*="source_card"],[data-testid*="reference_card"],[data-testid*="video_card"],[data-testid*="video-card"],[data-video-url],:is(article,section,div,li)[data-url]';
     const doubaoNonText = doubaoExcluded + ',' + doubaoSourceCards;
 
     const rendered = (el) => {
@@ -319,6 +320,17 @@ export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: st
       for (const chip of latestNode.querySelectorAll('[data-copy-href],[data-url]')) {
         if (keep(chip)) add(chip.dataset.copyHref || chip.dataset.url, chip.dataset.copyLabel || chip.title || chip.innerText);
       }
+      if (bodyBlocks) {
+        for(const card of latestNode.querySelectorAll('[data-video-url],[data-share-url],[data-href]')){
+          if(!keep(card))continue;
+          const raw = card.dataset.videoUrl || card.dataset.shareUrl || card.dataset.href;
+          try{
+            const host=new URL(raw).hostname;
+            if(['douyin.com','iesdouyin.com','bilibili.com'].some(d=>host===d||host.endsWith('.'+d)))
+              add(raw,card.title||card.innerText);
+          }catch{}
+        }
+      }
       const scope = latestNode.closest('[data-testid="receive_message"], [data-message-author-role="assistant"]') || latestNode;
       for (const a of scope.querySelectorAll("a[href^='http']")) {
         if (keep(a) && (!bodyBlocks || a.closest(doubaoSourceCards) || bodyBlocks.some((b) => b.contains(a)))) {
@@ -440,16 +452,18 @@ export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: st
         continue;
       }
       const complete = blocks ? doubaoComplete(latestNode) : currentText.length > 8;
-      if (complete && currentText === lastText && !isGenerating) {
+      const progressOnly = currentText.length < 100 && /^(我先|让我先|我来先|正在)(联网|查询|核对|搜索|检索|查一查|查一下)/.test(currentText.trim()) && !/[。！？][^\\s]/.test(currentText.trim());
+      if (complete && !progressOnly && currentText === lastText && !isGenerating) {
         if (!stableSince) stableSince = Date.now();
         if (Date.now() - stableSince >= 4500) {
           return {
             ok: true,
             data: {
+              searchSummary: blocks ? latestNode.innerText.match(/搜索\\s*\\d+\\s*个关键词[，,]\\s*参考\\s*\\d+\\s*篇资料/)?.[0] : undefined,
               answer: currentText,
               citations: mergeCitations(latestNode, blocks),
               conversationUrl: getConversationUrl(),
-              fetchSseBodies: Array.isArray(window.__GP_SSE_BODIES__) ? window.__GP_SSE_BODIES__.slice(-3) : []
+              fetchSseBodies: Array.isArray(window.__GP_SSE_BODIES__) ? window.__GP_SSE_BODIES__.slice() : []
             }
           };
         }
@@ -459,6 +473,6 @@ export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: st
       }
     }
 
-    return { ok: false, code: 'RESPONSE_TIMEOUT', error: adapter.name + ' 等待回答超时' };
+    return { ok: false, code: 'RESPONSE_TIMEOUT', error: adapter.name + ' 等待回答超时', data: {partialAnswer:lastText, fetchSseBodies:window.__GP_SSE_BODIES__ || []} };
   })()`
 }

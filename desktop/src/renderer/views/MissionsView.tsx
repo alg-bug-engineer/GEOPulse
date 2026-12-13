@@ -1,3 +1,4 @@
+import type { PatrolSchedule } from '../../shared-types'
 import React, { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 
@@ -10,8 +11,22 @@ const BATCH_STATUS_LABEL: Record<string, { label: string; cls: string }> = {
 }
 
 export const MissionsView: React.FC = () => {
-  const { batches, patrolProgress, patrolLogs, currentProjectId, refreshProjectData, setModalOpen, showToast } =
+  const { setView, batches, patrolProgress: globalProgress, patrolLogs: globalLogs, currentProjectId, refreshProjectData, setModalOpen, showToast } =
     useAppStore()
+  const [plan, setPlan] = useState<PatrolSchedule>()
+  const modalOpen = useAppStore(s => s.patrolModalOpen)
+  useEffect(() => {
+    if (modalOpen) return
+    let live = true
+    setPlan(undefined)
+    const refresh = () => window.geopulse.schedule.get(currentProjectId).then(value => {
+      if (live) setPlan(value)
+    })
+    void refresh()
+    const timer = setInterval(refresh, 15000)
+    return () => { live = false; clearInterval(timer) }
+  }, [currentProjectId, modalOpen])
+  const patrolProgress = globalProgress?.projectId === currentProjectId ? globalProgress : null
   const [selectedBatchId, setSelectedBatchId] = useState('')
 
   useEffect(() => {
@@ -20,10 +35,11 @@ export const MissionsView: React.FC = () => {
     } else if (batches.length > 0 && (!selectedBatchId || !batches.some((b) => b.id === selectedBatchId))) {
       setSelectedBatchId(batches[0].id)
     }
-  }, [batches, patrolProgress?.batchId])
+  }, [patrolProgress?.batchId, currentProjectId])
 
-  const activeBatch = batches.find((b) => b.id === selectedBatchId) || batches[0] || null
+  const activeBatch = batches.find((b) => b.id === selectedBatchId) || (patrolProgress ? null : batches[0]) || null
   const isLiveBatch = Boolean(patrolProgress && (!activeBatch || patrolProgress.batchId === activeBatch.id))
+  const patrolLogs = isLiveBatch ? globalLogs : []
   const isRunning = patrolProgress?.status === 'running'
   const isPaused = patrolProgress?.status === 'paused'
 
@@ -39,11 +55,20 @@ export const MissionsView: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {plan && <div className="rounded-lg border border-zinc-200 dark:border-zinc-700 p-3 text-xs">
+        定时检测 · {plan.weekday < 0 ? '每天' : '每周' + '日一二三四五六'[plan.weekday]} {plan.time} · {plan.options.platforms.join(' / ')}
+        {plan.result && <span>　上次执行 {plan.last} · {plan.result}</span>}
+        <button className="ml-4 text-rose-600" onClick={async () => {
+          await window.geopulse.schedule.set(currentProjectId, null)
+          setPlan(undefined)
+        }}>取消定时</button>
+      </div>}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-[17px] font-semibold tracking-tight">后台采集任务队列</h1>
+          <h1 className="text-[17px] font-semibold tracking-tight">采集任务</h1>
           <p className="text-[12px] text-zinc-500 mt-0.5">
-            独立离屏 Partition 静默执行（CDP + fetch 双通道 SSE 拦截），每完成一题即时落库，支持断点续跑与缺项精准补采。
+            每完成一题就能查看回答。检测时请保持应用运行。
+            <button className="text-accent underline" onClick={() => setView('vault')}>查看问答记录 →</button>
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -58,7 +83,12 @@ export const MissionsView: React.FC = () => {
               暂停队列
             </button>
           )}
-          {isPaused && (
+          {isPaused && patrolProgress?.captchaAccountId && (
+            <button className="text-xs text-rose-600" onClick={() => setModalOpen('captcha', true)}>
+              处理 {patrolProgress.captchaPlatform} 登录或验证
+            </button>
+          )}
+          {isPaused && !patrolProgress?.captchaAccountId && (
             <button
               onClick={async () => {
                 await window.geopulse.patrol.resume()
@@ -82,7 +112,7 @@ export const MissionsView: React.FC = () => {
               中止任务
             </button>
           )}
-          {!isRunning && !isPaused && (patrolProgress?.missingCount || 0) > 0 && (
+          {isLiveBatch && patrolProgress?.status === 'partial' && (patrolProgress?.missingCount || 0) > 0 && (
             <button
               onClick={async () => {
                 await window.geopulse.patrol.retryMissing()
@@ -157,7 +187,7 @@ export const MissionsView: React.FC = () => {
             <div className="p-4 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
               <div className="flex items-center justify-between text-[12.5px]">
                 <div className="font-semibold">
-                  {activeBatch ? `第 ${activeBatch.cycleNumber} 轮 · 进度 ${doneTasks}/${totalTasks} (${pct}%)` : '实时队列'}
+                  {activeBatch ? `第 ${activeBatch.cycleNumber} 轮 · 进度 ${doneTasks}/${totalTasks} (${pct}%)` : `实时进度 ${doneTasks}/${totalTasks}`}
                 </div>
                 {activeBatch && (
                   <span
@@ -229,12 +259,12 @@ export const MissionsView: React.FC = () => {
             {/* 实时采集终端日志 */}
             <div className="rounded-lg bg-zinc-950 border border-zinc-800 overflow-hidden">
               <div className="px-4 py-2.5 border-b border-zinc-800 flex items-center justify-between text-[11.5px] text-zinc-400">
-                <span>实时 CDP / 网络采集日志</span>
+                <span>检测动态</span>
                 <span className="font-mono">{patrolLogs.length} 条记录</span>
               </div>
               <div className="p-3 max-h-[240px] overflow-y-auto font-mono text-[11px] space-y-1">
                 {patrolLogs.length === 0 ? (
-                  <div className="text-zinc-500">等待调度任务启动日志输出...</div>
+                  <div className="text-zinc-500">本轮暂无检测动态</div>
                 ) : (
                   patrolLogs.map((log, i) => (
                     <div

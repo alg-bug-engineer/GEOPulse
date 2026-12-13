@@ -1,6 +1,8 @@
+import { readableTitle } from '../../../../shared/metrics/coverage.js'
+import { availableParallelism, totalmem } from 'node:os'
 import { BrowserWindow, Notification, session } from 'electron'
 import defaultRules from '../../../../shared/adapters/default-rules.json'
-import { createDoubaoSseParser } from '../../../../shared/adapters/doubao-sse-parser.js'
+import { createDoubaoSseParser, doubaoSearch } from '../../../../shared/adapters/doubao-sse-parser.js'
 import { dedupeCitations, normalizeCitationUrl } from '../../../../shared/parsers/citation-normalizer.js'
 import { classifyCitation } from '../../../../shared/parsers/channel-classifier.js'
 import { heuristicEvaluateAnswer } from '../../../../shared/metrics/four-dim-scorer.js'
@@ -52,6 +54,17 @@ function extractUrlsFromRawSse(rawBody: string, pageHost: string): Array<{ url: 
   return out
 }
 
+// Only retain bounded event data. Ignore ordinary JSON responses and sensitive lines.
+export function streamExcerpt(bodies: string[]): string {
+  for (const body of [...bodies].reverse()) {
+    const events = body.slice(0, 256000).split(/\r?\n/)
+      .filter(line => /^data:\s*[{[]/.test(line) &&
+        !/authorization|bearer\s|cookie|token|password|api[_-]?key|signature|session[_-]?id|sk-[\w-]{12,}/i.test(line))
+    if (events.length) return events.join('\n').slice(0, 8192)
+  }
+  return ''
+}
+
 export class PatrolEngine {
   private readonly db: VaultDatabase
   private readonly llmRouter: LlmRouter
@@ -66,6 +79,7 @@ export class PatrolEngine {
   private autoAnalyze = true
 
   private readonly workerWindows = new Map<string, BrowserWindow>()
+  private concurrency = 1
   private readonly loginWindows = new Map<string, BrowserWindow>()
   private readonly accountCompletedCounts = new Map<string, number>()
 
@@ -109,7 +123,7 @@ export class PatrolEngine {
     return this.db.listAccounts()
   }
 
-  async openLoginWindow(accountId: string): Promise<{ ok: boolean }> {
+  async openLoginWindow(accountId: string) {
     const acc = this.db.getAccount(accountId)
     if (!acc) throw new Error('未找到账号配置')
     const rule = this.getRules()[acc.platform]
@@ -119,7 +133,7 @@ export class PatrolEngine {
     if (existing && !existing.isDestroyed()) {
       existing.show()
       existing.focus()
-      return { ok: true }
+      return { ok: true, status: 'open' }
     }
 
     await this.configurePartitionProxy(acc)
@@ -135,13 +149,14 @@ export class PatrolEngine {
       }
     })
     this.loginWindows.set(accountId, win)
-    win.loadURL(rule.url, { userAgent: CHROME_MAC_UA }).catch(() => {})
+    const loginUrl = acc.platform === 'chatgpt' ? 'https://chatgpt.com/auth/login' : rule.url
+    win.loadURL(loginUrl, { userAgent: CHROME_MAC_UA }).catch(() => {})
 
-    win.on('closed', () => {
-      this.loginWindows.delete(accountId)
-      void this.checkSessions([accountId])
-    })
-    return { ok: true }
+    await new Promise<void>((resolve) => win.once('closed', resolve))
+    this.loginWindows.delete(accountId)
+    if (!this.db.db.open) return { ok: false, status: 'unknown' }
+    const accounts = await this.checkSessions([accountId])
+    return { ok: true, status: accounts.find(a => a.id === accountId)?.status || 'unknown' }
   }
 
   async checkSessions(accountIds?: string[]): Promise<Account[]> {
@@ -169,12 +184,21 @@ export class PatrolEngine {
         await this.safeLoadUrl(probeWin, rule.url, 15000)
         await this.sleep(1200)
         const origin = new URL(rule.url).origin
-        const status = (await probeWin.webContents.executeJavaScript(buildSessionInspectScript(origin))) as string
+        const inspect = buildSessionInspectScript(origin)
+        let status = await probeWin.webContents.executeJavaScript(inspect)
+        for (let retry = 0; retry < 3 && (status === 'unknown' || status === 'composer'); retry++) {
+          await this.sleep(800)
+          status = await probeWin.webContents.executeJavaScript(inspect)
+        }
         if (status === 'ready') {
           this.db.updateAccountStatus(acc.id, 'ready')
         } else if (status === 'login' || status === 'guest') {
           this.db.updateAccountStatus(acc.id, 'need_login')
         } else {
+          if (acc.platform === 'chatgpt') {
+            this.db.updateAccountStatus(acc.id, 'unknown')
+            continue
+          }
           const cookies = await session.fromPartition(acc.partitionId).cookies.get({ domain: rule.host })
           const hasAuthCookie = cookies.some(
             (c) => /(session|token|uid|sid|auth|login|ticket|passport|user|jwt)/i.test(c.name) && c.value.length > 6
@@ -191,26 +215,49 @@ export class PatrolEngine {
     return this.db.listAccounts()
   }
 
+  deleteProject(id: string) {
+    const active = this.activeProjectId === id
+    if (active && (this.running || (this.paused && !this.aborted))) {
+      throw Error('该项目正在检测或暂停中，请先到「采集任务」中止检测')
+    }
+    const result = this.db.deleteProject(id)
+    if (active) {
+      this.activeProjectId = null
+      this.activeBatchId = null
+      this.activeTasks = []
+    }
+    return result
+  }
+
   getLatestProgress(): PatrolProgressEvent | null {
     if (!this.activeBatchId || !this.activeProjectId) return null
     return this.buildProgressEvent()
   }
 
   async startBatch(opts: StartBatchOptions): Promise<PatrolProgressEvent> {
-    if (this.running) {
-      throw new Error('已有检测任务正在后台运行，请先暂停或中止当前任务')
+    if (this.running || (this.paused && !this.aborted)) {
+      throw new Error('已有检测任务正在后台运行，请等待当前任务结束或中止')
     }
     const project = this.db.getProject(opts.projectId)
     if (!project) throw new Error('未找到目标项目')
 
     let prompts = this.db.listPrompts(opts.projectId).filter((p) => p.enabled)
+    if (opts.promptScope === 'fixed') {
+      if (!opts.sample?.length) throw Error('未选择固定问题')
+      const enabled = new Map(prompts.map(p => [p.id,p]))
+      prompts = opts.sample.map(({id,text}) => {
+        const p = enabled.get(id)
+        if (!p || p.text !== text) throw Error('固定问题已修改、删除或停用，请重新选择检测范围')
+        return p
+      })
+    }
+    // Query results are newest first. Never let a positive on one platform hide another.
+    const previous = new Map<string, boolean>()
     if (opts.promptScope === 'only_unrecommended') {
-      const convs = this.db.queryConversations({ projectId: opts.projectId })
-      const recPromptIds = new Set(
-        convs.filter((c) => c.status === 'success' && c.recommended && !c.misidentified).map((c) => c.promptId)
-      )
-      const filtered = prompts.filter((p) => !recPromptIds.has(p.id))
-      if (filtered.length > 0) prompts = filtered
+      for (const row of this.db.queryConversations({ projectId: opts.projectId })) {
+        const key = JSON.stringify([row.platformKey, row.promptId, row.promptText])
+        if (!previous.has(key)) previous.set(key, row.status === 'success' && row.recommended && !row.misidentified)
+      }
     }
     if (prompts.length === 0) {
       throw new Error('当前项目没有已启用的测试问题，请先在「测试问题库」启用或添加问题')
@@ -220,11 +267,12 @@ export class PatrolEngine {
     const rules = this.getRules()
     const tasks: QueuedTask[] = []
 
-    for (const pKey of opts.platforms) {
-      const platAccounts = accounts.filter((a) => a.platform === pKey)
+    for (const pKey of new Set(opts.platforms)) {
+      const platAccounts = accounts.filter((a) => a.platform === pKey && a.status === 'ready')
       const rule = rules[pKey]
-      if (!rule || platAccounts.length === 0) continue
+      if (!rule || !platAccounts.length) throw Error(`${rule?.name || pKey} 尚未登录，请在「平台账号」完成登录`)
       prompts.forEach((prompt, idx) => {
+        if (previous.get(JSON.stringify([pKey, prompt.id, prompt.text]))) return
         const account = platAccounts[idx % platAccounts.length]
         tasks.push({
           platformKey: pKey,
@@ -236,6 +284,7 @@ export class PatrolEngine {
       })
     }
 
+    if (!tasks.length && previous.size && opts.platforms.length) throw Error('所选平台的启用问题均已获推荐，无需复测')
     if (tasks.length === 0) {
       throw new Error('所选平台尚未配置可用账号沙箱，请先前往「平台账号」新增并登录账号')
     }
@@ -243,20 +292,21 @@ export class PatrolEngine {
     const batch = this.db.createBatch(opts.projectId, tasks.length, opts.autoAnalyze)
     this.activeBatchId = batch.id
     this.activeProjectId = opts.projectId
+    const auto = Math.max(1, Math.min(4, Math.floor(totalmem() / 2 ** 32), Math.floor(availableParallelism() / 2)))
+    this.concurrency = Math.max(1, Math.min(6, Math.floor(opts.concurrency || auto), new Set(tasks.map(t => t.platformKey)).size))
     this.activeTasks = tasks
     this.autoAnalyze = opts.autoAnalyze
     this.paused = false
     this.aborted = false
     this.running = true
 
-    this.emitWithLog('info', `已启动后台采集批次 #${batch.cycleNumber}（共 ${tasks.length} 个任务）`)
+    this.emitWithLog('info', `已启动后台采集批次 #${batch.cycleNumber}（共 ${tasks.length} 个任务，最多同时运行 ${this.concurrency} 个平台）`)
     void this.runQueueLoop(project)
     return this.buildProgressEvent()
   }
 
   pause(): PatrolProgressEvent | null {
     this.paused = true
-    this.running = false
     if (this.activeBatchId) {
       this.db.updateBatch(this.activeBatchId, { status: 'paused' })
     }
@@ -267,7 +317,6 @@ export class PatrolEngine {
   stop(): PatrolProgressEvent | null {
     this.aborted = true
     this.paused = true
-    this.running = false
     if (this.activeBatchId) {
       const doneCount = this.activeTasks.filter((t) => t.status === 'done').length
       const failCount = this.activeTasks.filter((t) => t.status === 'failed').length
@@ -283,6 +332,13 @@ export class PatrolEngine {
   }
 
   resume(): PatrolProgressEvent | null {
+    if (this.aborted || !this.paused || this.activeTasks.some(t => t.status === 'captcha')) return this.getLatestProgress()
+    if (this.running) {
+      this.paused = false
+      this.db.updateBatch(this.activeBatchId!, { status: 'running' })
+      this.emitWithLog('info', '已恢复检测')
+      return this.getLatestProgress()
+    }
     if (!this.activeBatchId || !this.activeProjectId) return null
     const project = this.db.getProject(this.activeProjectId)
     if (!project) return null
@@ -298,6 +354,7 @@ export class PatrolEngine {
   }
 
   retryMissing(): PatrolProgressEvent | null {
+    if (this.running || this.paused) return this.getLatestProgress()
     if (!this.activeBatchId || !this.activeProjectId) return null
     const project = this.db.getProject(this.activeProjectId)
     if (!project) return null
@@ -390,7 +447,7 @@ export class PatrolEngine {
     return win
   }
 
-  private persistFailedTask(project: Project, task: QueuedTask, code: string, reason: string, url: string): void {
+  private persistFailedTask(project: Project, task: QueuedTask, code: string, reason: string, url: string): string {
     const convId = `conv_fail_${task.platformKey}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`
     this.db.saveConversationResult(
       {
@@ -425,13 +482,15 @@ export class PatrolEngine {
       },
       []
     )
+    return convId
   }
 
   private async runQueueLoop(project: Project): Promise<void> {
     const rules = this.getRules()
-    try {
-      for (let idx = 0; idx < this.activeTasks.length; idx++) {
-        const task = this.activeTasks[idx]
+    const platforms = [...new Set(this.activeTasks.map(t => t.platformKey))]
+    const runPlatform = async (key: string) => {
+      const tasks = this.activeTasks.filter(t => t.platformKey === key)
+      for (const [idx, task] of tasks.entries()) {
         if (this.paused || this.aborted) break
         if (task.status !== 'pending') continue
 
@@ -441,13 +500,20 @@ export class PatrolEngine {
           continue
         }
 
+        const finish = this.db.archive.begin(
+          {project:project.id, batch:this.activeBatchId!, provider:task.platformLabel, kind:'网页问答'},
+          {prompt:task.prompt, accountId:task.account.id, platform:task.platformKey, autoAnalyze:this.autoAnalyze}
+        )
+        let capture: {collect: () => Promise<string[]>} | undefined
+        let observed: Record<string,unknown> = {}
         try {
+          this.emitWithLog('info', `[${task.platformLabel}] 正在提问 · ${task.prompt.text.slice(0, 40)}`)
           const win = await this.getOrCreateWorker(task.account)
           const ssePatterns = rule.sseUrlPatterns || []
-          const cdpCapture = this.attachCdpSseCapture(win, ssePatterns)
 
           await this.safeLoadUrl(win, rule.url, 18000)
           await this.sleep(1000)
+          capture = this.attachCdpSseCapture(win, ssePatterns)
           await win.webContents.executeJavaScript(buildFetchSseObserverScript(ssePatterns)).catch(() => {})
 
           const execResult = (await win.webContents.executeJavaScript(
@@ -460,15 +526,19 @@ export class PatrolEngine {
               answer: string
               citations: Array<{ url: string; title: string }>
               conversationUrl: string
+              searchSummary?: string
               fetchSseBodies?: string[]
             }
           }
 
-          const cdpBodies = await cdpCapture.collect()
+          const cdpBodies = await capture.collect()
+          capture = undefined
+          observed = {page:execResult, cdpBodies}
           const allSseBodies = [...cdpBodies, ...(execResult.data?.fetchSseBodies || [])].filter(Boolean)
 
           if (!execResult.ok) {
             if (execResult.code === 'CAPTCHA_REQUIRED' || execResult.code === 'LOGIN_REQUIRED') {
+              finish('待验证', observed)
               task.status = 'captcha'
               task.errorCode = execResult.code
               this.db.updateAccountStatus(task.account.id, 'captcha_required')
@@ -484,13 +554,14 @@ export class PatrolEngine {
             }
             task.status = 'failed'
             task.errorCode = execResult.code || 'CAPTURE_FAILED'
-            this.persistFailedTask(
+            const failedId = this.persistFailedTask(
               project,
               task,
               task.errorCode,
               execResult.error || '采集失败',
               rule.url
             )
+            finish('失败', observed, failedId)
             this.updateBatchCounters()
             this.emitWithLog('err', `[${task.platformLabel}] 采集失败：${execResult.error || '未知错误'}`)
             continue
@@ -505,6 +576,7 @@ export class PatrolEngine {
             pageHost = rule.host
           }
 
+          let searchSummary = execResult.data?.searchSummary || ''
           let sseAnswer = ''
           let sseThinking = ''
           let sseFanout: string[] = []
@@ -522,14 +594,25 @@ export class PatrolEngine {
                 break
               }
             }
+            const search = doubaoSearch(allSseBodies)
+            searchSummary ||= search.summary
+            sseFanout = [...new Set([...search.queries, ...sseFanout])]
+            sseRetrievedUrls = [...search.sources, ...sseRetrievedUrls]
           } else if (allSseBodies.length > 0) {
             sseRetrievedUrls = extractUrlsFromRawSse(allSseBodies.join('\n'), pageHost)
           }
 
           const finalAnswer = sseAnswer && sseAnswer.length >= domAnswer.length * 0.85 ? sseAnswer : domAnswer
-          const captureMethod = sseAnswer ? 'sse+dom_merged' : 'dom_markdown'
+          const captureMethod = sseAnswer || sseFanout.length || sseRetrievedUrls.length ? 'sse+dom_merged' : 'dom_markdown'
 
           const domCites = dedupeCitations(execResult.data?.citations || [], pageHost)
+          if (task.platformKey === 'doubao') {
+            const titles = new Map(dedupeCitations(sseRetrievedUrls,pageHost).map(c=>[c.url,c.title]))
+            for (const c of domCites) {
+              const title = titles.get(c.url)
+              if (!readableTitle(c.title) && readableTitle(title)) c.title = title
+            }
+          }
           const retrievedOnly = dedupeCitations(
             sseRetrievedUrls.map((u) => ({ ...u, citeType: 'retrieved_only' })),
             pageHost
@@ -568,7 +651,7 @@ export class PatrolEngine {
                 finalAnswer,
                 task.prompt.text,
                 project,
-                citationRows
+                citationRows, convId
               )
             } catch {
               // Keep heuristic result
@@ -592,8 +675,9 @@ export class PatrolEngine {
               conversationUrl: convUrl,
               answerMarkdown: finalAnswer,
               thinkingText: sseThinking,
+              searchSummary,
               fanoutQueries: sseFanout,
-              rawSseExcerpt: '',
+              rawSseExcerpt: streamExcerpt(allSseBodies),
               mentioned: evalResult.mentioned,
               recommended: evalResult.recommended,
               misidentified: evalResult.misidentified,
@@ -609,6 +693,7 @@ export class PatrolEngine {
             citationRows
           )
 
+          finish('成功', {...observed, finalAnswer, captureMethod, citationRows, sseFanout, evaluation:evalResult}, convId)
           task.status = 'done'
           this.accountCompletedCounts.set(
             task.account.id,
@@ -622,7 +707,7 @@ export class PatrolEngine {
             `[${task.platformLabel}] 完成「${task.prompt.text.slice(0, 18)}…」(${captureMethod}) · 外链 ${domCites.length} 条`
           )
 
-          const hasMorePending = this.activeTasks.slice(idx + 1).some((t) => t.status === 'pending')
+          const hasMorePending = tasks.slice(idx + 1).some((t) => t.status === 'pending')
           if (hasMorePending && !this.paused && !this.aborted) {
             const delay =
               task.account.minDelayMs +
@@ -632,12 +717,32 @@ export class PatrolEngine {
         } catch (err) {
           task.status = 'failed'
           const msg = err instanceof Error ? err.message : String(err)
-          this.persistFailedTask(project, task, 'WORKER_EXCEPTION', msg, rule.url)
+          if (capture) observed.cdpBodies = await capture.collect().catch(() => [])
+          const failedId = this.persistFailedTask(project, task, 'WORKER_EXCEPTION', msg, rule.url)
+          finish('异常', {...observed, error:msg}, failedId)
           this.updateBatchCounters()
           this.emitWithLog('err', `[${task.platformLabel}] 异常：${msg}`)
         }
       }
+    }
+    const worker = async () => {
+      while (!this.paused && !this.aborted) {
+        const key = platforms.shift()
+        if (!key) return
+        await runPlatform(key)
+      }
+    }
+    try {
+      const results = await Promise.allSettled(Array.from({ length: this.concurrency }, worker))
+      if (results.some(r => r.status === 'rejected')) {
+        this.paused = true
+        this.emitWithLog('err', '保存检测结果失败，请检查本地存储后恢复')
+      }
     } finally {
+      if (!this.paused && !this.aborted && this.activeTasks.some(t => t.status === 'pending')) {
+        void this.runQueueLoop(project)
+        return
+      }
       this.running = false
       if (this.activeBatchId) {
         const hasPending = this.activeTasks.some((t) => t.status === 'pending' || t.status === 'captcha')
@@ -788,6 +893,8 @@ export class PatrolEngine {
         captchaPlatform = t.platformLabel
         row.state = '待验证'
         row.detail = '等待前台完成安全验证'
+      } else if (row.state === '待验证') {
+        continue
       } else if (row.done === row.total) {
         row.state = '已完成'
         row.detail = '已完成全部采集与归因分析'

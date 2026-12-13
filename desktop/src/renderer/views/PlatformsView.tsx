@@ -26,6 +26,7 @@ const STATUS_STYLE: Record<string, { label: string; cls: string }> = {
 
 export const PlatformsView: React.FC = () => {
   const { accounts, setModalOpen, refreshGlobalMeta, showToast } = useAppStore()
+  const [waiting, setWaiting] = useState('')
   const [checking, setChecking] = useState(false)
   const [initBusy, setInitBusy] = useState(false)
 
@@ -88,6 +89,13 @@ export const PlatformsView: React.FC = () => {
         </div>
       </div>
 
+      {accounts.some(a => a.platform === 'chatgpt') && (
+        <div className="rounded-lg border border-zinc-200 dark:border-zinc-700 p-3 text-xs leading-6">
+          <b>ChatGPT 登录</b>　使用注册时的登录方式。邮箱账号可直接在登录窗口输入邮箱。Google 可能拒绝应用内登录。
+          <button className="text-accent underline" onClick={() => window.geopulse.app.openExternal('https://chatgpt.com/auth/login')}>在系统浏览器登录</button>
+          <div className="text-zinc-500">浏览器登录可配合 Chrome 扩展使用，无法同步到桌面检测。桌面登录成功后请关闭登录窗口，系统会自动检查。</div>
+        </div>
+      )}
       {accounts.length === 0 ? (
         <div className="p-10 rounded-lg bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 text-center space-y-3">
           <div className="text-[13.5px] font-semibold">尚未配置任何 AI 平台采集账号</div>
@@ -153,18 +161,24 @@ export const PlatformsView: React.FC = () => {
                   ) : (
                     <button
                       onClick={async () => {
-                        const res = await window.geopulse.accounts.openLoginWindow(acc.id)
-                        await refreshGlobalMeta()
-                        showToast(
-                          res.status === 'ready'
-                            ? `${acc.platformLabel} 登录态已确认就绪`
-                            : `登录窗口已关闭，当前状态：${res.status}`,
-                          res.status === 'ready' ? 'success' : 'info'
-                        )
+                        setWaiting(acc.id)
+                        try {
+                          const res = await window.geopulse.accounts.openLoginWindow(acc.id)
+                          if (res.status === 'open') return
+                          await refreshGlobalMeta()
+                          showToast(
+                            res.status === 'ready'
+                              ? `${acc.platformLabel} 登录态已确认就绪`
+                              : `未确认登录 · ${STATUS_STYLE[res.status]?.label || '请重试'}`,
+                            res.status === 'ready' ? 'success' : 'info'
+                          )
+                        } catch { showToast('登录检查失败，请重试', 'error') }
+                        finally { setWaiting('') }
                       }}
+                      disabled={!!waiting}
                       className="h-7 px-3 rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11.5px] font-medium cursor-pointer"
                     >
-                      登录 / 验证
+                      {waiting === acc.id ? '等待登录并自动检查…' : '登录 / 验证'}
                     </button>
                   )}
                   <div className="flex items-center gap-1.5">

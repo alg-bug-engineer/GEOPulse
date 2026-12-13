@@ -1,3 +1,4 @@
+import { Brief } from './Brief'
 import React from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { StatusBadge } from '../components/Badges'
@@ -27,13 +28,19 @@ export const OverviewView: React.FC = () => {
     setView
   } = useAppStore()
 
+  const [selection, select] = React.useState<string[] | null>(null)
   const project = projects.find((p) => p.id === currentProjectId)
   if (!project || !overview) {
     return <div className="py-16 text-center text-[13px] text-zinc-400">暂无项目数据</div>
   }
 
-  const { metrics, deltas, topCompetitorStats, headlineSummary, trends, platforms, stages } = overview
-  const compName = project.topCompetitor || project.competitors?.[0] || ''
+  const { metrics, deltas, comparisons, headlineSummary, trends, platforms, stages } = overview
+  const selected = selection===null ? comparisons.slice(0,1) :
+    selection.flatMap(name=>comparisons.filter(c=>c.name===name))
+  const compName = selected[0]?.name || ''
+  const topCompetitorStats = selected[0]?.stats
+  const colors = ['#d97706','#0d9488','#9333ea','#db2777','#64748b']
+  const lines = selected.map((c,i)=>({name:c.name,values:c.series[trendMetric],color:colors[i] || 'hsl('+i*137.5+' 65% 47%)'}))
   const channels = sourceGaps?.channels || []
 
   const brandSeries =
@@ -42,13 +49,6 @@ export const OverviewView: React.FC = () => {
       : trendMetric === 'mention'
         ? trends.mention.brand
         : trends.cite.brand
-  const compSeries =
-    trendMetric === 'recommend'
-      ? trends.recommend.comp
-      : trendMetric === 'mention'
-        ? trends.mention.comp
-        : trends.cite.comp
-
   const problemConvs = conversations.filter((c) => c.status === 'success' && (!c.recommended || c.misidentified))
 
   const drillToVault = (status: string) => {
@@ -60,7 +60,7 @@ export const OverviewView: React.FC = () => {
   const recommendDelta = formatDelta(deltas.recommendPp)
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 max-w-[1440px] mx-auto">
       {/* 顶部标题与操作 */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -75,7 +75,7 @@ export const OverviewView: React.FC = () => {
           <p className="text-[12px] text-zinc-500 mt-0.5">
             {compName
               ? `对照核心竞品「${compName}」，追踪主流 AI 平台推荐位、引用来源与内容覆盖短板。`
-              : '追踪主流 AI 平台推荐位、引用来源与内容覆盖短板（可在「编辑项目」配置对标竞品）。'}
+              : '当前仅查看本品牌。可从下方选择竞品，或在「品牌与竞品」添加。'}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -97,15 +97,45 @@ export const OverviewView: React.FC = () => {
         </div>
       </div>
 
+      <Brief key={currentProjectId}/>
+      <section className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-3 text-xs">
+        <div className="flex items-center flex-wrap gap-2">
+          <b>对比品牌</b>
+          <select aria-label="切换对比品牌" className="rounded-md bg-transparent border dark:border-zinc-700 px-2 py-1.5 max-w-52" value={compName} onChange={e=>select(e.target.value?[e.target.value]:[])}>
+            <option value="">只看本品牌</option>
+            {comparisons.map((c,i)=><option key={c.name} value={c.name}>{c.name}{i===0?'（默认）':''}</option>)}
+          </select>
+          {comparisons.length>1&&<button className="text-blue-600 dark:text-blue-400" onClick={()=>select(selected.length===comparisons.length?[compName]:comparisons.map(c=>c.name))}>{selected.length===comparisons.length?'仅看当前对比':'对比全部'}</button>}
+          <button className="ml-auto text-blue-600 dark:text-blue-400 font-medium" onClick={()=>setView('brand')}>编辑品牌 · 添加竞品 →</button>
+        </div>
+        {compName&&<div className="max-h-56 overflow-auto"><table className="text-right w-full tabular-nums">
+          <thead className="sticky top-0 bg-white dark:bg-zinc-900 text-zinc-500"><tr><th className="text-left py-1">勾选加入趋势图</th><th>提及率</th><th>推荐率</th><th>引用率</th></tr></thead>
+          <tbody>
+            <tr className="font-semibold bg-blue-50/60 dark:bg-blue-950/40"><td className="text-left py-2 px-1.5 break-all">{project.name} · 本品牌</td><td>{metrics.mentionRate}</td><td>{metrics.recommendRate}</td><td>{metrics.citeRate}</td></tr>
+            {comparisons.map(c=>{
+              const active=lines.find(l=>l.name===c.name)
+              return <tr key={c.name} className="border-t border-zinc-200 dark:border-zinc-800">
+                <td className="text-left py-2 px-1.5"><label className="flex items-center gap-2 cursor-pointer break-all"><input type="checkbox" checked={!!active} style={{accentColor:active?.color}} onChange={()=>select(active?selected.filter(x=>x.name!==c.name).map(x=>x.name):[...selected.map(x=>x.name),c.name])}/>{c.name}{compName===c.name&&<span className="text-zinc-500">· 当前对比</span>}</label></td>
+                <td>{c.stats.mention}</td><td>{c.stats.recommend}</td><td>{c.stats.cite}</td>
+              </tr>
+            })}
+          </tbody>
+        </table></div>}
+        {compName&&<p className="text-zinc-500">卡片展示当前对比，勾选多个品牌可查看多条趋势。竞品根据已有标注、回答正文和引用标题估算，推荐由规则判读。切换仅在当前页面生效，导出报告使用默认竞品。</p>}
+      </section>
+      {overview.latestSummary && <section className="rounded-lg border border-zinc-200 bg-white p-3.5 text-[13px] font-semibold leading-6 dark:border-zinc-800 dark:bg-zinc-900">
+        {overview.latestSummary}
+        <p className="font-normal text-xs text-zinc-500 mt-1">未点名指问题未包含本品牌、别名或官网域名。以下指标汇总历史轮次，含主动点名提问。</p>
+      </section>}
       {/* 诊断摘要条 */}
       <div className="p-3.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="px-1.5 py-0.5 rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10.5px] font-semibold">
-              本轮检测结论
+              检测结论
             </span>
             <span className="text-[11px] font-mono text-zinc-400">
-              有效样本 {metrics.total} 题 · 覆盖 {platforms.length} 个平台
+              历史有效样本 {metrics.total} 题 · 覆盖 {platforms.length} 个平台
               {metrics.failedCount > 0 ? ` · 含 ${metrics.failedCount} 条采集异常` : ''}
             </span>
           </div>
@@ -126,21 +156,21 @@ export const OverviewView: React.FC = () => {
           className="text-left p-3.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-[11.5px] text-zinc-500">
-            <span>自然提及率</span>
+            <span>提及率（含点名）</span>
             <span className="font-mono text-[10.5px]">
               {metrics.mentionedCount}/{metrics.total}
             </span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="text-[24px] font-semibold tabular-nums tracking-tight">
-              {metrics.total > 0 ? `${metrics.mentionRate}%` : '—'}
+              {metrics.total > 0 ? metrics.mentionRate : '—'}
             </span>
             <span className={`text-[11px] ${mentionDelta.cls}`}>{mentionDelta.text}</span>
           </div>
           <div className="mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500">
             <span>{compName ? `竞品 ${compName}` : '未设竞品'}</span>
             <span className="font-mono text-zinc-700 dark:text-zinc-300">
-              {compName && metrics.total > 0 ? `${topCompetitorStats.mention}%` : '—'}
+              {compName && metrics.total > 0 ? topCompetitorStats.mention : '—'}
             </span>
           </div>
         </button>
@@ -157,14 +187,14 @@ export const OverviewView: React.FC = () => {
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="text-[24px] font-semibold tabular-nums tracking-tight text-accent">
-              {metrics.total > 0 ? `${metrics.recommendRate}%` : '—'}
+              {metrics.total > 0 ? metrics.recommendRate : '—'}
             </span>
             <span className={`text-[11px] ${recommendDelta.cls}`}>{recommendDelta.text}</span>
           </div>
           <div className="mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500">
             <span>{compName ? `竞品 ${compName}` : '未设竞品'}</span>
             <span className="font-mono text-zinc-700 dark:text-zinc-300">
-              {compName && metrics.total > 0 ? `${topCompetitorStats.recommend}%` : '—'}
+              {compName && metrics.total > 0 ? topCompetitorStats.recommend : '—'}
             </span>
           </div>
         </button>
@@ -189,7 +219,7 @@ export const OverviewView: React.FC = () => {
                     : 'text-emerald-600'
               }`}
             >
-              {metrics.total > 0 ? `${metrics.misidRate}%` : '—'}
+              {metrics.total > 0 ? metrics.misidRate : '—'}
             </span>
             <span className={`text-[11px] ${metrics.misidCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-400'}`}>
               {metrics.total === 0 ? '待测' : metrics.misidCount > 0 ? '需实体消歧' : '正常'}
@@ -215,14 +245,14 @@ export const OverviewView: React.FC = () => {
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="text-[24px] font-semibold tabular-nums tracking-tight">
-              {metrics.total > 0 ? `${metrics.citeRate}%` : '—'}
+              {metrics.total > 0 ? metrics.citeRate : '—'}
             </span>
             <span className="text-[11px] text-zinc-500 font-mono">含官网/第三方</span>
           </div>
           <div className="mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500">
             <span>{compName ? `竞品 ${compName}` : '未设竞品'}</span>
             <span className="font-mono text-zinc-700 dark:text-zinc-300">
-              {compName && metrics.total > 0 ? `${topCompetitorStats.cite}%` : '—'}
+              {compName && metrics.total > 0 ? topCompetitorStats.cite : '—'}
             </span>
           </div>
         </button>
@@ -263,7 +293,7 @@ export const OverviewView: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div>
                   <h2 className="text-[13px] font-semibold">
-                    多周期表现趋势{compName ? `（${project.name} vs ${compName}）` : ''}
+                    多周期表现趋势
                   </h2>
                   <p className="text-[11px] text-zinc-500">基于真实落库巡检批次统计，不插值、不伪造历史曲线</p>
                 </div>
@@ -290,16 +320,14 @@ export const OverviewView: React.FC = () => {
 
               {trends.labels.length >= 2 ? (
                 <>
-                  <TrendChart labels={trends.labels} brandSeries={brandSeries} compSeries={compSeries} />
-                  <div className="mt-1.5 flex items-center gap-4 text-[11px] text-zinc-500">
+                  <TrendChart labels={trends.labels} brandSeries={brandSeries} lines={lines} />
+                  <div className="mt-1.5 flex flex-wrap items-center gap-4 text-[11px] text-zinc-500">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-2.5 h-0.5 bg-[#0969DA] inline-block" /> {project.name}
                     </span>
-                    {compName && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="w-2.5 h-0.5 bg-zinc-400 inline-block" /> {compName}
-                      </span>
-                    )}
+                    {lines.map(l=><span key={l.name} className="inline-flex items-center gap-1.5">
+                      <span className="w-3 h-0.5 inline-block" style={{background:l.color}}/>{l.name}
+                    </span>)}
                   </div>
                 </>
               ) : (

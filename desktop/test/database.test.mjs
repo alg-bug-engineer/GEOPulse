@@ -9,6 +9,8 @@ import { build } from 'vite'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const desktopDir = path.resolve(__dirname, '..')
 
+let diagnosis
+let parseHits
 let VaultDatabase
 let LlmRouter
 let tmpDir
@@ -19,7 +21,7 @@ before(async () => {
   const electronMockFile = path.join(tmpDir, 'electron-mock.mjs')
   fs.writeFileSync(
     electronMockFile,
-    `export const app = { getPath: () => ${JSON.stringify(tmpDir)} }\nexport const safeStorage = { isEncryptionAvailable: () => false, encryptString: (s) => Buffer.from(s), decryptString: (b) => b.toString('utf8') }\n`
+    `export const net = { fetch: async (...args) => {const r=await globalThis.fetch(...args);return r instanceof Response ? r : Response.json(await r.json())} }; export const app = { getPath: () => ${JSON.stringify(tmpDir)} }\nexport const safeStorage = { isEncryptionAvailable: () => false, encryptString: (s) => Buffer.from(s), decryptString: (b) => b.toString('utf8') }\n`
   )
 
   await build({
@@ -47,6 +49,12 @@ before(async () => {
       }
     }
   })
+  await build({configFile:false,logLevel:'silent',build:{outDir:tmpDir,emptyOutDir:false,
+    ssr:path.join(desktopDir,'src/main/search.ts'),rollupOptions:{output:{format:'es',entryFileNames:'search.mjs'}}}})
+  await build({configFile:false,logLevel:'silent',build:{outDir:tmpDir,emptyOutDir:false,
+    ssr:path.join(desktopDir,'src/main/export/diagnosis.ts'),rollupOptions:{output:{format:'es',entryFileNames:'diagnosis.mjs'}}}})
+  diagnosis=(await import(pathToFileURL(path.join(tmpDir,'diagnosis.mjs')).href)).diagnosis
+  parseHits=(await import(pathToFileURL(path.join(tmpDir,'search.mjs')).href)).parseHits
   VaultDatabase = (await import(pathToFileURL(path.join(tmpDir, 'database.mjs')).href)).VaultDatabase
   LlmRouter = (await import(pathToFileURL(path.join(tmpDir, 'llm-router.mjs')).href)).LlmRouter
 })
@@ -248,6 +256,23 @@ describe('VaultDatabase production behavior', () => {
     assert.equal(ov2.trends.labels.length, 2)
     assert.equal(ov2.deltas.recommendPp, 100)
 
+    const updated = vault.upsertProject({id:proj.id,name:proj.name,
+      competitors:['碳纤维','竞品甲','C++'],topCompetitor:'碳纤维',realSellingPoints:'更新后的卖点'})
+    assert.equal(updated.promptGenCtx.sellingPoints,'更新后的卖点')
+    const comparison = vault.getOverview(proj.id).comparisons
+    assert.deepEqual(comparison.map(c=>c.stats.mention),['50.0%','50.0%','0.0%'])
+    assert.deepEqual(comparison[0].series.mention,[0,100])
+    assert.equal(vault.getEntityMatrix(proj.id).table[0].length,5)
+    assert.deepEqual(vault.queryConversations({projectId:proj.id}).find(x=>x.id==='conv-2').competitorsFound,[])
+    vault.upsertProject({id:proj.id,name:proj.name,competitors:[],topCompetitor:''})
+    assert.equal(vault.getOverview(proj.id).comparisons.length,0)
+    assert.equal(vault.getEntityMatrix(proj.id).table[0].length,2)
+    vault.upsertProject(proj)
+
+    const report=diagnosis(vault,{projectId:proj.id,batchId:b2.id,includeVault:false,title:'<script>unsafe()</script>'})
+    assert.ok(report.includes('1 条有效回答') && report.includes('共 1 条直接引用'))
+    assert.ok(!report.includes('unsafe()</script>') && !report.includes('轻量折叠电动轮椅怎么选'))
+    assert.throws(()=>diagnosis(vault,{projectId:proj.id,batchId:'missing'}))
     // FTS5 trigram (4 chars) and 2-char fallback
     const hitsTrigram = vault.searchFts(proj.id, '碳纤维机')
     assert.equal(hitsTrigram.length, 1)
@@ -362,6 +387,19 @@ describe('VaultDatabase production behavior', () => {
     try {
       const res = await router.fetchModels('openai')
       assert.equal(res.ok, true)
+      assert.ok(res.config.providers.find(p => p.id === 'openai').listedAt)
+      globalThis.fetch = async () => new Response('invalid', {status: 400})
+      assert.equal((await router.testProvider('openai')).ok, false)
+      router.saveProvider('openai', undefined, 'gpt-6-sol')
+      assert.equal(router.getConfig().providers.find(p => p.id === 'openai').latency, '—')
+      globalThis.fetch = async (_, options) => {
+        const body = JSON.parse(options.body)
+        assert.equal(body.reasoning_effort, 'none')
+        assert.equal(body.max_tokens, undefined)
+        assert.equal(body.temperature, undefined)
+        return Response.json({choices: [{message: {content: 'OK'}}]})
+      }
+      assert.equal((await router.testProvider('openai')).ok, true)
       assert.deepEqual(res.models, ['gpt-5.4-mini', 'gpt-5.4', 'gpt-4o-mini'])
     } finally {
       globalThis.fetch = origFetch
@@ -375,4 +413,196 @@ describe('VaultDatabase production behavior', () => {
 
     vault.close()
   })
+})
+
+it('runs different platforms concurrently, drains paused work and prevents overlapping batches', async () => {
+  fs.writeFileSync(path.join(tmpDir, 'worker-mock.mjs'), 'export const BrowserWindow = {}, session = {}, Notification = {}')
+  for (const name of ['patrol-engine', 'schedule']) {
+    await build({
+      configFile: false, logLevel: 'silent',
+      resolve: { alias: { electron: path.join(tmpDir, 'worker-mock.mjs') } },
+      build: {
+        outDir: tmpDir, emptyOutDir: false,
+        ssr: path.join(desktopDir, 'src/main/capture', name + '.ts'),
+        rollupOptions: { output: { format: 'es', entryFileNames: name + '.mjs' } }
+      }
+    })
+  }
+  const { PatrolEngine, streamExcerpt } = await import(pathToFileURL(path.join(tmpDir, 'patrol-engine.mjs')).href)
+  assert.equal(streamExcerpt(['data: {"access_token":"secret"}\ndata: {"delta":"hello"}']), 'data: {"delta":"hello"}')
+  assert.equal(streamExcerpt(['{"unrelated":true}']), '')
+  const { dueToday, createScheduler } = await import(pathToFileURL(path.join(tmpDir, 'schedule.mjs')).href)
+  const vault = new VaultDatabase(path.join(tmpDir, 'parallel.sqlite'))
+  const projectId = vault.upsertProject({name: '测试'}).id
+  vault.bulkUpsertPrompts(projectId, ['问题一','问题二'].map(text => ({text, enabled: true})))
+  const platforms = ['kimi', 'doubao', 'deepseek']
+  for (const platform of platforms) {
+    const account = vault.createAccount({platform, displayName: platform})
+    vault.updateAccountStatus(account.id, 'ready')
+  }
+  const events = []
+  const engine = new PatrolEngine(vault, {}, ev => events.push(ev))
+  const options = {projectId, platforms, concurrency: 2, autoAnalyze: false, promptScope: 'all_enabled'}
+  const scheduler = createScheduler(vault, engine)
+  const now = new Date(2026, 11, 13, 9, 0)
+  const plan = {options, time: '09:00', weekday: 0}
+  scheduler.set(projectId, plan)
+  assert.equal(dueToday(scheduler.get(projectId), now), true)
+  assert.equal(dueToday({...plan, last: now.toDateString()}, now), false)
+  assert.equal(dueToday({...plan, weekday: 1}, now), false)
+  scheduler.set(projectId, null)
+  assert.equal(scheduler.get(projectId), undefined)
+  const calls = []
+  engine.getOrCreateWorker = async account => {
+    calls.push(account.platform)
+    await new Promise(resolve => setImmediate(resolve))
+    throw Error('offline fixture')
+  }
+  await assert.rejects(engine.startBatch({...options,promptScope:'fixed',sample:[{id:'missing',text:'x'}]}),/固定问题/)
+  const sample=vault.listPrompts(projectId)
+  vault.bulkUpsertPrompts(projectId,[{text:'新增题',enabled:true}])
+  await engine.startBatch({...options,promptScope:'fixed',sample})
+  assert.throws(() => engine.deleteProject(projectId))
+  engine.pause()
+  await assert.rejects(engine.startBatch(options))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls, ['kimi', 'doubao'])
+  assert.equal(events.at(-1).status, 'paused')
+  engine.resume()
+  for (let i = 0; i < 6 && engine.running; i++) await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(events.at(-1).failedTasks, 6)
+  assert.equal(events.at(-1).status, 'partial')
+  const rows = vault.queryConversations({projectId})
+  assert.equal(rows.length, 6)
+  assert.equal(vault.archive.list({project:projectId}).total,6)
+  vault.deleteConversation(rows[0].id)
+  assert.equal(vault.archive.list({project:projectId}).total,5)
+  assert.equal(vault.queryConversations({projectId}).length, 5)
+  scheduler.set(projectId, plan)
+  engine.deleteProject(projectId)
+  assert.equal(engine.getLatestProgress(), null)
+  assert.equal(scheduler.get(projectId), undefined)
+  assert.equal(vault.queryConversations({projectId}).length, 0)
+  assert.equal(vault.listAccounts().length, 3)
+  vault.close()
+})
+
+it('distinguishes brand evidence from lookalikes across providers',()=>{
+  const p={name:'BrandCiteLab',aliases:['GEO+'],ownedDomains:['brandcitelab.com']}
+  const rows=[{title:'BrandCited',url:'https://brandcitelab.com.other.net'},
+    {title:'关于 BrandCiteLab',url:'https://x.com'},
+    {title:'Docs',url:'https://docs.brandcitelab.com/'}]
+  for(const [engine,data] of Object.entries({
+    baidu:{references:rows},tavily:{results:rows},deepseek:{results:rows},
+    volcano:{Result:{WebResults:rows.map(r=>({Title:r.title,Url:r.url}))}},
+    wiki:['q',rows.map(r=>r.title),[],rows.map(r=>r.url)]
+  }))assert.deepEqual(parseHits(engine,data,p).map(h=>h.match),['其他','品牌文字','官网'])
+  assert.throws(()=>parseHits('tavily',{error:'no quota'},p))
+  assert.throws(()=>parseHits('deepseek',{},p))
+})
+
+it('records activity, pages, redacts, exports and cascades project deletion',()=>{
+  const db=new VaultDatabase(path.join(tmpDir,'activity.sqlite'))
+  const {id}=db.upsertProject({name:'BrandCiteLab'})
+  const f={project:id,kind:'测试'}
+  for(let i=0;i<22;i++)db.archive.begin({...f,provider:'wiki'},{i,token:'never',query:'a?key=never'},'never')('成功',{text:'正文'.repeat(5000)+'never',tokens:42})
+  assert.equal(db.archive.list({...f,page:2}).rows.length,2)
+  assert.equal(db.archive.list({...f,provider:'missing'}).total,0)
+  const file=path.join(tmpDir,'io.jsonl')
+  assert.equal(db.archive.export(file,f),22)
+  const data=fs.readFileSync(file,'utf8')
+  assert.ok(!data.includes('never'))
+  const records=data.trim().split('\n').map(s=>JSON.parse(s))
+  assert.equal(records[0].output.tokens,42)
+  assert.ok(records[0].output.text.startsWith('正文'.repeat(5000)))
+  db.deleteProject(id)
+  assert.equal(db.archive.list({}).total,0)
+  db.close()
+})
+
+it('shows saved model status without accessing Keychain', () => {
+  const vault = new VaultDatabase(path.join(tmpDir, 'no-prompt.sqlite'))
+  const router = new LlmRouter(vault)
+  router.getConfig()
+  const cfg = vault.getKv('llm_config', {})
+  cfg.providers[0].encryptedKeyB64 = 'fixture'
+  vault.setKv('llm_config', cfg)
+  router.decryptSecret = () => assert.fail('display must not decrypt')
+  assert.equal(router.getConfig().providers[0].hasKey, true)
+  assert.equal(router.getConfig().hasAnyKey, true)
+  vault.close()
+})
+
+it('tracks published pages using valid post-publication web searches only',()=>{
+  const db=new VaultDatabase(path.join(tmpDir,'report.sqlite'))
+  const {id}=db.upsertProject({name:'Sample'})
+  const publishedUrl='https://example.com/example'
+  db.upsertWorkItem({projectId:id,title:'示例',why:'测试',publishedAt:'2026-12-11T01:00:00Z',publishedUrl})
+  for(const [engine,at,error] of [['tavily','10'],['tavily','12'],['local','12'],['tavily','13','failed']]){
+    db.archive.begin({project:id,provider:engine,kind:'搜索结论'},{})(error?'失败':'成功',{
+      at:'2026-12-'+at+'T00:00:00Z',engine,query:'test',hits:[{title:'hello',url:publishedUrl+'?utm_source=a#x',rank:1,match:'官网'}],error
+    })
+  }
+  const html=diagnosis(db,{projectId:id,title:'测试'})
+  assert.ok(html.includes('2 次有效查询')&&html.includes('1 次失败')&&html.includes('1 / 1 · 100.0%'))
+  db.close()
+})
+
+it('distinguishes Baidu video results, Douyin notes and ambiguous short links',()=>{
+ const refs=[['https://www.douyin.com/note/123','web'],['https://www.douyin.com/video/123','web'],['https://v.douyin.com/a','web'],['https://www.zhihu.com/zvideo/1','video']]
+ const hits=parseHits('baidu',{references:refs.map(([url,type])=>({url,type}))},{name:'BrandCiteLab',ownedDomains:[],aliases:[]})
+ assert.deepEqual(hits.map(h=>h.media),['抖音图文','抖音视频','抖音链接','视频'])
+})
+
+it('stores the pre-review and edited drafts atomically and preserves the current publication',()=>{
+  const vault=new VaultDatabase(path.join(tmpDir,'writing-versions.sqlite'))
+  try{
+    const project=vault.upsertProject({name:'纸舟'})
+    const work=vault.upsertWorkItem({title:'儿童书桌选购',why:'升降',projectId:project.id})
+    const field='draftArticle'
+    const basis=JSON.stringify({篇幅:'标准图文',提纲:'先量高度',参考资料:[{title:'高度',url:'https://example.org'}]})
+    const save=(draft,first)=>vault.saveWritingResult(work.id,field,draft,first,'AI 审稿',basis)
+    const history=()=>vault.revisions(work.id,field)
+    assert.equal(save('首篇终稿','首篇初稿')[field],'首篇终稿')
+    assert.deepEqual(history().map(r=>r.body),['首篇终稿','首篇初稿'])
+    vault.updateWorkItem(work.id,{draftArticle:'编辑修改'})
+    assert.equal(save('第二篇终稿','第二篇初稿')[field],'编辑修改')
+    assert.deepEqual(history().slice(0,2).map(r=>r.basis),[basis,basis])
+    assert.deepEqual(history().slice(0,3).map(r=>r.body),['第二篇终稿','第二篇初稿','编辑修改'])
+    assert.equal(vault.revisions(work.id,'draftFaq').length,0)
+    assert.equal(save('编辑修改','与当前稿重合的另一版原文')[field],'编辑修改')
+    assert.equal(history()[0].body,'编辑修改')
+    const chosen=history().find(r=>r.body==='首篇初稿')
+    assert.equal(vault.updateWorkItem(work.id,{[field]:chosen.body},'采用版本',chosen.basis)[field],'首篇初稿')
+    vault.deleteWorkItem(work.id)
+    const remaining=history().length
+    assert.throws(()=>save('无效终稿','无效初稿'))
+    assert.equal(history().length,remaining)
+  }finally{vault.close()}
+})
+
+it('counts the requests sent before stopping and keeps the completed copy without an extra review call',async()=>{
+  const vault=new VaultDatabase(path.join(tmpDir,'writing-stop.sqlite'))
+  const original=globalThis.fetch
+  let requests=0
+  const article='# 桌子怎么调\n\n## 先看肘部\n\n'+'让孩子坐好，看手肘与桌沿的高度。'.repeat(110)
+  globalThis.fetch=async()=>Response.json({choices:[{message:{content:++requests===1?'提纲':article}}]})
+  try{
+    const router=new LlmRouter(vault)
+    router.saveProvider('openai','unit-test','gpt-4o-mini')
+    const project=vault.upsertProject({name:'纸舟'})
+    const work=vault.upsertWorkItem({title:'儿童书桌',why:'高度调节',projectId:project.id})
+    const input={topic:'儿童书桌',format:'article',style:'实用教程',mode:'deep',provider:'openai',model:'gpt-4o-mini',urls:[]}
+    const result=await router.writeCopy(project,work,input,progress=>{
+      if(progress.step===3)throw Error('已停止后续调用')
+    })
+    assert.equal(result.used,2)
+    assert.equal(requests,2)
+    assert.equal(vault.getLlmUsageSummary().totalCalls,2)
+    assert.equal(result.body,article)
+    assert.match(result.warnings.join(' '),/已停止后续调用/)
+    await assert.rejects(router.writeCopy(project,work,{...input,model:'different-model'}),/默认模型/)
+    assert.equal(requests,2)
+  }finally{globalThis.fetch=original;vault.close()}
 })

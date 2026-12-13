@@ -3,10 +3,10 @@ import React from 'react'
 interface TrendChartProps {
   labels: string[]
   brandSeries: number[]
-  compSeries: number[]
+  lines: { name: string; values: number[]; color: string }[]
 }
 
-export const TrendChart: React.FC<TrendChartProps> = ({ labels, brandSeries, compSeries }) => {
+export const TrendChart: React.FC<TrendChartProps> = ({ labels, brandSeries, lines }) => {
   const w = 520
   const h = 156
   const padL = 32
@@ -61,11 +61,25 @@ export const TrendChart: React.FC<TrendChartProps> = ({ labels, brandSeries, com
           {lb}
         </text>
       ))}
-      <polyline fill="none" stroke="#A1A1AA" strokeWidth="1.8" strokeDasharray="4 3" points={pts(compSeries)} />
-      <polyline fill="none" stroke="#0969DA" strokeWidth="2.2" points={pts(brandSeries)} />
-      {compSeries.map((v, i) => (
-        <circle key={`c-${i}`} cx={xAt(i).toFixed(1)} cy={yAt(v).toFixed(1)} r="2.8" fill="#A1A1AA" />
+      {lines.map((l) => (
+        <g key={l.name}>
+          <polyline
+            fill="none"
+            stroke={l.color}
+            strokeWidth="1.8"
+            strokeDasharray="4 3"
+            points={pts(l.values)}
+          />
+          {l.values.map((v, i) => (
+            <circle key={i} cx={xAt(i)} cy={yAt(v)} r="2.8" fill={l.color}>
+              <title>
+                {l.name} · {labels[i]} · {v}%
+              </title>
+            </circle>
+          ))}
+        </g>
       ))}
+      <polyline fill="none" stroke="#0969DA" strokeWidth="2.2" points={pts(brandSeries)} />
       {brandSeries.map((v, i) => (
         <circle key={`b-${i}`} cx={xAt(i).toFixed(1)} cy={yAt(v).toFixed(1)} r="3.2" fill="#0969DA" />
       ))}

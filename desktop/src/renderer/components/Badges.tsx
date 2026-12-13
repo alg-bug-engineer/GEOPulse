@@ -8,7 +8,7 @@ export const StatusBadge: React.FC<{
     return (
       <span className="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 text-[10.5px] font-medium">
         {conv.status === 'timeout' ? '采集超时' : '采集失败'}
-        {conv.errorCode ? ` · ${conv.errorCode}` : ''}
+        {conv.errorCode === 'INCOMPLETE_ANSWER' ? ' · 未收到最终回答' : conv.errorCode ? ` · ${conv.errorCode}` : ''}
       </span>
     )
   }

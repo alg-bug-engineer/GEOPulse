@@ -1,8 +1,10 @@
+import { TrendSettings } from "./TrendSettings"
 import React, { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 
 export const LlmView: React.FC = () => {
   const { llmConfig, refreshGlobalMeta, showToast } = useAppStore()
+  const [page,setPage]=useState(0)
   const [selectedId, setSelectedId] = useState('')
   const [rawKey, setRawKey] = useState('')
   const [modelInput, setModelInput] = useState('')
@@ -14,7 +16,7 @@ export const LlmView: React.FC = () => {
   const [errorBanner, setErrorBanner] = useState('')
 
   const providers = llmConfig?.providers || []
-  const activeProvider = providers.find((p) => p.id === (selectedId || llmConfig?.selectedProviderId)) || providers[0]
+  const activeProvider = providers.find((p: { id: string }) => p.id === (selectedId || llmConfig?.selectedProviderId)) || providers[0]
 
   useEffect(() => {
     if (llmConfig && !selectedId) {
@@ -24,6 +26,7 @@ export const LlmView: React.FC = () => {
 
   useEffect(() => {
     if (activeProvider) {
+      setErrorBanner('')
       setModelInput(activeProvider.selectedModel || activeProvider.models[0] || '')
       setBaseUrlInput(activeProvider.baseUrl || '')
       setRawKey('')
@@ -40,6 +43,15 @@ export const LlmView: React.FC = () => {
     new Set([modelInput, ...(activeProvider.models || [])].filter((x) => Boolean(x && x.trim())))
   )
 
+  const changed = !!rawKey || modelInput !== activeProvider.selectedModel || baseUrlInput !== activeProvider.baseUrl
+  const availability = (p: typeof activeProvider) => {
+    if (p.id === activeProvider.id && testing) return '检测中'
+    if (p.id === activeProvider.id && changed) return '待检测'
+    if (!p.hasKey) return '未配置'
+    if (p.latency === '—') return '待检测'
+    return p.connected && p.latency !== '失败' ? '可用' : '不可用'
+  }
+
   const handleFetchModels = async (silentOnFail = false) => {
     setFetchingModels(true)
     setErrorBanner('')
@@ -51,12 +63,12 @@ export const LlmView: React.FC = () => {
       )
       await refreshGlobalMeta()
       if (res.ok) {
-        const updatedProv = res.config.providers.find((p) => p.id === activeProvider.id)
+        const updatedProv = res.config.providers.find((p: { id: string }) => p.id === activeProvider.id)
         if (updatedProv?.selectedModel) {
           setModelInput(updatedProv.selectedModel)
         }
         setManualModelMode(false)
-        showToast(`已从 ${activeProvider.name} 拉取 ${res.models.length} 个可用模型`, 'success')
+        showToast(`已从 ${activeProvider.name} 拉取 ${res.models.length} 个模型，生成能力需单独测试`, 'success')
       } else if (!silentOnFail && res.error) {
         setErrorBanner(res.error)
         showToast(res.error, 'warning')
@@ -94,7 +106,7 @@ export const LlmView: React.FC = () => {
           baseUrlInput.trim() || undefined
         )
         if (res.ok) {
-          const updatedProv = res.config.providers.find((p) => p.id === activeProvider.id)
+          const updatedProv = res.config.providers.find((p: { id: string }) => p.id === activeProvider.id)
           if (updatedProv?.selectedModel) setModelInput(updatedProv.selectedModel)
         }
       }
@@ -120,6 +132,7 @@ export const LlmView: React.FC = () => {
         modelInput.trim() || undefined
       )
       await refreshGlobalMeta()
+      setRawKey('')
       if (res.ok) {
         showToast(
           `${activeProvider.name} (${modelInput.trim() || activeProvider.selectedModel}) 连通性通过（${res.latencyMs}ms）`,
@@ -131,7 +144,8 @@ export const LlmView: React.FC = () => {
         showToast(msg, 'error')
       }
     } catch (e: any) {
-      const msg = e?.message || '连通性测试失败'
+      await refreshGlobalMeta()
+      const msg = e?.message?.replace(/^.*?Error: /, '') || '连通性测试失败'
       setErrorBanner(msg)
       showToast(msg, 'error')
     } finally {
@@ -140,7 +154,7 @@ export const LlmView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 max-w-[1190px] mx-auto">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-[17px] font-semibold tracking-tight">分析模型与 API 配置</h1>
@@ -159,9 +173,9 @@ export const LlmView: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="models14">
         {/* 左侧 Provider 选择 */}
-        <div className="lg:col-span-5 space-y-2">
+        <div className="space-y-2">
           {providers.map((p) => {
             const isCurrentSelected = llmConfig.selectedProviderId === p.id
             const isViewing = activeProvider.id === p.id
@@ -186,14 +200,14 @@ export const LlmView: React.FC = () => {
                 </div>
                 <span
                   className={`px-1.5 py-0.5 rounded text-[10.5px] font-mono shrink-0 ${
-                    p.hasKey
-                      ? p.latency === '失败'
+                    ['可用', '不可用'].includes(availability(p))
+                      ? availability(p) === '不可用'
                         ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                         : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                       : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800'
                   }`}
                 >
-                  {p.hasKey ? (p.latency !== '—' ? p.latency : '已配 Key') : '未配置'}
+                  {availability(p)}
                 </span>
               </button>
             )
@@ -201,7 +215,7 @@ export const LlmView: React.FC = () => {
         </div>
 
         {/* 右侧表单与调用日志 */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="min-w-0 space-y-4">
           <div className="p-4 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3 text-[12px]">
             <div className="flex items-center justify-between pb-2.5 border-b border-zinc-200 dark:border-zinc-800">
               <div>
@@ -310,9 +324,9 @@ export const LlmView: React.FC = () => {
             </div>
 
             <div className="p-3 rounded-md bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1 text-[11.5px] text-zinc-600 dark:text-zinc-400">
-              <div className="font-semibold text-zinc-800 dark:text-zinc-200">能力用途与自动降级机制</div>
-              <div>• 输入新 Key 保存或点击「拉取模型列表」后，将直接向当前网关 `GET /models` 查询可用对话模型并更新下拉框。</div>
-              <div>• 批量打标、矩阵扩题与 4 渠道参考稿均走当前选中模型；未配 Key 或超时自动降级至本地确定性规则。</div>
+              <div className="font-semibold text-zinc-800 dark:text-zinc-200">当前模型 · {availability(activeProvider)}</div>
+              <div>• 获取列表仅确认可以查询模型。点击「检测可用性」会发送一条简短请求，可能产生少量费用。</div>
+              <div>• 生成失败时可检查系统代理或切换模型。原有稿件会保留。</div>
             </div>
 
             <div className="flex justify-end gap-2 pt-1">
@@ -328,7 +342,7 @@ export const LlmView: React.FC = () => {
                 onClick={handleTest}
                 className="px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
               >
-                {testing ? '测试连接中...' : '测试连通性'}
+                {testing ? '检测中...' : '检测可用性'}
               </button>
               <button
                 disabled={saving}
@@ -343,8 +357,8 @@ export const LlmView: React.FC = () => {
           {/* 真实 Token 与调用日志 */}
           <div className="rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
             <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-              <h3 className="text-[13px] font-semibold">最近 API 调用与真实 Token 消耗明细</h3>
-              <span className="text-[11px] text-zinc-400">仅展示最近 20 次实测请求</span>
+              <h3 className="text-[13px] font-semibold">调用记录 · 最近 {llmConfig.recentLogs.length} 次</h3>
+              <span className="text-[11px] text-zinc-400"><button disabled={!page} onClick={()=>setPage(page-1)}>上一页</button>　{page+1} / {Math.max(1,Math.ceil(llmConfig.recentLogs.length/5))}　<button disabled={(page+1)*5>=llmConfig.recentLogs.length} onClick={()=>setPage(page+1)}>下一页</button></span>
             </div>
             {llmConfig.recentLogs.length === 0 ? (
               <div className="py-8 text-center text-[12px] text-zinc-400">暂无大模型调用日志</div>
@@ -361,7 +375,7 @@ export const LlmView: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 font-mono">
-                    {llmConfig.recentLogs.map((log) => (
+                    {llmConfig.recentLogs.slice(page*5,page*5+5).map((log) => (
                       <tr key={log.id}>
                         <td className="py-2 px-3 text-zinc-500">
                           {new Date(log.createdAt).toLocaleString('zh-CN')}
@@ -369,7 +383,7 @@ export const LlmView: React.FC = () => {
                         <td className="py-2 px-3">
                           {log.providerId} / {log.model}
                         </td>
-                        <td className="py-2 px-3 font-sans">{log.taskType}</td>
+                        <td className="py-2 px-3 font-sans">{log.taskType==='action_advice'?'AI 行动建议':log.taskType==='eval_answer'?'回答分析':log.taskType==='draft_plan'?'创作策划':log.taskType==='draft_gen'?'正文写作':log.taskType==='draft_review'?'审稿修订':log.taskType}</td>
                         <td className="py-2 px-3">
                           {log.promptTokens} / {log.completionTokens}
                         </td>
@@ -383,6 +397,7 @@ export const LlmView: React.FC = () => {
           </div>
         </div>
       </div>
+      <details className="text-xs"><summary className="cursor-pointer py-2">题库设置 · 行业指南</summary><TrendSettings /></details>
     </div>
   )
 }

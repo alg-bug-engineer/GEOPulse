@@ -28,7 +28,7 @@ export function buildEvalPrompt(answerMarkdown, promptText, project, citations =
 ${promptText}
 
 【引用来源】
-${citations.map((c) => `- ${c.title || c.domain} (${c.url})`).join('\n') || '无外部引用'}
+${citations.filter(c => c.citeType !== 'retrieved_only').map((c) => `- ${c.title || c.domain} (${c.url})`).join('\n') || '无外部引用'}
 
 【AI 回答原文】
 ${String(answerMarkdown || '').slice(0, 4000)}`;
@@ -50,28 +50,6 @@ export function buildMatrixPrompt({ brand, competitors, industry, persona, selli
 行业/品类：${industry}
 目标买家画像：${persona}
 核心差异化卖点：${sellingPoints}`;
-
-  return { system, user };
-}
-
-export function buildDraftPrompt({ project, workItem, realSellingPoints, gapCitations = [] }) {
-  const system = `你是企业内容策略与科普作者。请基于品牌真实核心卖点、失分原因和竞品已被引用的信源主题，撰写客观、实事求是、结构清晰的四套可编辑参考初稿（不得虚构参数，禁止夸张营销腔，严禁代发声明）。
-严格输出 JSON 对象：
-{
-  "douyin": "60秒短视频口播参考稿",
-  "article": "Markdown 对比评测长文初稿（含核心结论与参数对比表）",
-  "faq": "官网 / 详情页 / 知乎标准 Q&A",
-  "brief": "给内部或代理团队的执行简报"
-}`;
-
-  const user = `品牌名称：${project.name}
-主要竞品：${(project.competitors || []).join('、')}
-品牌真实卖点：${realSellingPoints || project.realSellingPoints}
-当前优化任务：${workItem.title}
-诊断依据：${workItem.why}
-建议渠道：${workItem.targetChannels}
-参考竞品高权重信源：
-${gapCitations.slice(0, 4).map((g) => `- [${g.domain}] ${g.title}`).join('\n') || '暂无'}`;
 
   return { system, user };
 }

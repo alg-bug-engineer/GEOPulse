@@ -43,15 +43,17 @@ export function createDoubaoSseParser() {
       if (typeof search.query === 'string' && search.query.trim()) {
         fanoutQueries.add(search.query.trim());
       }
-      const results = search.results || search.search_results || search.items || search.references;
+      const results = [search.results,search.search_results,search.items,search.references,
+        search.video_results,search.videos].filter(Array.isArray).flat();
       if (Array.isArray(results)) {
         for (const item of results) {
-          const url = item?.url || item?.link || item?.href;
+          const url = item?.url || item?.link || item?.href || item?.share_url ||
+            item?.video?.share_url || item?.video_info?.share_url || item?.video?.url;
           if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
             if (!retrievedUrls.has(url)) {
               retrievedUrls.set(url, {
                 url,
-                title: String(item?.title || item?.sitename || item?.site_name || '').trim()
+                title: String(item?.title || item?.video?.title || item?.video_info?.title || item?.sitename || item?.site_name || '').trim()
               });
             }
           }
@@ -84,6 +86,11 @@ export function createDoubaoSseParser() {
         }
         if (content?.search_block) {
           extractSearchInfo(content);
+          continue;
+        }
+        if (content?.video_block) {
+          const video=content.video_block;
+          extractSearchInfo({search_block:{results:[video],videos:video.videos,items:video.items}});
           continue;
         }
         if (content?.suggest_block) continue;
@@ -224,4 +231,45 @@ export function createDoubaoSseParser() {
   }
 
   return { readFrameData, parseFullSseBody, discard };
+}
+
+// STREAM_CHUNK carries search results independently of the answer deltas.
+// Prefer the UTF-8 fetch copy over the duplicate (sometimes misdecoded) CDP body.
+export function doubaoSearch(bodies) {
+  for (const raw of [...bodies].reverse()) {
+    if (typeof raw !== 'string' || !raw.includes('search_query_result_block')) continue;
+    const queries = new Set(), urls = new Map();
+    let summary = '';
+    for (const line of raw.split(/\r?\n/)) {
+      if (!line.startsWith('data:') || line.length > MAX_DOUBAO_FRAME ||
+          !line.includes('search_query_result_block')) continue;
+      let frame;
+      try {
+        frame = JSON.parse(line.slice(5));
+        if (typeof frame.event_data === 'string') frame = JSON.parse(frame.event_data);
+      } catch { continue; }
+      if (!Array.isArray(frame?.patch_op)) continue;
+      for (const patch of frame.patch_op) {
+        const blocks = patch?.patch_value?.content_block;
+        if (!Array.isArray(blocks)) continue;
+        for (const block of blocks) {
+          const search = block?.content?.search_query_result_block;
+          if (!search) continue;
+          if (typeof search.summary === 'string') summary = search.summary;
+          if (Array.isArray(search.queries)) for (const q of search.queries) {
+            if (typeof q === 'string' && q.trim()) queries.add(q.trim());
+          }
+          if (!Array.isArray(search.results)) continue;
+          for (const result of search.results) {
+            const card = result?.text_card || result?.video_card;
+            const url = card?.main_site_url || card?.url || card?.share_url;
+            if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) continue;
+            urls.set(url, { url, title: String(card.title || card.video_captions || '').trim() });
+          }
+        }
+      }
+    }
+    if (queries.size || urls.size) return { queries: [...queries], sources: [...urls.values()], summary };
+  }
+  return { queries: [], sources: [], summary: '' };
 }

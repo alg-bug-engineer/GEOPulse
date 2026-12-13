@@ -1,8 +1,11 @@
 export type ViewId =
   | 'overview'
+  | 'brand'
   | 'diagnosis'
   | 'studio'
   | 'prompts'
+  | 'search'
+  | 'archive'
   | 'vault'
   | 'missions'
   | 'platforms'
@@ -101,6 +104,7 @@ export interface Conversation {
   conversationUrl: string
   answerMarkdown: string
   thinkingText: string
+  searchSummary?: string
   fanoutQueries: string[]
   rawSseExcerpt: string
   mentioned: boolean
@@ -154,6 +158,8 @@ export interface WorkItem {
   targetChannels: string
   winningPattern: string
   status: WorkItemStatus | string
+  publishedUrl?: string
+  publishedAt?: string
   draftDouyin: string
   draftArticle: string
   draftFaq: string
@@ -163,6 +169,7 @@ export interface WorkItem {
 }
 
 export interface OverviewData {
+  latestSummary: string
   metrics: {
     total: number
     failedCount: number
@@ -181,6 +188,12 @@ export interface OverviewData {
     recommendPp: number | null
     citePp: number | null
   }
+  comparisons: Array<{
+    name: string
+    stats: {mention:string; recommend:string; cite:string}
+    series: {mention:number[]; recommend:number[]; cite:number[]}
+  }>
+  suggestions: {name:string; count:number}[]
   topCompetitorStats: { mention: string; recommend: string; cite: string }
   headlineSummary: string
   trends: ProjectTrendSeries
@@ -218,6 +231,8 @@ export interface CitationGapRow {
 }
 
 export interface SourceGapsData {
+  samples: string[]
+  evidence: Pick<Conversation,'id'|'batchId'|'platform'|'promptText'|'capturedAt'|'citations'|'fanoutQueries'|'misidentified'|'mentioned'|'recommended'|'stage'|'lossReason'|'competitorsFound'>[]
   availablePlatforms: string[]
   channels: SourceChannelRow[]
   formats: FormatStatRow[]
@@ -232,6 +247,12 @@ export interface EntityMatrixData {
 }
 
 export interface FanoutGapRow {
+  conversationId: string
+  batchId: string
+  stage: string
+  mentioned: boolean
+  cited: number
+  retrieved: number
   platform: string
   userPrompt: string
   internalQuery: string
@@ -241,6 +262,7 @@ export interface FanoutGapRow {
 }
 
 export interface LlmProviderView {
+  listedAt?: number
   id: string
   name: string
   vendor: string
@@ -321,12 +343,16 @@ export interface PatrolProgressEvent {
 export interface StartBatchOptions {
   projectId: string
   platforms: PlatformKey[]
-  promptScope: 'all_enabled' | 'only_unrecommended'
+  promptScope: 'all_enabled' | 'only_unrecommended' | 'fixed'
+  sample?: {id:string; text:string}[]
   autoAnalyze: boolean
   useNewChat?: boolean
+  concurrency?: number
 }
 
 export interface ExportHtmlOptions {
+  research?: boolean
+  batchId?: string
   projectId: string
   title: string
   orgName: string
@@ -335,4 +361,87 @@ export interface ExportHtmlOptions {
   includeDiagnosis: boolean
   includeStudio: boolean
   includeVault: boolean
+}
+
+export interface PatrolSchedule {
+  options: StartBatchOptions
+  time: string
+  weekday: number // -1 daily, 0 Sunday
+  last?: string
+  result?: string
+}
+
+export type SearchEngine = 'tavily' | 'deepseek' | 'baidu' | 'volcano' | 'wiki' | 'local'
+export interface SearchHit {
+  media?: string
+  rank: number
+  title: string
+  url: string
+  snippet: string
+  match: '官网' | '品牌文字' | '其他'
+}
+export interface SearchRun {
+  engine: SearchEngine
+  query: string
+  hits: SearchHit[]
+  at: string
+  error?: string
+}
+export interface ArchiveFilter {
+  project?: string
+  provider?: string
+  kind?: string
+  day?: string
+  page?: number
+}
+export interface ArchiveRow {
+  id: number
+  project: string | null
+  brand: string
+  industry: string
+  provider: string
+  kind: string
+  started: string
+  elapsed: number
+  status: string
+  bytes: number
+}
+
+export interface AdviceRequest {
+  projectId:string
+  batchId:string
+  ids:string[]
+  provider:string
+  model:string
+}
+export interface AdviceResult {
+  summary:string
+  actions:Array<{channel:string;title:string;reason:string;plan:string;verify:string;answerId:string}>
+}
+
+export type DraftKey='draftArticle'|'draftDouyin'|'draftBrief'|'draftFaq'
+export interface Revision {id:number;field:DraftKey;body:string;label:string;created:string;basis:string}
+
+export interface CopyProgress {workId:string;step:number;total:number;label:string}
+export interface CopyRequest {
+  lengthPreset?:string
+  targetWords?:number
+  mode?:'quick'|'deep'
+  provider?:string
+  model?:string
+  figure?:string
+  audience?:string
+  comparison?:string
+  format:'article'|'douyin'|'faq'|'brief'
+  topic:string
+  channel:string
+  headline:string
+  style:string
+  notes:string
+  sellingPoints:string
+  direction:string
+  rewrite:boolean
+  focus:string
+  anchor:string
+  urls:string[]
 }

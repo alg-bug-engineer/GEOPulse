@@ -4,6 +4,7 @@ import { useAppStore } from '../store/useAppStore'
 export const TopBar: React.FC = () => {
   const {
     projects,
+    deleteProject,
     currentProjectId,
     batches,
     accounts,
@@ -70,6 +71,10 @@ export const TopBar: React.FC = () => {
           >
             + 新建项目
           </button>
+          {hasProject && <button type="button" onClick={() => void deleteProject(currentProjectId)}
+            className="shrink-0 rounded px-1.5 py-1 text-[11px] text-zinc-500 hover:bg-rose-50 hover:text-rose-700">
+            删除项目
+          </button>}
           <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[10.5px] font-mono text-zinc-500 dark:text-zinc-400">
             {cycleText}
           </span>

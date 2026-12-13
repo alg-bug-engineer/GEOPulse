@@ -94,7 +94,7 @@ export const ConversationDrawer: React.FC = () => {
             </div>
             <div className="mt-1 text-[11px] text-zinc-500 flex items-center gap-3 flex-wrap">
               <span>采集时间：{new Date(conv.capturedAt).toLocaleString('zh-CN')}</span>
-              <span>采集通道：{conv.captureMethod}</span>
+              <span>采集方式：{conv.status !== 'success' ? '未完成' : conv.captureMethod === 'dom_markdown' ? '网页正文' : '网页与网络数据'}</span>
               <span>账号：{conv.accountName || '—'}</span>
             </div>
           </div>
@@ -113,7 +113,7 @@ export const ConversationDrawer: React.FC = () => {
             {[
               { id: 'answer', label: 'AI 回答与实体高亮' },
               { id: 'sources', label: `信源明细 (${(conv.citations || []).length})` },
-              { id: 'raw', label: '原始采集数据与检索链' }
+              { id: 'raw', label: '检索词与采集说明' }
             ].map((t) => (
               <button
                 key={t.id}
@@ -227,6 +227,17 @@ export const ConversationDrawer: React.FC = () => {
 
           {activeDrawerTab === 'sources' && (
             <div className="space-y-2.5">
+              {conv.platformKey === 'doubao' && (
+                <div className="text-xs leading-6 break-words">
+                  {conv.searchSummary && <div>豆包显示 · {conv.searchSummary}</div>}
+                  {conv.searchSummary && (Number(conv.searchSummary.match(/(\d+)\s*个关键词/)?.[1]) > conv.fanoutQueries.length ||
+                    Number(conv.searchSummary.match(/(\d+)\s*篇资料/)?.[1]) > (conv.citations || []).length) &&
+                    <div className="text-amber-600">明细少于豆包显示数量，可能有重复链接或未采集到的资料。</div>}
+                  <strong>检索词 {conv.fanoutQueries.length} · 正文引用 {(conv.citations || []).filter(c=>c.citeType==='cited').length} · 仅检索 {(conv.citations || []).filter(c=>c.citeType==='retrieved_only').length} · 抖音视频 {(conv.citations || []).filter(c=>c.channelCategory==='抖音' && c.contentFormat.startsWith('短视频')).length}</strong>
+                  {conv.fanoutQueries.map(q=><div key={q}>{q}</div>)}
+                  <div className="text-zinc-500">资料按链接去重。仅检索表示未在正文中识别到对应引用。</div>
+                </div>
+              )}
               {(conv.citations || []).length === 0 ? (
                 <div className="py-12 text-center text-[12px] text-zinc-400">
                   本条对话未捕获到结构化引用信源（可能未触发联网检索，或平台未通过 SSE/DOM 返回引用卡）
@@ -279,10 +290,10 @@ export const ConversationDrawer: React.FC = () => {
             <div className="space-y-4">
               <div>
                 <div className="text-[11.5px] font-semibold text-zinc-700 dark:text-zinc-200 mb-1.5">
-                  AI 检索改写链（Fanout Queries）
+                  AI 回答时使用的检索词
                 </div>
                 {(conv.fanoutQueries || []).length === 0 ? (
-                  <div className="text-[11.5px] text-zinc-400">未捕获到内部检索词</div>
+                  <div className="text-[11.5px] text-zinc-400">本次未获得检索词，无法据此判断平台是否联网。</div>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {conv.fanoutQueries.map((q, idx) => (
@@ -297,23 +308,20 @@ export const ConversationDrawer: React.FC = () => {
                 )}
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <div className="text-[11.5px] font-semibold text-zinc-700 dark:text-zinc-200">原始 SSE / 网络摘要</div>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(conv.rawSseExcerpt || '')
-                      showToast('已复制原始采集片段', 'success')
-                    }}
-                    className="text-[11px] text-accent hover:underline"
-                  >
-                    复制全文
-                  </button>
-                </div>
-                <pre className="p-3 rounded-lg bg-zinc-950 text-zinc-200 text-[11px] font-mono overflow-x-auto max-h-[340px] whitespace-pre-wrap">
-                  {conv.rawSseExcerpt || '（无原始 SSE 文本，仅通过 DOM 提取正文）'}
-                </pre>
+              <div className="text-xs leading-6 text-zinc-500">
+                <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">回答是怎么保存的？</h3>
+                {conv.status !== 'success' ? '本次采集未完成，请查看失败原因。' :
+                  conv.rawSseExcerpt ? '已保存回答和部分网络片段。平台逐段发送回答的过程称为 SSE，可展开查看技术细节。' :
+                  '已保存回答正文。本条记录没有保留平台逐段发送回答时的网络片段（SSE），不影响查看正文和已保存的引用。'}
               </div>
+              {conv.rawSseExcerpt && <details>
+                <summary className="cursor-pointer text-xs">技术详情 · 网络数据节选（最多 8192 字符）</summary>
+                <button className="my-2 text-xs text-accent" onClick={async () => {
+                  await navigator.clipboard.writeText(conv.rawSseExcerpt)
+                  showToast('已复制网络片段', 'success')
+                }}>复制片段</button>
+                <pre className="p-3 rounded-lg bg-zinc-950 text-zinc-200 text-[11px] overflow-auto max-h-[340px] whitespace-pre-wrap break-all">{conv.rawSseExcerpt}</pre>
+              </details>}
             </div>
           )}
         </div>

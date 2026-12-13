@@ -12,7 +12,8 @@ export const Sidebar: React.FC = () => {
     conversations,
     batches,
     accounts,
-    patrolProgress,
+    patrolProgress: globalProgress,
+    currentProjectId,
     llmConfig,
     systemStatus
   } = useAppStore()
@@ -20,10 +21,11 @@ export const Sidebar: React.FC = () => {
   const lossCount = overview?.metrics.lossCount ?? 0
   const readyAccCount = accounts.filter((a) => a.status === 'ready').length
   const latestBatch = batches[0]
+  const patrolProgress = globalProgress?.projectId === currentProjectId ? globalProgress : null
   const missionBadge = patrolProgress
-    ? `${patrolProgress.completedTasks}/${patrolProgress.totalTasks}`
+    ? `${patrolProgress.completedTasks + patrolProgress.failedTasks}/${patrolProgress.totalTasks}`
     : latestBatch
-    ? `${latestBatch.completedTasks}/${latestBatch.totalTasks}`
+    ? `${latestBatch.completedTasks + latestBatch.failedTasks}/${latestBatch.totalTasks}`
     : '0/0'
 
   const configuredProviders = llmConfig?.providers.filter((p) => p.hasKey).length ?? 0
@@ -33,7 +35,7 @@ export const Sidebar: React.FC = () => {
     return (
       <button
         key={view}
-        onClick={() => setView(view)}
+        onClick={() => {if(view==='diagnosis')useAppStore.getState().setDiagTab('plan');setView(view)}}
         className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-[12.5px] transition-colors cursor-pointer ${
           active
             ? 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold'
@@ -112,6 +114,7 @@ export const Sidebar: React.FC = () => {
               采集与数据
             </div>
             <nav className="space-y-0.5">
+              {navBtn('search', '搜索可见度', <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 24 24"><path d="M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0" /></svg>)}
               {navBtn(
                 'prompts',
                 '测试问题库',
@@ -152,6 +155,7 @@ export const Sidebar: React.FC = () => {
               配置与系统
             </div>
             <nav className="space-y-0.5">
+              {navBtn('brand', '品牌与竞品', <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 24 24"><path strokeLinejoin="round" d="M4 22V3c6-5 10 4 16 0v12c-6 4-10-5-16 0"/></svg>)}
               {navBtn(
                 'platforms',
                 '平台账号',
@@ -181,9 +185,10 @@ export const Sidebar: React.FC = () => {
                     configuredProviders > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-500'
                   }`}
                 >
-                  {configuredProviders > 0 ? `${configuredProviders} 个可用` : '规则打标'}
+                  {configuredProviders > 0 ? `${configuredProviders} 个已配置` : '规则打标'}
                 </span>
               )}
+              {navBtn('archive', '全局记录', <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6" /></svg>)}
               {navBtn(
                 'settings',
                 '系统与数据',

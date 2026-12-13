@@ -1,0 +1,4 @@
+interface:
+  display_name: "品牌 GEO 写作与审稿"
+  short_description: "用品牌事实和真实提问写图文、FAQ 与短视频，逐节核对依据和可用性"
+  default_prompt: "使用 $geo-brand-writing，根据我的品牌资料和读者问题，写一篇可直接发布的图文。"

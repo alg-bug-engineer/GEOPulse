@@ -1,3 +1,4 @@
+import { heuristicEvaluateAnswer } from './four-dim-scorer.js';
 /**
  * 差距与来源渠道聚合分析引擎
  * 从本地存储的 conversations + citations 真实聚合计算：
@@ -50,18 +51,8 @@ export function aggregateSourceChannels(conversations = [], citations = [], plat
   const rows = [...byChannel.values()].map((r) => {
     const totalShare = Math.round((r.total / totalCited) * 100);
     const brandShare = brandTotal > 0 ? Math.round((r.brand / r.total) * 100) : 0;
-    let gapLevel = '基本持平';
-    let note = '已有基础覆盖，建议保持内容更新频率';
-    if (brandShare === 0) {
-      gapLevel = '覆盖空白';
-      note = `AI 在该渠道高频采信（占比 ${totalShare}%），当前暂无我方正面内容覆盖`;
-    } else if (brandShare < 20) {
-      gapLevel = '待加强';
-      note = '已被部分收录，建议补充核心参数对比与真实场景评测';
-    } else if (brandShare >= 35) {
-      gapLevel = '优势渠道';
-      note = '该渠道已稳定为本品牌提供正向信源支撑';
-    }
+    const gapLevel = !r.brand ? '未命中' : '有品牌线索';
+    const note = `正文引用 ${r.total}/${cited.length} · 品牌命中 ${r.brand}/${r.total}`;
     const domStr = [...r.domains].slice(0, 2).join('/');
     return {
       channel: domStr ? `${r.channel} (${domStr})` : r.channel,
@@ -85,6 +76,7 @@ export function aggregateFormatStats(citations = []) {
   const brandTotal = brandCited.length || 1;
 
   const formats = ['短视频实拍与口播', '实测对比与选购图文', '社区问答与售后讨论', '品牌官网与参数文档'];
+  if (cited.some(c => c.contentFormat === '抖音类型未确认')) formats.push('抖音类型未确认');
   return formats.map((fmt) => {
     const aiCount = cited.filter((c) => c.contentFormat === fmt).length;
     const myCount = brandCited.filter((c) => c.contentFormat === fmt).length;
@@ -93,9 +85,12 @@ export function aggregateFormatStats(citations = []) {
 
     let status = '基本匹配';
     let insight = '当前内容形态占比与 AI 采信偏好基本匹配';
-    if (aiShare > 0 && myShare === 0) {
+    if (!aiCount) {
+      status = '暂无样本';
+      insight = '未观察到直接引用，不能据此判断平台没有使用该类来源';
+    } else if (aiShare > 0 && myShare === 0) {
       status = '覆盖空白';
-      insight = `AI 引用占比 ${aiShare}%，但我方该形态内容为空白，建议优先补齐`;
+      insight = `AI 引用占比 ${aiShare}%，当前样本未发现品牌命中`;
     } else if (aiShare - myShare >= 15) {
       status = '覆盖不足';
       insight = '带清晰参数对照与真实结论的内容更容易进入正文引用';
@@ -131,12 +126,12 @@ export function aggregateCitationGaps(conversations = [], citations = [], projec
         url: cite.url,
         platforms: new Set([cite.platform]),
         competitorsPresent: new Set(conv.competitorsFound || []),
-        brandStatus: conv.misidentified ? '品牌混淆' : '未覆盖',
+        brandStatus: conv.misidentified ? '品牌混淆' : '待核实',
         gapType: conv.misidentified
           ? '需主体消歧'
           : cite.contentFormat === '短视频实拍与口播'
-          ? '短视频渠道空白'
-          : '高权重内容缺失'
+          ? '核对视频内容'
+          : '核对引用内容'
       });
     } else {
       const g = grouped.get(cite.url);
@@ -169,8 +164,7 @@ export function aggregateEntityMatrix(conversations = [], citationsOrProject = [
   }
 
   const comps = project?.competitors || [];
-  const comp1 = comps[0] || '';
-  const comp2 = comps[1] || '';
+
 
   const total = valid.length;
   const pct = (count) => (total ? `${Math.round((count / total) * 100)}%` : '—');
@@ -185,7 +179,7 @@ export function aggregateEntityMatrix(conversations = [], citationsOrProject = [
     const mentionedList = valid.filter((c) =>
       (c.competitorsFound || []).some((x) => String(x).toLowerCase() === low)
     );
-    const leadCount = mentionedList.filter((c) => !c.recommended).length;
+    const leadCount = mentionedList.filter((c) => heuristicEvaluateAnswer(c.answerMarkdown, {name: compName}).recommended).length;
     const citeCount = citations.filter(
       (ct) =>
         ct.citeType === 'cited' &&
@@ -198,22 +192,20 @@ export function aggregateEntityMatrix(conversations = [], citationsOrProject = [
     };
   };
 
-  const c1 = compStats(comp1);
-  const c2 = compStats(comp2);
+  const rivals = comps.map(compStats);
   const misCount = valid.filter((c) => c.misidentified).length;
 
   return {
     positive: [...pos].slice(0, 10),
     negative: [...neg].slice(0, 10),
     table: [
-      ['自然提及率', total ? pct(brandMention) : '—', c1.mention, c2.mention],
-      ['核心推荐 / 领先占比', total ? pct(brandRec) : '—', c1.lead, c2.lead],
-      ['信源引用次数', total ? `${brandCites} 条` : '—', c1.cites, c2.cites],
+      ['提及率（含点名）', total ? pct(brandMention) : '—', ...rivals.map(r => r.mention)],
+      ['核心推荐 / 领先占比', total ? pct(brandRec) : '—', ...rivals.map(r => r.lead)],
+      ['信源引用次数', total ? `${brandCites} 条` : '—', ...rivals.map(r => r.cites)],
       [
         '实体识别准确度',
         total ? (misCount > 0 ? `出现 ${misCount} 处混淆` : '识别清晰') : '—',
-        comp1 ? '作为竞品提及' : '—',
-        comp2 ? '作为竞品提及' : '—'
+        ...comps.map(() => '未评估')
       ]
     ],
     competitors: comps
@@ -225,15 +217,18 @@ export function aggregateFanoutGaps(conversations = [], citations = []) {
   for (const conv of conversations) {
     const queries = Array.isArray(conv.fanoutQueries) ? conv.fanoutQueries : [];
     const convCites = citations.filter((c) => c.conversationId === conv.id);
-    const recalledBrand = convCites.some((c) => c.mentionsBrand) || conv.mentioned;
-    for (const q of queries) {
+    const recalledBrand = convCites.some(c => c.mentionsBrand);
+    const citedBrand = convCites.some(c => c.mentionsBrand && c.citeType === 'cited');
+    const cited = convCites.filter(c => c.citeType === 'cited').length;
+    const gap = conv.misidentified ? '实体混淆' : citedBrand ? '正文引用命中' :
+      recalledBrand ? '仅检索命中' : conv.mentioned ? '仅回答提及' :
+      convCites.length ? '未见品牌线索' : '缺少信源明细';
+    for (const q of new Set(queries.filter(q=>typeof q === 'string').map(q=>q.trim()).filter(Boolean))) {
       rows.push({
-        platform: conv.platform,
-        userPrompt: conv.promptText,
-        internalQuery: q,
-        recalledBrand,
-        citedBrand: Boolean(conv.citedBrand),
-        gap: conv.lossReason || (conv.recommended ? '已准确承接并推荐' : '建议针对该检索词补充结构化实测内容')
+        conversationId:conv.id, batchId:conv.batchId, stage:conv.stage,
+        platform:conv.platform, userPrompt:conv.promptText, internalQuery:q,
+        recalledBrand, citedBrand, mentioned:conv.mentioned, cited,
+        retrieved:convCites.length-cited, gap
       });
     }
   }

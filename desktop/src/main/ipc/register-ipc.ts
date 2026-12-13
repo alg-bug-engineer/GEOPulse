@@ -1,4 +1,9 @@
-import { dialog, ipcMain, shell } from 'electron'
+import {registerArticleReader} from './read-article'
+import {editorial} from '../../../../shared/metrics/editorial.js'
+import { tracedRequest } from '../traced-request'
+import { registerDiscovery } from './discovery'
+import { createScheduler } from '../capture/schedule'
+import { app, dialog, ipcMain, shell } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import type { VaultDatabase } from '../db/database'
@@ -25,10 +30,38 @@ export function registerIpcHandlers(deps: {
 }): void {
   const { db, systemService, llmRouter, patrolEngine, reportExporter } = deps
 
+  registerDiscovery(db)
+  registerArticleReader(db)
+  const scheduler = createScheduler(db, patrolEngine)
+  app.once('before-quit', scheduler.stop)
+  ipcMain.handle('schedule:get', (_, id) => scheduler.get(id))
+  ipcMain.handle('schedule:set', (_, id, plan) => scheduler.set(id, plan))
+  ipcMain.handle('prompts:guides', async () => {
+    const response = await tracedRequest(db, {provider:'BrandCiteLab',kind:'行业指南'}, 'https://brandcitelab.com/api/question-guides', {signal: AbortSignal.timeout(5000)})
+    if (!response.ok) throw Error('行业指南暂不可用')
+    return response.json()
+  })
+  ipcMain.handle('prompts:trends', async (_, geo, days) => {
+    if(geo==='CN'){
+      const response=await tracedRequest(db,{provider:'百度热搜',kind:'热榜'},'https://top.baidu.com/board?tab=realtime',{signal:AbortSignal.timeout(10000)})
+      const raw=(await response.text()).match(/<!--s-data:([\s\S]*?)-->/)?.[1]
+      const cards=raw&&JSON.parse(raw)?.data?.cards
+      const terms=cards?.[0]?.content?.map((r:{word:string})=>r.word).filter((s:unknown)=>typeof s==='string'&&s.trim()).slice(0,50)
+      if(!response.ok||!terms?.length)throw Error('百度热搜暂时无法读取')
+      return {terms,updated:Math.floor(Date.now()/1000)}
+    }
+    if (!['TW', 'HK', 'US', 'JP', 'SG'].includes(geo) || ![1, 7].includes(days)) throw Error('无效地区或周期')
+    const response = await tracedRequest(db, {provider:'BrandCiteLab',kind:'热榜'}, `https://brandcitelab.com/api/trends?geo=${geo}&days=${days}`, {
+      signal: AbortSignal.timeout(6000)
+    })
+    if (!response.ok) throw Error('热榜暂不可用')
+    return response.json()
+  })
+
   // ==================== projects ====================
   ipcMain.handle('projects:list', () => db.listProjects())
   ipcMain.handle('projects:upsert', (_e, proj: Partial<Project> & { name: string }) => db.upsertProject(proj))
-  ipcMain.handle('projects:delete', (_e, id: string) => db.deleteProject(id))
+  ipcMain.handle('projects:delete', (_e, id: string) => patrolEngine.deleteProject(id))
   ipcMain.handle('projects:clearHistory', (_e, id: string) => db.clearProjectHistory(id))
   ipcMain.handle('projects:exportBundle', async (_e, id: string) => {
     const bundle = db.exportProjectBundle(id)
@@ -116,7 +149,7 @@ export function registerIpcHandlers(deps: {
       conv.answerMarkdown,
       conv.promptText,
       project,
-      conv.citations || []
+      conv.citations || [], conv.id
     )
     const updated = db.saveConversationResult(
       {
@@ -146,6 +179,14 @@ export function registerIpcHandlers(deps: {
   ipcMain.handle('analytics:listBatches', (_e, projectId: string) => db.listBatches(projectId))
 
   // ==================== studio ====================
+  ipcMain.handle('studio:advice', (_e, request: import('../../shared-types').AdviceRequest) => {
+    const project = db.getProject(request.projectId)
+    if (!project || !request.batchId) throw new Error('请先选择有效的项目与轮次')
+    const ids = new Set(request.ids)
+    const rows = db.getSourceGaps(project.id,'ALL',request.batchId).evidence.filter(a=>ids.has(a.id))
+    if (!rows.length || rows.length!==ids.size) throw new Error('检测记录已变化，请刷新后重试')
+    return llmRouter.advice(project,rows,request)
+  })
   ipcMain.handle('studio:listWorkItems', (_e, projectId: string) => db.listWorkItems(projectId))
   ipcMain.handle(
     'studio:createWorkItem',
@@ -155,7 +196,8 @@ export function registerIpcHandlers(deps: {
   ipcMain.handle('studio:generateFromBatch', async (_e, projectId: string, batchId?: string) => {
     const project = db.getProject(projectId)
     if (!project) throw new Error('未找到项目')
-    const gaps = db.getSourceGaps(projectId, 'ALL')
+    batchId ||= db.listBatches(projectId)[0]?.id
+    const gaps = db.getSourceGaps(projectId, 'ALL', batchId)
     const topChannel = gaps.channels.find((c) => c.gapLevel === '覆盖空白') || gaps.channels[0]
     const convs = db.queryConversations({ projectId, batchId }).filter((c) => c.status === 'success')
     const misConv = convs.find((c) => c.misidentified)
@@ -180,32 +222,49 @@ export function registerIpcHandlers(deps: {
       targetChannels: topChannel?.rawChannel || '抖音 / 知乎 / 今日头条'
     })
 
-    if (llmRouter.getConfig().hasAnyKey) {
-      const drafts = await llmRouter.generateDrafts(project, workItem, project.realSellingPoints)
-      return db.updateWorkItem(workItem.id, {
-        draftDouyin: drafts.douyin,
-        draftArticle: drafts.article,
-        draftFaq: drafts.faq,
-        draftBrief: drafts.brief
-      })
-    }
     return workItem
   })
-  ipcMain.handle('studio:regenDraft', async (_e, workId: string, sellingPoints: string) => {
-    const existing = db.updateWorkItem(workId, {})
-    if (!existing) throw new Error('未找到优化建议条目')
+  ipcMain.handle('studio:plan',async (_e,projectId:string,batchId:string,mode:string,facts:string)=>{
+    const project=db.getProject(projectId)
+    if(!project)throw new Error('未找到项目')
+    return editorial(project,db.queryConversations({projectId,batchId:batchId||undefined}).filter(a=>a.status==='success'),mode,facts)
+  })
+  ipcMain.handle('studio:history',(_e,id:string,field:import('../../shared-types').DraftKey)=>db.revisions(id,field))
+  ipcMain.handle('studio:restore',(_e,id:string,field:import('../../shared-types').DraftKey,version:number)=>{
+    const v=db.revisions(id,field).find(r=>r.id===version)
+    if(!v)throw Error('版本不存在')
+    return db.updateWorkItem(id,{[field]:v.body},'采用版本 #'+version,v.basis)
+  })
+  const writing=new Map<string,{stop:boolean}>()
+  ipcMain.handle('studio:stopWriting',(_e,workId:string)=>{
+    const current=writing.get(workId)
+    if(current)current.stop=true
+  })
+  ipcMain.handle('studio:writeCopy',async (event,workId:string,input:import('../../shared-types').CopyRequest)=>{
+    if(writing.has(workId))throw Error('此任务正在写作，请等待本轮结束')
+    const row=db.db.prepare('SELECT project_id FROM work_items WHERE id=?').get(workId) as {project_id:string}|undefined
+    const existing=row&&db.listWorkItems(row.project_id).find(w=>w.id===workId)
+    if (!existing) throw Error('未找到优化建议条目')
     const project = db.getProject(existing.projectId)
-    if (!project) throw new Error('未找到项目')
-    if (sellingPoints.trim()) {
-      db.upsertProject({ ...project, realSellingPoints: sellingPoints.trim() })
-    }
-    const drafts = await llmRouter.generateDrafts(project, existing, sellingPoints)
-    return db.updateWorkItem(workId, {
-      draftDouyin: drafts.douyin,
-      draftArticle: drafts.article,
-      draftFaq: drafts.faq,
-      draftBrief: drafts.brief
-    })
+    if (!project) throw Error('未找到项目')
+    const state={stop:false}
+    writing.set(workId,state)
+    try{
+      const result=await llmRouter.writeCopy(project,existing,input,status=>{
+        if(state.stop||event.sender.isDestroyed())throw Error('已停止后续调用')
+        event.sender.send('studio:writing',status)
+      })
+      const {field,body,initial,outline,budget,insights,warnings,reviewed,report}=result
+      const basis=JSON.stringify({
+        主题:input.topic,渠道:input.channel,标题:input.headline,读者:input.audience,本篇主推:input.sellingPoints,配图:input.figure,
+        文体:input.style,篇幅:budget.aim?budget.label+' · '+budget.min+'–'+budget.max+' 字':'',目标下限:budget.min,目标上限:budget.max,
+        规范版本:result.standard.version,写作规范:result.standard.text,提纲:outline,写作要求:input.direction,参考链接:result.references.map((r:{url:string})=>r.url),参考资料:result.references,重点参考:input.anchor,摘录:input.notes,竞品资料:input.comparison,原题:input.focus,
+        服务商:input.provider,模型:input.model,调用次数:result.used,相关回答:insights.evidence.questions.flatMap(q=>q.answerIds),选题线索:insights.guidance
+      })
+      const label=!result.complete?'分段暂存':initial===body?'AI 初稿':reviewed===budget.parts?'AI 审稿':'部分审稿'
+      db.saveWritingResult(workId,field,body,initial,label+' · '+input.style,basis)
+      return {warnings,count:report.count,used:result.used,complete:result.complete}
+    }finally{writing.delete(workId)}
   })
   ipcMain.handle('studio:updateWorkItem', (_e, workId: string, patch: Partial<WorkItem>) =>
     db.updateWorkItem(workId, patch)

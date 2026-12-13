@@ -52,7 +52,11 @@ interface AppState {
   systemStatus: SystemStatusView | null
 
   trendMetric: 'recommend' | 'mention' | 'cite'
-  diagTab: 'channels' | 'gaps' | 'entity' | 'fanout'
+  diagTab: 'plan' | 'channels' | 'gaps' | 'entity' | 'fanout'
+  targetRound: string
+  aimRound: (targetRound:string)=>void
+  targetAI: string
+  aim: (targetAI:string)=>void
   diagSourcePlatform: string
   activeWorkId: string
   activeDraftTab: 'douyin' | 'article' | 'faq' | 'brief'
@@ -79,13 +83,14 @@ interface AppState {
   refreshProjectData: (projectId?: string) => Promise<void>
   refreshGlobalMeta: () => Promise<void>
 
+  deleteProject: (id: string) => Promise<void>
   setCurrentProject: (id: string) => Promise<void>
   setView: (view: ViewId) => void
   toggleDarkMode: () => void
   setMobileMenuOpen: (v: boolean) => void
 
   setTrendMetric: (m: 'recommend' | 'mention' | 'cite') => void
-  setDiagTab: (t: 'channels' | 'gaps' | 'entity' | 'fanout') => void
+  setDiagTab: (t: 'plan' | 'channels' | 'gaps' | 'entity' | 'fanout') => void
   setDiagSourcePlatform: (p: string) => Promise<void>
   setActiveWorkId: (id: string) => void
   setActiveDraftTab: (t: 'douyin' | 'article' | 'faq' | 'brief') => void
@@ -136,10 +141,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   systemStatus: null,
 
   trendMetric: 'recommend',
-  diagTab: 'channels',
+  diagTab: 'plan',
+  targetRound: '',
+  targetAI: '',
   diagSourcePlatform: 'ALL',
   activeWorkId: '',
-  activeDraftTab: 'douyin',
+  activeDraftTab: 'article',
   generatedPrompts: [],
   vaultFilter: { search: '', platform: 'ALL', status: 'ALL' },
 
@@ -167,7 +174,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       window.geopulse.system.getStatus(),
       window.geopulse.patrol.getProgress()
     ])
-    const currentProjectId = projects[0]?.id || ''
+    const currentProjectId = projects.find((p: Project) => p.id === localStorage.getItem('selectedProject'))?.id || projects[0]?.id || ''
     set({
       projects,
       currentProjectId,
@@ -210,7 +217,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         window.geopulse.vault.query({ projectId, ...vaultFilter }),
         window.geopulse.analytics.listBatches(projectId)
       ])
-    const resolvedWorkId = workItems.some((w) => w.id === activeWorkId) ? activeWorkId : workItems[0]?.id || ''
+    if (get().currentProjectId !== projectId) return
+    const resolvedWorkId = workItems.some((w: WorkItem) => w.id === activeWorkId) ? activeWorkId : workItems[0]?.id || ''
     set({
       overview,
       sourceGaps,
@@ -232,18 +240,38 @@ export const useAppStore = create<AppState>((set, get) => ({
       window.geopulse.system.getStatus()
     ])
     let nextProjectId = get().currentProjectId
-    if (!projects.some((p) => p.id === nextProjectId)) {
+    if (!projects.some((p: Project) => p.id === nextProjectId)) {
       nextProjectId = projects[0]?.id || ''
     }
     set({ projects, currentProjectId: nextProjectId, accounts, llmConfig, systemStatus })
   },
 
+  deleteProject: async id => {
+    const project = get().projects.find(p => p.id === id)
+    if (!project || !window.confirm(`永久删除「${project.name}」？\n题库、问答与引用、检测批次、定时计划和稿件都会删除，无法恢复。平台账号和模型设置会保留。`)) return
+    try {
+      await window.geopulse.projects.delete(id)
+      const remaining = get().projects.filter(p => p.id !== id)
+      const next = remaining.find(p => p.id === get().currentProjectId) || remaining[0]
+      set({ projects: remaining, projectModalOpen: false, editingProject: null,
+        ...(get().patrolProgress?.projectId === id ? { patrolProgress: null, patrolLogs: [], captchaModalOpen: false } : {}) })
+      await get().setCurrentProject(next?.id || '')
+      get().setView('overview')
+      get().showToast(`已删除「${project.name}」`, 'info')
+    } catch (e: any) {
+      get().showToast(e.message?.replace(/^.*?Error: /, '') || '项目删除失败', 'error')
+    }
+  },
+
   setCurrentProject: async (id: string) => {
+    localStorage.setItem('selectedProject', id)
     set({
       currentProjectId: id,
       generatedPrompts: [],
       vaultFilter: { search: '', platform: 'ALL', status: 'ALL' },
-      diagSourcePlatform: 'ALL',
+      targetRound: '',
+  targetAI: '',
+  diagSourcePlatform: 'ALL',
       activeConvDetail: null
     })
     await get().refreshProjectData(id)
@@ -262,6 +290,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   setMobileMenuOpen: (v) => set({ mobileMenuOpen: v }),
 
   setTrendMetric: (m) => set({ trendMetric: m }),
+  aimRound: (targetRound)=>set({targetRound}),
+  aim: (targetAI)=>set({targetAI}),
   setDiagTab: (t) => set({ diagTab: t }),
 
   setDiagSourcePlatform: async (p) => {
@@ -342,8 +372,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   pushPatrolProgress: (ev) => {
     const logs = ev.log ? [ev.log, ...get().patrolLogs].slice(0, 80) : get().patrolLogs
-    set({ patrolProgress: ev, patrolLogs: logs })
-    if (ev.log?.level === 'ok' || ev.log?.level === 'err' || ev.status === 'completed' || ev.status === 'partial' || ev.status === 'aborted') {
+    const changed = get().patrolProgress?.batchId !== ev.batchId
+    set({ patrolProgress: ev, patrolLogs: changed ? logs.slice(0, ev.log ? 1 : 0) : logs })
+    if (changed || ev.status === 'paused' || ev.log?.level === 'ok' || ev.log?.level === 'err' || ev.status === 'completed' || ev.status === 'partial' || ev.status === 'aborted') {
       void get().refreshProjectData()
       void get().refreshGlobalMeta()
     }

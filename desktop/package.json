@@ -11,13 +11,16 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test test/shared.test.mjs && ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron --test test/database.test.mjs",
+    "skill:sync": "node scripts/export-writing-skill.mjs",
+    "test": "node scripts/export-writing-skill.mjs --check && node --test test/shared.test.mjs test/diagram.test.mjs test/manuscript.test.mjs test/writing-insights.test.mjs test/writing-flow.test.mjs test/copy-quality.test.mjs test/article-reader.test.mjs test/normalize-draft.test.mjs test/writing-standard.test.mjs && ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron --test test/database.test.mjs",
     "start": "electron-vite preview",
     "dist": "electron-vite build && electron-builder --mac --arm64 --publish never",
     "dist:dir": "electron-vite build && electron-builder --mac --arm64 --dir --publish never"
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0"
+    "better-sqlite3": "^13.2.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",

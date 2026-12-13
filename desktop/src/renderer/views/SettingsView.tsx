@@ -9,7 +9,7 @@ export const SettingsView: React.FC = () => {
     refreshGlobalMeta,
     setCurrentProject,
     refreshProjectData,
-    setModalOpen,
+    setView,
     showToast
   } = useAppStore()
 
@@ -278,10 +278,10 @@ export const SettingsView: React.FC = () => {
                 导出当前项目 JSON 包
               </button>
               <button
-                onClick={() => setModalOpen('project', true, currentProject)}
+                onClick={() => setView('brand')}
                 className="h-8 px-3 rounded-md border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
               >
-                编辑当前项目配置
+                品牌与竞品
               </button>
             </>
           )}
@@ -297,7 +297,7 @@ export const SettingsView: React.FC = () => {
                 onClick={async () => {
                   if (
                     !window.confirm(
-                      `确认清空「${currentProject.name}」的所有历史批次、对话、信源与优化任务？（项目定义与提示词库将保留）`
+                      `确认清空「${currentProject.name}」的所有历史批次、对话、信源、项目调用记录与优化任务？（项目定义与提示词库将保留）`
                     )
                   ) {
                     return
@@ -312,32 +312,7 @@ export const SettingsView: React.FC = () => {
               </button>
               <button
                 onClick={async () => {
-                  if (
-                    !window.confirm(
-                      `确认永久删除项目「${currentProject.name}」及旗下全部提示词与采集证据？此操作不可恢复。`
-                    )
-                  ) {
-                    return
-                  }
-                  await window.geopulse.projects.delete(currentProject.id)
-                  await refreshGlobalMeta()
-                  const next = useAppStore.getState().projects[0]
-                  if (next) {
-                    await setCurrentProject(next.id)
-                  } else {
-                    useAppStore.setState({
-                      currentProjectId: '',
-                      overview: null,
-                      sourceGaps: null,
-                      entityMatrix: null,
-                      fanoutGaps: [],
-                      workItems: [],
-                      prompts: [],
-                      conversations: [],
-                      batches: []
-                    })
-                  }
-                  showToast('当前项目已永久删除', 'info')
+                  await useAppStore.getState().deleteProject(currentProject.id)
                 }}
                 className="h-8 px-3 rounded-md border border-rose-300 text-rose-600 text-[11.5px] cursor-pointer"
               >

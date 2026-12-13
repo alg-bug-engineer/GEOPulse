@@ -1,10 +1,21 @@
+import {messageText} from '../../../../shared/prompts/normalize-draft.js'
+import {compose} from '../../../../shared/prompts/writing-flow.js'
+import {formats} from '../../../../shared/prompts/copy.js'
+
+import {buildWritingInsights} from '../../../../shared/metrics/writing-insights.js'
+import {draftSources} from '../../../../shared/metrics/draft-sources.js'
+import { tracedRequest } from '../traced-request'
+import type { Trace } from '../db/archive'
 import { app, safeStorage } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import type { VaultDatabase } from '../db/database'
-import { heuristicEvaluateAnswer } from '../../../../shared/metrics/four-dim-scorer.js'
-import { buildDraftPrompt, buildEvalPrompt, buildMatrixPrompt } from '../../../../shared/prompts/prompts.js'
+import { heuristicEvaluateAnswer, identityConflict } from '../../../../shared/metrics/four-dim-scorer.js'
+import { buildEvalPrompt, buildMatrixPrompt } from '../../../../shared/prompts/prompts.js'
 import type { CitationItem, LlmConfigView, Project, WorkItem } from '../../shared-types'
+
+import {adviceInput,adviceSystem,parseAdvice} from '../../../../shared/prompts/advice.js'
+import type {AdviceRequest,AdviceResult,SourceGapsData} from '../../shared-types'
 
 interface StoredProvider {
   id: string
@@ -18,6 +29,7 @@ interface StoredProvider {
   priceHint: string
   connected: boolean
   latency: string
+  listedAt?: number
 }
 
 interface StoredLlmConfig {
@@ -121,7 +133,7 @@ const DEFAULT_PROVIDERS: StoredProvider[] = [
 ]
 
 function isReasoningModel(model: string): boolean {
-  return /^(gpt-5|o1|o3|o4)/i.test(String(model || '').trim())
+  return /^(gpt-[56]|o1|o3|o4)/i.test(String(model || '').trim())
 }
 
 function readLocalEnvKey(varName: string): string {
@@ -163,11 +175,9 @@ function readLocalEnvKey(varName: string): string {
   return ''
 }
 
-function maskKey(raw: string): string {
-  const s = raw.trim()
-  if (!s) return ''
-  if (s.length <= 10) return '••••••••'
-  return `${s.slice(0, 7)}••••${s.slice(-4)}`
+// Reading configuration for display must not prompt for Keychain access.
+function hasStoredKey(p: StoredProvider): boolean {
+  return Boolean(p.encryptedKeyB64 || p.plainFallbackKey)
 }
 
 function safeParseJson<T>(raw: string): T | null {
@@ -184,6 +194,16 @@ function safeParseJson<T>(raw: string): T | null {
       }
     }
     return null
+  }
+}
+
+async function requestModel(db: VaultDatabase, meta: Trace, url: string, init: RequestInit) {
+  const signal = init.signal || AbortSignal.timeout(120000)
+  try {
+    return await tracedRequest(db, meta, url, { ...init, signal })
+  } catch {
+    throw new Error(signal.aborted ? '模型请求超时，请稍后重试或选择更快的模型' :
+      '无法连接模型服务，请检查网络、系统代理和接口地址，再测试生成')
   }
 }
 
@@ -236,12 +256,12 @@ export class LlmRouter {
     if (!cfg.envBootstrapped) {
       const openaiProv = cfg.providers.find((p) => p.id === 'openai')
       const localOpenAiKey = readLocalEnvKey('OPENAI_API_KEY')
-      if (openaiProv && localOpenAiKey && !this.decryptSecret(openaiProv)) {
+      if (openaiProv && localOpenAiKey && !hasStoredKey(openaiProv)) {
         const enc = this.encryptSecret(localOpenAiKey)
         openaiProv.encryptedKeyB64 = enc.encryptedKeyB64
         openaiProv.plainFallbackKey = enc.plainFallbackKey
-        openaiProv.connected = true
-        const hasOtherKey = cfg.providers.some((p) => p.id !== 'openai' && Boolean(this.decryptSecret(p)))
+        openaiProv.connected = false
+        const hasOtherKey = cfg.providers.some((p) => p.id !== 'openai' && hasStoredKey(p))
         if (!hasOtherKey) {
           cfg.selectedProviderId = 'openai'
         }
@@ -286,7 +306,7 @@ export class LlmRouter {
   getConfig(): LlmConfigView {
     const cfg = this.ensureConfig()
     const providers = cfg.providers.map((p) => {
-      const key = this.decryptSecret(p)
+      const hasKey = hasStoredKey(p)
       return {
         id: p.id,
         name: p.name,
@@ -294,10 +314,11 @@ export class LlmRouter {
         baseUrl: p.baseUrl,
         models: p.models,
         selectedModel: p.selectedModel,
-        maskedKey: maskKey(key),
-        hasKey: Boolean(key),
+        maskedKey: hasKey ? '••••••••' : '',
+        hasKey,
         priceHint: p.priceHint,
         connected: p.connected,
+        listedAt: p.listedAt,
         latency: p.latency
       }
     })
@@ -324,11 +345,18 @@ export class LlmRouter {
     const prov = cfg.providers.find((p) => p.id === providerId)
     if (!prov) throw new Error('未知模型提供商')
 
+    if ((rawKey?.trim() && !rawKey.includes('••••')) ||
+        (model?.trim() && model.trim() !== prov.selectedModel) ||
+        (baseUrl?.trim() && baseUrl.trim().replace(/\/+$/, '') !== prov.baseUrl)) {
+      if (rawKey?.trim() || (baseUrl && baseUrl !== prov.baseUrl)) prov.listedAt = undefined
+      prov.latency = '—'
+      prov.connected = false
+    }
     if (typeof rawKey === 'string' && rawKey.trim().length > 0 && !rawKey.includes('••••')) {
       const enc = this.encryptSecret(rawKey)
       prov.encryptedKeyB64 = enc.encryptedKeyB64
       prov.plainFallbackKey = enc.plainFallbackKey
-      prov.connected = true
+      prov.connected = false
     }
     if (model && model.trim()) {
       prov.selectedModel = model.trim()
@@ -348,12 +376,23 @@ export class LlmRouter {
     const cfg = this.ensureConfig()
     const prov = cfg.providers.find((p) => p.id === providerId)
     if (!prov) throw new Error('未知模型提供商')
+    prov.listedAt = undefined
     prov.encryptedKeyB64 = ''
     prov.plainFallbackKey = ''
     prov.connected = false
     prov.latency = '—'
     this.db.setKv('llm_config', cfg)
     return this.getConfig()
+  }
+
+  private recordStatus(provider: StoredProvider, latency: string) {
+    const cfg = this.ensureConfig()
+    const current = cfg.providers.find(p => p.id === provider.id)
+    if (!current || current.baseUrl !== provider.baseUrl || current.selectedModel !== provider.selectedModel ||
+        current.encryptedKeyB64 !== provider.encryptedKeyB64 || current.plainFallbackKey !== provider.plainFallbackKey) return
+    current.latency = latency
+    current.connected = latency.endsWith('ms')
+    this.db.setKv('llm_config', cfg)
   }
 
   async testProvider(
@@ -388,20 +427,25 @@ export class LlmRouter {
     const url = `${target.baseUrl.replace(/\/+$/, '')}/chat/completions`
     const payload: Record<string, unknown> = {
       model: target.selectedModel,
-      messages: [{ role: 'user', content: 'ping' }]
+      messages: [{ role: 'user', content: 'Reply with OK only.' }]
     }
     if (isReasoningModel(target.selectedModel)) {
-      payload.max_completion_tokens = 16
+      payload.max_completion_tokens = 128
+      if (/^gpt-6/i.test(target.selectedModel)) payload.reasoning_effort = 'none'
     } else {
       payload.max_tokens = 4
     }
-    const res = await fetch(url, {
+    const res = await requestModel(this.db, {provider:target.id,kind:'检测模型'}, url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`
       },
+      signal: AbortSignal.timeout(35000),
       body: JSON.stringify(payload)
+    }).catch(error => {
+      this.recordStatus(target, '失败')
+      throw error
     })
     const latencyMs = Date.now() - start
     if (!res.ok) {
@@ -413,9 +457,7 @@ export class LlmRouter {
       } catch {
         // ignore non-json error body
       }
-      target.connected = false
-      target.latency = '失败'
-      this.db.setKv('llm_config', updatedCfg)
+      this.recordStatus(target, '失败')
       return {
         ok: false,
         latencyMs,
@@ -425,11 +467,14 @@ export class LlmRouter {
     }
 
     const data = (await res.json().catch(() => ({}))) as {
+      choices?: Array<{message?: {content?: unknown}}>
       usage?: { prompt_tokens?: number; completion_tokens?: number }
     }
-    target.connected = true
-    target.latency = `${latencyMs}ms`
-    this.db.setKv('llm_config', updatedCfg)
+    if (!messageText(data.choices?.[0]?.message?.content).trim()) {
+      this.recordStatus(target, '失败')
+      return {ok: false, latencyMs, error: '模型未返回文字，请切换支持对话的模型再试', config: this.getConfig()}
+    }
+    this.recordStatus(target, `${latencyMs}ms`)
     this.db.recordLlmUsage({
       providerId: target.id,
       model: target.selectedModel,
@@ -475,7 +520,7 @@ export class LlmRouter {
 
     const url = `${target.baseUrl.replace(/\/+$/, '')}/models`
     try {
-      const res = await fetch(url, {
+      const res = await requestModel(this.db, {provider:target.id,kind:'查询模型'}, url, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${apiKey}`
@@ -561,9 +606,12 @@ export class LlmRouter {
         return a.localeCompare(b)
       })
 
+      target.listedAt = Date.now()
       target.models = finalModels
       if (!finalModels.includes(target.selectedModel)) {
         target.selectedModel = finalModels[0]
+        target.connected = false
+        target.latency = '—'
       }
       this.db.setKv('llm_config', updatedCfg)
       return { ok: true, models: finalModels, config: this.getConfig() }
@@ -595,9 +643,16 @@ export class LlmRouter {
     taskType: string,
     system: string,
     user: string,
-    expectJson = true
+    expectJson = true,
+    project?: string,
+    conversation?: string,
+    expected?: Pick<AdviceRequest,'provider'|'model'>,
+    onRequest?:()=>void
   ): Promise<string> {
     const active = this.getUsableKeyedProvider()
+    if (expected && (active?.provider.id!==expected.provider || active.provider.selectedModel!==expected.model)) {
+      throw new Error('默认模型已变化或密钥不可用，请检查模型与 API')
+    }
     if (!active) {
       throw new Error('请先在「模型与 API」中填写并保存至少一个商业云端 API Key')
     }
@@ -613,25 +668,32 @@ export class LlmRouter {
     if (!isReasoningModel(active.provider.selectedModel)) {
       body.temperature = expectJson ? 0.2 : 0.7
     }
+    if (!taskType.startsWith('draft_') && /^gpt-6/i.test(active.provider.selectedModel)) body.reasoning_effort = 'none'
     if (expectJson) body.response_format = { type: 'json_object' }
 
     const start = Date.now()
-    const res = await fetch(url, {
+    onRequest?.()
+    const res = await requestModel(this.db, {provider:active.provider.id,kind:taskType,project,conversation}, url, {
+      signal: taskType.startsWith('draft_') ? AbortSignal.timeout(300000) : undefined,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${active.apiKey}`
       },
       body: JSON.stringify(body)
+    }).catch(error => {
+      this.recordStatus(active.provider, '失败')
+      throw error
     })
     const latencyMs = Date.now() - start
 
     if (!res.ok) {
+      this.recordStatus(active.provider, '失败')
       const errText = await res.text().catch(() => '')
       throw new Error(`模型接口返回 HTTP ${res.status}：${errText.slice(0, 120)}`)
     }
     const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>
+      choices?: Array<{ message?: { content?: unknown };finish_reason?:string }>
       usage?: { prompt_tokens?: number; completion_tokens?: number }
     }
     this.db.recordLlmUsage({
@@ -643,8 +705,11 @@ export class LlmRouter {
       latencyMs
     })
 
-    const content = json?.choices?.[0]?.message?.content
+    if(taskType.startsWith('draft_') && json.choices?.[0]?.finish_reason==='length')
+      throw Error('模型达到输出上限，内容被截断。请缩短篇幅或更换模型。')
+    const content = messageText(json?.choices?.[0]?.message?.content)
     if (!content) throw new Error('模型未返回有效文本内容')
+    this.recordStatus(active.provider, `${latencyMs}ms`)
     return content
   }
 
@@ -652,16 +717,17 @@ export class LlmRouter {
     answerMarkdown: string,
     promptText: string,
     project: Project,
-    citations: Array<Partial<CitationItem>>
+    citations: Array<Partial<CitationItem>>,
+    conversation?: string
   ) {
     const base = heuristicEvaluateAnswer(answerMarkdown, project, citations)
     const active = this.getUsableKeyedProvider()
-    if (!active) {
+    if (!active || identityConflict(answerMarkdown, project)) {
       return base
     }
     try {
       const { system, user } = buildEvalPrompt(answerMarkdown, promptText, project, citations)
-      const raw = await this.callChatCompletion('eval_answer', system, user, true)
+      const raw = await this.callChatCompletion('eval_answer', system, user, true, project.id, conversation)
       const parsed = safeParseJson<Record<string, unknown>>(raw)
       if (!parsed) return base
       return {
@@ -703,7 +769,7 @@ export class LlmRouter {
       sellingPoints: ctx.sellingPoints
     })
 
-    const raw = await this.callChatCompletion('prompt_matrix', system, user, true)
+    const raw = await this.callChatCompletion('prompt_matrix', system, user, true, ctx.project.id)
     const parsed = safeParseJson<{
       prompts?: Array<{ stage: string; persona: string; intent: string; text: string }>
     }>(raw)
@@ -713,29 +779,28 @@ export class LlmRouter {
     return parsed.prompts
   }
 
-  async generateDrafts(
-    project: Project,
-    workItem: WorkItem,
-    realSellingPoints: string
-  ): Promise<{ douyin: string; article: string; faq: string; brief: string }> {
-    const gaps = this.db.getSourceGaps(project.id).citationGaps
-    const { system, user } = buildDraftPrompt({
-      project,
-      workItem,
-      realSellingPoints,
-      gapCitations: gaps
-    })
+  async advice(project: Project, rows: SourceGapsData['evidence'], request: AdviceRequest): Promise<AdviceResult> {
+    const {ids,data} = adviceInput(project,rows)
+    const raw = await this.callChatCompletion('action_advice',adviceSystem,JSON.stringify(data),true,project.id,undefined,request)
+    return parseAdvice(safeParseJson(raw),ids)
+  }
 
-    const raw = await this.callChatCompletion('draft_gen', system, user, true)
-    const parsed = safeParseJson<{ douyin?: string; article?: string; faq?: string; brief?: string }>(raw)
-    if (!parsed || (!parsed.douyin && !parsed.article && !parsed.faq && !parsed.brief)) {
-      throw new Error('模型返回的初稿 JSON 结构不完整，请重试')
-    }
-    return {
-      douyin: parsed.douyin || workItem.draftDouyin || '',
-      article: parsed.article || workItem.draftArticle || '',
-      faq: parsed.faq || workItem.draftFaq || '',
-      brief: parsed.brief || workItem.draftBrief || ''
-    }
+  async writeCopy(project:Project,work:WorkItem,input:import('../../shared-types').CopyRequest,
+    progress:(status:import('../../shared-types').CopyProgress)=>void=()=>{}){
+    const field=formats[input.format].field as import('../../shared-types').DraftKey
+    const rows=this.db.getSourceGaps(project.id,'ALL',work.batchId||undefined).evidence
+    const context={project,focus:input.focus,sellingPoints:input.sellingPoints,style:input.style,channel:input.channel,direction:input.direction,task:work}
+    const refs=draftSources(rows,{...work,...context,title:input.topic}).filter(r=>input.urls.includes(r.url))
+    const insights=buildWritingInsights(rows,refs,project,input.topic,input.focus,context)
+    const expected=input.provider&&input.model?{provider:input.provider,model:input.model}:undefined
+    let sent=0
+    const result=await compose({input,project,work,refs,insights,previous:work[field],
+      generate:({kind,label,step,total,system,user}:{kind:string;label:string;step:number;total:number;system:string;user:string})=>{
+        return this.callChatCompletion(kind,system,user,false,project.id,undefined,expected,()=>{
+          progress({step,total,label,workId:work.id})
+          sent++
+        })
+      }})
+    return {field,insights,references:refs.map(({title,url})=>({title,url})),...result,used:sent}
   }
 }
