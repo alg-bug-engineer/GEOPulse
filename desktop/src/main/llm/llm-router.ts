@@ -84,11 +84,11 @@ const DEFAULT_PROVIDERS: StoredProvider[] = [
     name: 'OpenAI API',
     vendor: 'OpenAI',
     baseUrl: 'https://api.openai.com/v1',
-    models: ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-4o', 'gpt-4o-mini'],
+    models: ['gpt-5.4-mini', 'gpt-5.4', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o'],
     selectedModel: 'gpt-4o-mini',
     encryptedKeyB64: '',
     plainFallbackKey: '',
-    priceHint: '支持 gpt-5 / gpt-4.1 / gpt-4o，适合出海英文品牌监测与深度分析',
+    priceHint: '支持拉取账号下全部实时模型（如 gpt-5.4 / gpt-4.1 / gpt-4o）',
     connected: false,
     latency: '—'
   },
@@ -205,13 +205,24 @@ export class LlmRouter {
       }
       dirty = true
     } else {
-      // Sync preset providers & newly added model presets (e.g. gpt-5)
+      // Sync preset providers & newly added model presets, and retire deprecated gpt-5/gpt-5-mini
       for (const def of DEFAULT_PROVIDERS) {
         const existingProv = cfg.providers.find((p) => p.id === def.id)
         if (!existingProv) {
           cfg.providers.push({ ...def, models: [...def.models] })
           dirty = true
         } else {
+          if (def.id === 'openai') {
+            const retired = new Set(['gpt-5', 'gpt-5-mini'])
+            if (existingProv.models.some((m) => retired.has(m))) {
+              existingProv.models = existingProv.models.filter((m) => !retired.has(m))
+              dirty = true
+            }
+            if (retired.has(existingProv.selectedModel)) {
+              existingProv.selectedModel = 'gpt-5.4-mini'
+              dirty = true
+            }
+          }
           for (const m of def.models) {
             if (!existingProv.models.includes(m)) {
               existingProv.models = [...existingProv.models, m]
@@ -395,10 +406,22 @@ export class LlmRouter {
     const latencyMs = Date.now() - start
     if (!res.ok) {
       const txt = await res.text().catch(() => '')
+      let parsedMsg = ''
+      try {
+        const errJson = JSON.parse(txt) as { error?: { message?: string } }
+        parsedMsg = errJson?.error?.message || ''
+      } catch {
+        // ignore non-json error body
+      }
       target.connected = false
       target.latency = '失败'
       this.db.setKv('llm_config', updatedCfg)
-      return { ok: false, latencyMs, error: `HTTP ${res.status}: ${txt.slice(0, 140)}`, config: this.getConfig() }
+      return {
+        ok: false,
+        latencyMs,
+        error: `HTTP ${res.status}: ${(parsedMsg || txt).slice(0, 180)}`,
+        config: this.getConfig()
+      }
     }
 
     const data = (await res.json().catch(() => ({}))) as {
@@ -416,6 +439,142 @@ export class LlmRouter {
       latencyMs
     })
     return { ok: true, latencyMs, config: this.getConfig() }
+  }
+
+  async fetchModels(
+    providerId: string,
+    overrideKey?: string,
+    overrideBaseUrl?: string
+  ): Promise<{
+    ok: boolean
+    models: string[]
+    error?: string
+    config: LlmConfigView
+  }> {
+    const cfg = this.ensureConfig()
+    const prov = cfg.providers.find((p) => p.id === providerId)
+    if (!prov) throw new Error('未知模型提供商')
+
+    if (typeof overrideKey === 'string' && overrideKey.trim().length > 0 && !overrideKey.includes('••••')) {
+      this.saveProvider(providerId, overrideKey, undefined, overrideBaseUrl)
+    } else if (overrideBaseUrl && overrideBaseUrl.trim()) {
+      this.saveProvider(providerId, undefined, undefined, overrideBaseUrl)
+    }
+
+    const updatedCfg = this.ensureConfig()
+    const target = updatedCfg.providers.find((p) => p.id === providerId)!
+    const apiKey = this.decryptSecret(target)
+    if (!apiKey) {
+      return {
+        ok: false,
+        models: target.models,
+        error: `请先输入 ${target.name} 的 API Key 后再拉取模型列表`,
+        config: this.getConfig()
+      }
+    }
+
+    const url = `${target.baseUrl.replace(/\/+$/, '')}/models`
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${apiKey}`
+        },
+        signal: AbortSignal.timeout(12000)
+      })
+      if (!res.ok) {
+        const txt = await res.text().catch(() => '')
+        let parsedMsg = ''
+        try {
+          const errJson = JSON.parse(txt) as { error?: { message?: string } }
+          parsedMsg = errJson?.error?.message || ''
+        } catch {
+          // ignore
+        }
+        return {
+          ok: false,
+          models: target.models,
+          error: `拉取模型列表失败 (HTTP ${res.status})：${(parsedMsg || txt).slice(0, 160)}`,
+          config: this.getConfig()
+        }
+      }
+
+      const json = (await res.json().catch(() => ({}))) as {
+        data?: Array<{ id?: string }>
+        models?: Array<{ id?: string; name?: string }>
+      }
+      const rawIds: string[] = []
+      if (Array.isArray(json.data)) {
+        for (const item of json.data) {
+          if (item?.id) rawIds.push(String(item.id).trim())
+        }
+      } else if (Array.isArray(json.models)) {
+        for (const item of json.models) {
+          const id = item?.id || item?.name
+          if (id) rawIds.push(String(id).trim().replace(/^models\//, ''))
+        }
+      }
+
+      const nonChatPattern =
+        /(whisper|tts|transcribe|audio|realtime|embedding|moderation|dall-e|sora|babbage|davinci|diarize|image|search-api|computer-use)/i
+      const filtered = Array.from(new Set(rawIds.filter((id) => id && !nonChatPattern.test(id))))
+      const finalModels = filtered.length > 0 ? filtered : Array.from(new Set(rawIds.filter(Boolean)))
+
+      if (finalModels.length === 0) {
+        return {
+          ok: false,
+          models: target.models,
+          error: '接口未返回可用的对话模型 ID，您可切换「手填模型 ID」手动指定',
+          config: this.getConfig()
+        }
+      }
+
+      const priorityRank = (id: string): number => {
+        const order = [
+          'gpt-5.4-mini',
+          'gpt-5.4',
+          'gpt-5.2',
+          'gpt-5.1',
+          'gpt-4.1-mini',
+          'gpt-4.1',
+          'gpt-4o-mini',
+          'gpt-4o',
+          'o4-mini',
+          'o3',
+          'deepseek-chat',
+          'deepseek-reasoner',
+          'qwen-plus',
+          'qwen-max',
+          'kimi-latest',
+          'moonshot-v1-32k',
+          'gemini-2.5-flash',
+          'gemini-2.5-pro'
+        ]
+        const idx = order.indexOf(id)
+        return idx >= 0 ? idx : 999
+      }
+
+      finalModels.sort((a, b) => {
+        const ra = priorityRank(a)
+        const rb = priorityRank(b)
+        if (ra !== rb) return ra - rb
+        return a.localeCompare(b)
+      })
+
+      target.models = finalModels
+      if (!finalModels.includes(target.selectedModel)) {
+        target.selectedModel = finalModels[0]
+      }
+      this.db.setKv('llm_config', updatedCfg)
+      return { ok: true, models: finalModels, config: this.getConfig() }
+    } catch (err: any) {
+      return {
+        ok: false,
+        models: target.models,
+        error: err?.message || '拉取模型列表超时或网络不可达',
+        config: this.getConfig()
+      }
+    }
   }
 
   private getUsableKeyedProvider(): { provider: StoredProvider; apiKey: string } | null {

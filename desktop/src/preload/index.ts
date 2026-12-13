@@ -92,7 +92,9 @@ const api = {
       ipcRenderer.invoke('llm:saveProvider', providerId, rawKey, model, baseUrl),
     clearProviderKey: (providerId: string) => ipcRenderer.invoke('llm:clearProviderKey', providerId),
     testProvider: (providerId: string, rawKey?: string, baseUrl?: string, model?: string) =>
-      ipcRenderer.invoke('llm:testProvider', providerId, rawKey, baseUrl, model)
+      ipcRenderer.invoke('llm:testProvider', providerId, rawKey, baseUrl, model),
+    fetchModels: (providerId: string, rawKey?: string, baseUrl?: string) =>
+      ipcRenderer.invoke('llm:fetchModels', providerId, rawKey, baseUrl)
   },
   system: {
     getStatus: () => ipcRenderer.invoke('system:getStatus'),

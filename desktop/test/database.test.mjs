@@ -301,24 +301,71 @@ describe('VaultDatabase production behavior', () => {
     vault.close()
   })
 
-  it('LlmRouter preserves existing API key when changing model and supports clearProviderKey', () => {
+  it('LlmRouter preserves existing API key, migrates retired gpt-5, and fetches live models', async () => {
     const dbPath = path.join(tmpDir, 'llm.sqlite')
     const vault = new VaultDatabase(dbPath)
+    // Simulate older stored config with deprecated gpt-5 selected
+    vault.setKv('llm_config', {
+      selectedProviderId: 'openai',
+      envBootstrapped: true,
+      providers: [
+        {
+          id: 'openai',
+          name: 'OpenAI API',
+          vendor: 'OpenAI',
+          baseUrl: 'https://api.openai.com/v1',
+          models: ['gpt-5', 'gpt-4o-mini'],
+          selectedModel: 'gpt-5',
+          encryptedKeyB64: '',
+          plainFallbackKey: '',
+          priceHint: '',
+          connected: false,
+          latency: '—'
+        }
+      ]
+    })
     const router = new LlmRouter(vault)
-
-    router.saveProvider('openai', 'sk-test-1234567890abcd', 'gpt-4o-mini')
     let cfg = router.getConfig()
     let openai = cfg.providers.find((p) => p.id === 'openai')
-    assert.equal(openai.hasKey, true)
-    assert.ok(openai.models.includes('gpt-5'))
+    assert.ok(!openai.models.includes('gpt-5'))
+    assert.equal(openai.selectedModel, 'gpt-5.4-mini')
+    assert.ok(openai.models.includes('gpt-5.4'))
 
-    // Saving model change without re-entering key must preserve existing key!
-    router.saveProvider('openai', '', 'gpt-5')
-    router.saveProvider('openai', undefined, 'gpt-5-mini')
+    router.saveProvider('openai', 'sk-test-1234567890abcd', 'gpt-4o-mini')
     cfg = router.getConfig()
     openai = cfg.providers.find((p) => p.id === 'openai')
     assert.equal(openai.hasKey, true)
-    assert.equal(openai.selectedModel, 'gpt-5-mini')
+
+    // Saving model change without re-entering key must preserve existing key!
+    router.saveProvider('openai', '', 'gpt-5.4')
+    router.saveProvider('openai', undefined, 'gpt-5.4-mini')
+    cfg = router.getConfig()
+    openai = cfg.providers.find((p) => p.id === 'openai')
+    assert.equal(openai.hasKey, true)
+    assert.equal(openai.selectedModel, 'gpt-5.4-mini')
+
+    // fetchModels parses & filters /v1/models cleanly
+    const origFetch = globalThis.fetch
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          { id: 'whisper-1' },
+          { id: 'gpt-4o-mini' },
+          { id: 'gpt-5.4' },
+          { id: 'gpt-4o-mini-tts' },
+          { id: 'gpt-5.4-mini' }
+        ]
+      })
+    })
+    try {
+      const res = await router.fetchModels('openai')
+      assert.equal(res.ok, true)
+      assert.deepEqual(res.models, ['gpt-5.4-mini', 'gpt-5.4', 'gpt-4o-mini'])
+    } finally {
+      globalThis.fetch = origFetch
+    }
 
     // Explicit clearProviderKey clears it
     router.clearProviderKey('openai')

@@ -225,6 +225,9 @@ export function registerIpcHandlers(deps: {
     (_e, providerId: string, rawKey?: string, baseUrl?: string, model?: string) =>
       llmRouter.testProvider(providerId, rawKey, baseUrl, model)
   )
+  ipcMain.handle('llm:fetchModels', (_e, providerId: string, rawKey?: string, baseUrl?: string) =>
+    llmRouter.fetchModels(providerId, rawKey, baseUrl)
+  )
 
   // ==================== system ====================
   ipcMain.handle('system:getStatus', () => systemService.getStatus())

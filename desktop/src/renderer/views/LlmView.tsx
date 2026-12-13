@@ -7,8 +7,11 @@ export const LlmView: React.FC = () => {
   const [rawKey, setRawKey] = useState('')
   const [modelInput, setModelInput] = useState('')
   const [baseUrlInput, setBaseUrlInput] = useState('')
+  const [manualModelMode, setManualModelMode] = useState(false)
+  const [fetchingModels, setFetchingModels] = useState(false)
   const [testing, setTesting] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [errorBanner, setErrorBanner] = useState('')
 
   const providers = llmConfig?.providers || []
   const activeProvider = providers.find((p) => p.id === (selectedId || llmConfig?.selectedProviderId)) || providers[0]
@@ -24,6 +27,8 @@ export const LlmView: React.FC = () => {
       setModelInput(activeProvider.selectedModel || activeProvider.models[0] || '')
       setBaseUrlInput(activeProvider.baseUrl || '')
       setRawKey('')
+      setManualModelMode(false)
+      setErrorBanner('')
     }
   }, [activeProvider?.id])
 
@@ -31,21 +36,74 @@ export const LlmView: React.FC = () => {
     return <div className="py-16 text-center text-[13px] text-zinc-400">正在读取 Keychain 加密配置...</div>
   }
 
+  const modelsList = Array.from(
+    new Set([modelInput, ...(activeProvider.models || [])].filter((x) => Boolean(x && x.trim())))
+  )
+
+  const handleFetchModels = async (silentOnFail = false) => {
+    setFetchingModels(true)
+    setErrorBanner('')
+    try {
+      const res = await window.geopulse.llm.fetchModels(
+        activeProvider.id,
+        rawKey.trim() || undefined,
+        baseUrlInput.trim() || undefined
+      )
+      await refreshGlobalMeta()
+      if (res.ok) {
+        const updatedProv = res.config.providers.find((p) => p.id === activeProvider.id)
+        if (updatedProv?.selectedModel) {
+          setModelInput(updatedProv.selectedModel)
+        }
+        setManualModelMode(false)
+        showToast(`已从 ${activeProvider.name} 拉取 ${res.models.length} 个可用模型`, 'success')
+      } else if (!silentOnFail && res.error) {
+        setErrorBanner(res.error)
+        showToast(res.error, 'warning')
+      }
+      return res
+    } catch (e: any) {
+      const msg = e?.message || '拉取模型列表失败'
+      if (!silentOnFail) {
+        setErrorBanner(msg)
+        showToast(msg, 'error')
+      }
+      return { ok: false, models: activeProvider.models, error: msg }
+    } finally {
+      setFetchingModels(false)
+    }
+  }
+
   const handleSave = async () => {
     setSaving(true)
+    setErrorBanner('')
+    const typedNewKey = rawKey.trim()
     try {
       await window.geopulse.llm.saveProvider(
         activeProvider.id,
-        rawKey.trim() || undefined,
+        typedNewKey || undefined,
         modelInput.trim() || undefined,
         baseUrlInput.trim() || undefined
       )
       await window.geopulse.llm.selectProvider(activeProvider.id)
       setRawKey('')
+      if (typedNewKey) {
+        const res = await window.geopulse.llm.fetchModels(
+          activeProvider.id,
+          undefined,
+          baseUrlInput.trim() || undefined
+        )
+        if (res.ok) {
+          const updatedProv = res.config.providers.find((p) => p.id === activeProvider.id)
+          if (updatedProv?.selectedModel) setModelInput(updatedProv.selectedModel)
+        }
+      }
       await refreshGlobalMeta()
       showToast(`${activeProvider.name} 配置已加密保存并设为默认引擎`, 'success')
     } catch (e: any) {
-      showToast(e?.message || '保存配置失败', 'error')
+      const msg = e?.message || '保存配置失败'
+      setErrorBanner(msg)
+      showToast(msg, 'error')
     } finally {
       setSaving(false)
     }
@@ -53,6 +111,7 @@ export const LlmView: React.FC = () => {
 
   const handleTest = async () => {
     setTesting(true)
+    setErrorBanner('')
     try {
       const res = await window.geopulse.llm.testProvider(
         activeProvider.id,
@@ -62,12 +121,19 @@ export const LlmView: React.FC = () => {
       )
       await refreshGlobalMeta()
       if (res.ok) {
-        showToast(`${activeProvider.name} (${modelInput.trim() || activeProvider.selectedModel}) 连通性通过（${res.latencyMs}ms）`, 'success')
+        showToast(
+          `${activeProvider.name} (${modelInput.trim() || activeProvider.selectedModel}) 连通性通过（${res.latencyMs}ms）`,
+          'success'
+        )
       } else {
-        showToast(res.error || '连通性测试失败', 'error')
+        const msg = res.error || '连通性测试失败'
+        setErrorBanner(msg)
+        showToast(msg, 'error')
       }
     } catch (e: any) {
-      showToast(e?.message || '连通性测试失败', 'error')
+      const msg = e?.message || '连通性测试失败'
+      setErrorBanner(msg)
+      showToast(msg, 'error')
     } finally {
       setTesting(false)
     }
@@ -121,7 +187,9 @@ export const LlmView: React.FC = () => {
                 <span
                   className={`px-1.5 py-0.5 rounded text-[10.5px] font-mono shrink-0 ${
                     p.hasKey
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                      ? p.latency === '失败'
+                        ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                        : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                       : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800'
                   }`}
                 >
@@ -162,6 +230,18 @@ export const LlmView: React.FC = () => {
               </div>
             </div>
 
+            {errorBanner && (
+              <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-start justify-between gap-2 text-[11.5px]">
+                <span className="break-all">{errorBanner}</span>
+                <button
+                  onClick={() => setErrorBanner('')}
+                  className="text-rose-500 hover:text-rose-700 shrink-0 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
             <div>
               <label className="block text-[11px] text-zinc-500 mb-1">接口地址 Base URL（含 `/v1`）</label>
               <input
@@ -186,29 +266,63 @@ export const LlmView: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-zinc-500 mb-1">默认模型 ID（下拉快选或手填）</label>
-                <input
-                  list={`models-${activeProvider.id}`}
-                  value={modelInput}
-                  onChange={(e) => setModelInput(e.target.value)}
-                  placeholder="例如 gpt-5 / deepseek-chat"
-                  className="w-full rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2.5 py-1.5 font-mono text-[11.5px] outline-none focus:border-accent"
-                />
-                <datalist id={`models-${activeProvider.id}`}>
-                  {activeProvider.models.map((m) => (
-                    <option key={m} value={m} />
-                  ))}
-                </datalist>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] text-zinc-500">默认模型 ({modelsList.length} 可选)</label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={fetchingModels}
+                      onClick={() => void handleFetchModels(false)}
+                      className="text-[11px] text-accent hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      {fetchingModels ? '拉取中...' : '拉取模型列表'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setManualModelMode((v) => !v)}
+                      className="text-[11px] text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                    >
+                      {manualModelMode ? '下拉选择' : '手填ID'}
+                    </button>
+                  </div>
+                </div>
+                {manualModelMode ? (
+                  <input
+                    value={modelInput}
+                    onChange={(e) => setModelInput(e.target.value)}
+                    placeholder="输入模型 ID 或接入点 ep-..."
+                    className="w-full rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2.5 py-1.5 font-mono text-[11.5px] outline-none focus:border-accent"
+                  />
+                ) : (
+                  <select
+                    value={modelInput}
+                    onChange={(e) => setModelInput(e.target.value)}
+                    className="w-full rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2.5 py-1.5 font-mono text-[11.5px] outline-none focus:border-accent"
+                  >
+                    {modelsList.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             </div>
 
             <div className="p-3 rounded-md bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1 text-[11.5px] text-zinc-600 dark:text-zinc-400">
               <div className="font-semibold text-zinc-800 dark:text-zinc-200">能力用途与自动降级机制</div>
-              <div>• 批量四维指标打标与实体消歧：优先使用当前激活商用模型，未配 Key 或超时自动降级至本地确定性规则。</div>
-              <div>• 购买旅程测试矩阵扩展 & 4 渠道对位参考稿生成：调用当前激活引擎的指定模型生成结构化 JSON。</div>
+              <div>• 输入新 Key 保存或点击「拉取模型列表」后，将直接向当前网关 `GET /models` 查询可用对话模型并更新下拉框。</div>
+              <div>• 批量打标、矩阵扩题与 4 渠道参考稿均走当前选中模型；未配 Key 或超时自动降级至本地确定性规则。</div>
             </div>
 
             <div className="flex justify-end gap-2 pt-1">
+              <button
+                disabled={fetchingModels}
+                onClick={() => void handleFetchModels(false)}
+                className="px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
+              >
+                {fetchingModels ? '拉取中...' : '刷新模型列表'}
+              </button>
               <button
                 disabled={testing}
                 onClick={handleTest}
