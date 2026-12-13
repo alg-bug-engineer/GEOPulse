@@ -55,18 +55,18 @@ export const PlatformsView: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-[13.5px] font-semibold">AI 平台会话账号与独立代理池</h2>
-          <p className="text-[11px] text-zinc-500">
-            每个账号使用独立 Electron Session Partition 隔离 Cookie 与本地缓存，支持配置独立代理和防风控随机间隔
+          <h1 className="text-[17px] font-semibold tracking-tight">平台账号与独立沙箱</h1>
+          <p className="text-[12px] text-zinc-500 mt-0.5">
+            每个账号分配独立 Electron Partition 会话存储区与代理网络配置，避免多号串线与上下文污染。
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <button
             disabled={initBusy}
             onClick={handleInitDefaults}
-            className="h-8 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[12px] hover:bg-zinc-50 dark:hover:bg-zinc-800"
+            className="px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[12px] font-medium cursor-pointer"
           >
             {initBusy ? '初始化中...' : '快捷初始化常用平台'}
           </button>
@@ -74,14 +74,14 @@ export const PlatformsView: React.FC = () => {
             <button
               disabled={checking}
               onClick={handleCheckAll}
-              className="h-8 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[12px] hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50"
+              className="px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[12px] font-medium cursor-pointer disabled:opacity-50"
             >
-              {checking ? '校验中...' : '一键校验登录态'}
+              {checking ? '校验中...' : '批量体检登录态'}
             </button>
           )}
           <button
             onClick={() => setModalOpen('account', true, null)}
-            className="h-8 px-3.5 rounded-lg bg-accent text-white text-[12px] font-medium"
+            className="px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[12px] font-medium cursor-pointer"
           >
             ＋ 添加账号
           </button>
@@ -89,22 +89,22 @@ export const PlatformsView: React.FC = () => {
       </div>
 
       {accounts.length === 0 ? (
-        <div className="p-10 rounded-xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 text-center space-y-3">
+        <div className="p-10 rounded-lg bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 text-center space-y-3">
           <div className="text-[13.5px] font-semibold">尚未配置任何 AI 平台采集账号</div>
           <p className="text-[12px] text-zinc-500 max-w-lg mx-auto">
-            点击「快捷初始化常用平台」一键生成豆包 / DeepSeek / 腾讯元宝 / Kimi 槽位，或点击「＋ 添加账号」按需新增。随后点击对应账号的「扫码/网页登录」完成授权即可。
+            点击「快捷初始化常用平台」一键生成豆包 / DeepSeek / 腾讯元宝 / Kimi 隔离槽位（每平台 1 个主力号），或点击「＋ 添加账号」按需新增。
           </p>
           <div className="flex justify-center gap-2.5">
             <button
               disabled={initBusy}
               onClick={handleInitDefaults}
-              className="h-8 px-4 rounded-lg bg-accent text-white text-[12px] font-medium"
+              className="h-8 px-4 rounded-md bg-accent text-white text-[12px] font-medium cursor-pointer"
             >
               快捷初始化常用平台
             </button>
             <button
               onClick={() => setModalOpen('account', true, null)}
-              className="h-8 px-4 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[12px]"
+              className="h-8 px-4 rounded-md border border-zinc-200 dark:border-zinc-700 text-[12px] cursor-pointer"
             >
               手动添加单个账号
             </button>
@@ -117,7 +117,7 @@ export const PlatformsView: React.FC = () => {
             return (
               <div
                 key={acc.id}
-                className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-3"
+                className="p-4 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-3"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -143,25 +143,34 @@ export const PlatformsView: React.FC = () => {
                 </div>
 
                 <div className="pt-2.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
-                  <button
-                    onClick={async () => {
-                      const res = await window.geopulse.accounts.openLoginWindow(acc.id)
-                      await refreshGlobalMeta()
-                      showToast(
-                        res.status === 'ready'
-                          ? `${acc.platformLabel} 登录态已确认就绪`
-                          : `登录窗口已关闭，当前状态：${res.status}`,
-                        res.status === 'ready' ? 'success' : 'info'
-                      )
-                    }}
-                    className="h-7 px-3 rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11.5px] font-medium"
-                  >
-                    登录 / 验证
-                  </button>
+                  {acc.status === 'captcha_required' ? (
+                    <button
+                      onClick={() => window.geopulse.patrol.openCaptchaWindow(acc.id)}
+                      className="h-7 px-3 rounded bg-rose-600 text-white text-[11.5px] font-medium cursor-pointer"
+                    >
+                      去处理验证码
+                    </button>
+                  ) : (
+                    <button
+                      onClick={async () => {
+                        const res = await window.geopulse.accounts.openLoginWindow(acc.id)
+                        await refreshGlobalMeta()
+                        showToast(
+                          res.status === 'ready'
+                            ? `${acc.platformLabel} 登录态已确认就绪`
+                            : `登录窗口已关闭，当前状态：${res.status}`,
+                          res.status === 'ready' ? 'success' : 'info'
+                        )
+                      }}
+                      className="h-7 px-3 rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11.5px] font-medium cursor-pointer"
+                    >
+                      登录 / 验证
+                    </button>
+                  )}
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => setModalOpen('account', true, acc)}
-                      className="h-7 px-2.5 rounded border border-zinc-200 dark:border-zinc-700 text-[11.5px]"
+                      className="h-7 px-2.5 rounded border border-zinc-200 dark:border-zinc-700 text-[11.5px] cursor-pointer"
                     >
                       编辑
                     </button>
@@ -172,7 +181,7 @@ export const PlatformsView: React.FC = () => {
                         await refreshGlobalMeta()
                         showToast('账号已删除', 'info')
                       }}
-                      className="h-7 px-2.5 rounded border border-rose-200 dark:border-rose-900 text-rose-600 text-[11.5px]"
+                      className="h-7 px-2.5 rounded border border-rose-200 dark:border-rose-900 text-rose-600 text-[11.5px] cursor-pointer"
                     >
                       删除
                     </button>

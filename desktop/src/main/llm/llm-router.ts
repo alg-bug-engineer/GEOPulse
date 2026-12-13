@@ -1,4 +1,6 @@
-import { safeStorage } from 'electron'
+import { app, safeStorage } from 'electron'
+import fs from 'fs'
+import path from 'path'
 import type { VaultDatabase } from '../db/database'
 import { heuristicEvaluateAnswer } from '../../../../shared/metrics/four-dim-scorer.js'
 import { buildDraftPrompt, buildEvalPrompt, buildMatrixPrompt } from '../../../../shared/prompts/prompts.js'
@@ -21,6 +23,7 @@ interface StoredProvider {
 interface StoredLlmConfig {
   selectedProviderId: string
   providers: StoredProvider[]
+  envBootstrapped?: boolean
 }
 
 const DEFAULT_PROVIDERS: StoredProvider[] = [
@@ -81,11 +84,11 @@ const DEFAULT_PROVIDERS: StoredProvider[] = [
     name: 'OpenAI API',
     vendor: 'OpenAI',
     baseUrl: 'https://api.openai.com/v1',
-    models: ['gpt-4o-mini', 'gpt-4o'],
+    models: ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-4o', 'gpt-4o-mini'],
     selectedModel: 'gpt-4o-mini',
     encryptedKeyB64: '',
     plainFallbackKey: '',
-    priceHint: '适合出海英文品牌监测与分析',
+    priceHint: '支持 gpt-5 / gpt-4.1 / gpt-4o，适合出海英文品牌监测与深度分析',
     connected: false,
     latency: '—'
   },
@@ -116,6 +119,49 @@ const DEFAULT_PROVIDERS: StoredProvider[] = [
     latency: '—'
   }
 ]
+
+function isReasoningModel(model: string): boolean {
+  return /^(gpt-5|o1|o3|o4)/i.test(String(model || '').trim())
+}
+
+function readLocalEnvKey(varName: string): string {
+  const fromProc = process.env[varName]?.trim()
+  if (fromProc) return fromProc
+
+  const candidates: string[] = []
+  try {
+    candidates.push(path.join(app.getPath('userData'), '.env.local'))
+  } catch {
+    // Headless unit test without Electron app ready
+  }
+  if (process.resourcesPath) {
+    candidates.push(path.join(process.resourcesPath, '.env.local'))
+  }
+  if (typeof __dirname !== 'undefined') {
+    candidates.push(path.resolve(__dirname, '../../.env.local'))
+  }
+  candidates.push(path.join(process.cwd(), '.env.local'))
+
+  for (const file of candidates) {
+    try {
+      if (!file || !fs.existsSync(file)) continue
+      const content = fs.readFileSync(file, 'utf8')
+      for (const rawLine of content.split(/\r?\n/)) {
+        const line = rawLine.trim()
+        if (!line || line.startsWith('#')) continue
+        const eqIdx = line.indexOf('=')
+        if (eqIdx <= 0) continue
+        const k = line.slice(0, eqIdx).trim()
+        if (k !== varName) continue
+        const v = line.slice(eqIdx + 1).trim().replace(/^['"]|['"]$/g, '')
+        if (v) return v
+      }
+    } catch {
+      // ignore unreadable candidate path
+    }
+  }
+  return ''
+}
 
 function maskKey(raw: string): string {
   const s = raw.trim()
@@ -150,22 +196,53 @@ export class LlmRouter {
   }
 
   private ensureConfig(): StoredLlmConfig {
-    const existing = this.db.getKv<StoredLlmConfig | null>('llm_config', null)
-    if (existing && Array.isArray(existing.providers) && existing.providers.length > 0) {
-      // Ensure custom provider exists on upgraded configs
-      const hasCustom = existing.providers.some((p) => p.id === 'custom')
-      if (!hasCustom) {
-        existing.providers.push(DEFAULT_PROVIDERS[DEFAULT_PROVIDERS.length - 1])
-        this.db.setKv('llm_config', existing)
+    let cfg = this.db.getKv<StoredLlmConfig | null>('llm_config', null)
+    let dirty = false
+    if (!cfg || !Array.isArray(cfg.providers) || cfg.providers.length === 0) {
+      cfg = {
+        selectedProviderId: 'deepseek',
+        providers: DEFAULT_PROVIDERS.map((p) => ({ ...p, models: [...p.models] }))
       }
-      return existing
+      dirty = true
+    } else {
+      // Sync preset providers & newly added model presets (e.g. gpt-5)
+      for (const def of DEFAULT_PROVIDERS) {
+        const existingProv = cfg.providers.find((p) => p.id === def.id)
+        if (!existingProv) {
+          cfg.providers.push({ ...def, models: [...def.models] })
+          dirty = true
+        } else {
+          for (const m of def.models) {
+            if (!existingProv.models.includes(m)) {
+              existingProv.models = [...existingProv.models, m]
+              dirty = true
+            }
+          }
+        }
+      }
     }
-    const initial: StoredLlmConfig = {
-      selectedProviderId: 'deepseek',
-      providers: DEFAULT_PROVIDERS
+
+    if (!cfg.envBootstrapped) {
+      const openaiProv = cfg.providers.find((p) => p.id === 'openai')
+      const localOpenAiKey = readLocalEnvKey('OPENAI_API_KEY')
+      if (openaiProv && localOpenAiKey && !this.decryptSecret(openaiProv)) {
+        const enc = this.encryptSecret(localOpenAiKey)
+        openaiProv.encryptedKeyB64 = enc.encryptedKeyB64
+        openaiProv.plainFallbackKey = enc.plainFallbackKey
+        openaiProv.connected = true
+        const hasOtherKey = cfg.providers.some((p) => p.id !== 'openai' && Boolean(this.decryptSecret(p)))
+        if (!hasOtherKey) {
+          cfg.selectedProviderId = 'openai'
+        }
+      }
+      cfg.envBootstrapped = true
+      dirty = true
     }
-    this.db.setKv('llm_config', initial)
-    return initial
+
+    if (dirty) {
+      this.db.setKv('llm_config', cfg)
+    }
+    return cfg
   }
 
   private encryptSecret(raw: string): { encryptedKeyB64: string; plainFallbackKey: string } {
@@ -236,18 +313,11 @@ export class LlmRouter {
     const prov = cfg.providers.find((p) => p.id === providerId)
     if (!prov) throw new Error('未知模型提供商')
 
-    if (typeof rawKey === 'string') {
-      if (rawKey === '') {
-        prov.encryptedKeyB64 = ''
-        prov.plainFallbackKey = ''
-        prov.connected = false
-        prov.latency = '—'
-      } else if (!rawKey.includes('••••')) {
-        const enc = this.encryptSecret(rawKey)
-        prov.encryptedKeyB64 = enc.encryptedKeyB64
-        prov.plainFallbackKey = enc.plainFallbackKey
-        prov.connected = Boolean(rawKey.trim())
-      }
+    if (typeof rawKey === 'string' && rawKey.trim().length > 0 && !rawKey.includes('••••')) {
+      const enc = this.encryptSecret(rawKey)
+      prov.encryptedKeyB64 = enc.encryptedKeyB64
+      prov.plainFallbackKey = enc.plainFallbackKey
+      prov.connected = true
     }
     if (model && model.trim()) {
       prov.selectedModel = model.trim()
@@ -264,7 +334,15 @@ export class LlmRouter {
   }
 
   clearProviderKey(providerId: string): LlmConfigView {
-    return this.saveProvider(providerId, '')
+    const cfg = this.ensureConfig()
+    const prov = cfg.providers.find((p) => p.id === providerId)
+    if (!prov) throw new Error('未知模型提供商')
+    prov.encryptedKeyB64 = ''
+    prov.plainFallbackKey = ''
+    prov.connected = false
+    prov.latency = '—'
+    this.db.setKv('llm_config', cfg)
+    return this.getConfig()
   }
 
   async testProvider(
@@ -297,17 +375,22 @@ export class LlmRouter {
 
     const start = Date.now()
     const url = `${target.baseUrl.replace(/\/+$/, '')}/chat/completions`
+    const payload: Record<string, unknown> = {
+      model: target.selectedModel,
+      messages: [{ role: 'user', content: 'ping' }]
+    }
+    if (isReasoningModel(target.selectedModel)) {
+      payload.max_completion_tokens = 16
+    } else {
+      payload.max_tokens = 4
+    }
     const res = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`
       },
-      body: JSON.stringify({
-        model: target.selectedModel,
-        messages: [{ role: 'user', content: 'ping' }],
-        max_tokens: 4
-      })
+      body: JSON.stringify(payload)
     })
     const latencyMs = Date.now() - start
     if (!res.ok) {
@@ -363,11 +446,13 @@ export class LlmRouter {
     const url = `${active.provider.baseUrl.replace(/\/+$/, '')}/chat/completions`
     const body: Record<string, unknown> = {
       model: active.provider.selectedModel,
-      temperature: expectJson ? 0.2 : 0.7,
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user }
       ]
+    }
+    if (!isReasoningModel(active.provider.selectedModel)) {
+      body.temperature = expectJson ? 0.2 : 0.7
     }
     if (expectJson) body.response_format = { type: 'json_object' }
 

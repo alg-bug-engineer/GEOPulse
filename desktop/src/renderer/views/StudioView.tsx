@@ -2,6 +2,12 @@ import React, { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 
 const STATUS_OPTIONS = ['待执行', '已交付内容团队', '已发布待复测', '复测已生效']
+const DRAFT_TABS: Array<{ id: 'douyin' | 'article' | 'faq' | 'brief'; label: string }> = [
+  { id: 'douyin', label: '短视频口播稿' },
+  { id: 'article', label: '对比评测图文' },
+  { id: 'faq', label: '官网 / 详情页 FAQ' },
+  { id: 'brief', label: '团队执行简报' }
+]
 
 export const StudioView: React.FC = () => {
   const {
@@ -14,6 +20,8 @@ export const StudioView: React.FC = () => {
     setActiveWorkId,
     setActiveDraftTab,
     setView,
+    setModalOpen,
+    refreshGlobalMeta,
     refreshProjectData,
     showToast
   } = useAppStore()
@@ -22,8 +30,10 @@ export const StudioView: React.FC = () => {
   const activeItem = workItems.find((w) => w.id === activeWorkId) || workItems[0] || null
 
   const [sellingPoints, setSellingPoints] = useState('')
+  const [draftText, setDraftText] = useState('')
   const [generatingBatch, setGeneratingBatch] = useState(false)
   const [regenBusy, setRegenBusy] = useState(false)
+  const [savingSelling, setSavingSelling] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newWhy, setNewWhy] = useState('')
@@ -34,7 +44,7 @@ export const StudioView: React.FC = () => {
     setSellingPoints(project?.realSellingPoints || '')
   }, [project?.id, project?.realSellingPoints])
 
-  const activeDraftText = activeItem
+  const storeDraftText = activeItem
     ? activeDraftTab === 'douyin'
       ? activeItem.draftDouyin
       : activeDraftTab === 'article'
@@ -44,22 +54,42 @@ export const StudioView: React.FC = () => {
           : activeItem.draftBrief
     : ''
 
+  useEffect(() => {
+    setDraftText(storeDraftText || '')
+  }, [activeItem?.id, activeDraftTab, storeDraftText])
+
   const handleGenerateFromBatch = async () => {
     if (!currentProjectId) return
     setGeneratingBatch(true)
     try {
-      const created = await window.geopulse.studio.generateFromBatch(currentProjectId)
+      const res = await window.geopulse.studio.generateFromBatch(currentProjectId)
+      const createdList = Array.isArray(res) ? res : res ? [res] : []
       await refreshProjectData(currentProjectId)
-      if (created.length > 0) {
-        setActiveWorkId(created[0].id)
-        showToast(`已从最新实测差距提炼 ${created.length} 条可执行任务`, 'success')
+      if (createdList.length > 0 && createdList[0]?.id) {
+        setActiveWorkId(createdList[0].id)
+        showToast(`已从最新实测差距提炼优化任务「${createdList[0].title}」`, 'success')
       } else {
-        showToast('暂无新增可提炼的失分项，请先完成包含引用/失分样本的巡检', 'info')
+        showToast('暂无可提炼的失分项', 'info')
       }
     } catch (e: any) {
-      showToast(e?.message || '生成任务失败', 'error')
+      showToast(e?.message || '提炼任务失败，请确认已完成巡检采样', 'error')
     } finally {
       setGeneratingBatch(false)
+    }
+  }
+
+  const handleSaveSellingPoints = async () => {
+    if (!project) return
+    setSavingSelling(true)
+    try {
+      await window.geopulse.projects.upsert({
+        ...project,
+        realSellingPoints: sellingPoints.trim()
+      })
+      await refreshGlobalMeta()
+      showToast('项目核心真实卖点已保存', 'success')
+    } finally {
+      setSavingSelling(false)
     }
   }
 
@@ -91,23 +121,24 @@ export const StudioView: React.FC = () => {
   const handleRegenDraft = async () => {
     if (!activeItem) return
     if (!llmConfig?.hasAnyKey) {
-      showToast('请先在「AI 模型配置」填入商业大模型 API Key 后再生成内容草稿', 'warning')
+      showToast('请先在「模型与 API」配置商业云端 API Key 后再生成参考稿', 'warning')
       return
     }
     setRegenBusy(true)
     try {
       await window.geopulse.studio.regenDraft(activeItem.id, sellingPoints)
+      await refreshGlobalMeta()
       await refreshProjectData(currentProjectId)
-      showToast('多渠道内容草稿已由 AI 重新生成并保存', 'success')
+      showToast('4 渠道参考初稿已由大模型重新生成并保存', 'success')
     } catch (e: any) {
-      showToast(e?.message || 'AI 生成草稿失败', 'error')
+      showToast(e?.message || 'AI 生成参考稿失败', 'error')
     } finally {
       setRegenBusy(false)
     }
   }
 
   const handleDraftBlur = async (val: string) => {
-    if (!activeItem) return
+    if (!activeItem || val === (storeDraftText || '')) return
     const patch =
       activeDraftTab === 'douyin'
         ? { draftDouyin: val }
@@ -121,24 +152,30 @@ export const StudioView: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-[13.5px] font-semibold">优化行动清单与多渠道内容工作台</h2>
-          <p className="text-[11px] text-zinc-500">
-            从实测信源缺口提炼高ROI行动任务，基于真实卖点生成口播/长文/FAQ/外包需求单并追踪复测闭环
+          <h1 className="text-[17px] font-semibold tracking-tight">内容优化建议与参考初稿</h1>
+          <p className="text-[12px] text-zinc-500 mt-0.5">
+            基于本轮抓回的高权重信源结构与品牌真实卖点生成对位参考稿；仅辅助内容创作与合规审核，不接管账号代发。
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={() => setCreateOpen((v) => !v)}
-            className="h-8 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[12px] hover:bg-zinc-50 dark:hover:bg-zinc-800"
+            className="px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[12px] font-medium cursor-pointer"
           >
             ＋ 新建任务
           </button>
           <button
+            onClick={() => setModalOpen('patrol', true)}
+            className="px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[12px] font-medium cursor-pointer"
+          >
+            发布后定向复测
+          </button>
+          <button
             disabled={generatingBatch}
             onClick={handleGenerateFromBatch}
-            className="h-8 px-3.5 rounded-lg bg-accent text-white text-[12px] font-medium disabled:opacity-50"
+            className="px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:opacity-90 text-[12px] font-medium cursor-pointer disabled:opacity-50"
           >
             {generatingBatch ? '提炼中...' : '从实测差距自动提炼任务'}
           </button>
@@ -146,7 +183,7 @@ export const StudioView: React.FC = () => {
       </div>
 
       {createOpen && (
-        <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-accent/40 space-y-3 text-[12px]">
+        <div className="p-4 rounded-lg bg-white dark:bg-zinc-900 border border-accent/40 space-y-3 text-[12px]">
           <div className="font-semibold">新建人工优化任务</div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
             <input
@@ -174,7 +211,7 @@ export const StudioView: React.FC = () => {
           <input
             value={newWhy}
             onChange={(e) => setNewWhy(e.target.value)}
-            placeholder="任务原因或目标失分问题说明..."
+            placeholder="诊断依据或目标失分问题说明..."
             className="w-full h-8 px-2.5 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 outline-none focus:border-accent"
           />
           <div className="flex justify-end gap-2">
@@ -189,61 +226,90 @@ export const StudioView: React.FC = () => {
       )}
 
       {workItems.length === 0 ? (
-        <div className="p-10 rounded-xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 text-center space-y-2.5">
-          <div className="text-[13.5px] font-semibold">当前项目暂无优化任务</div>
+        <div className="p-10 rounded-lg bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 text-center space-y-2.5">
+          <div className="text-[13.5px] font-semibold">当前项目暂无优化建议任务</div>
           <p className="text-[12px] text-zinc-500">
-            完成平台巡检后点击右上角「从实测差距自动提炼任务」，或点击「＋ 新建任务」手动创建内容交付工单。
+            完成巡检后点击右上角「从实测差距自动提炼任务」，或在「差距与来源分析 → 高权重信源缺口」将单条缺口转为优化任务，也可手动创建工单。
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* 左侧任务列表 */}
-          <div className="lg:col-span-5 space-y-2">
-            {workItems.map((item) => {
-              const selected = activeItem?.id === item.id
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+          {/* 左：优先级任务列表 + 品牌真实卖点 */}
+          <div className="xl:col-span-4 space-y-2.5">
+            {workItems.map((w) => {
+              const selected = activeItem?.id === w.id
               return (
                 <button
-                  key={item.id}
-                  onClick={() => setActiveWorkId(item.id)}
-                  className={`w-full p-3.5 rounded-xl border text-left transition-colors ${
+                  key={w.id}
+                  onClick={() => setActiveWorkId(w.id)}
+                  className={`w-full text-left p-3.5 rounded-lg border transition-colors cursor-pointer ${
                     selected
-                      ? 'bg-blue-50/50 dark:bg-blue-950/25 border-accent'
-                      : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
+                      ? 'bg-white dark:bg-zinc-900 border-zinc-900 dark:border-zinc-200 shadow-sm'
+                      : 'bg-white/70 dark:bg-zinc-900/70 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10.5px] font-mono font-semibold ${
-                          item.priority === 'P0'
-                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                            : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-                        }`}
-                      >
-                        {item.priority}
-                      </span>
-                      <span className="text-[11px] text-zinc-500">{item.tag}</span>
-                    </div>
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-                      {item.status}
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 font-mono text-[10px] font-semibold">
+                      {w.priority} · {w.tag}
                     </span>
+                    <span className="text-[10.5px] font-mono text-zinc-500">{w.status}</span>
                   </div>
-                  <div className="mt-1.5 text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">{item.title}</div>
-                  <div className="mt-1 text-[11.5px] text-zinc-500 line-clamp-2">{item.why}</div>
+                  <div className="text-[12.5px] font-semibold leading-snug text-zinc-900 dark:text-zinc-100">{w.title}</div>
+                  <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-500">
+                    <span>预期：{w.impactDesc || '—'}</span>
+                    <span>{w.effortDesc || '—'}</span>
+                  </div>
                 </button>
               )
             })}
+
+            {/* 品牌核心事实卖点输入卡 */}
+            <div className="p-3.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[12px] font-semibold">品牌核心事实卖点（注入生成上下文）</span>
+                {!llmConfig?.hasAnyKey && (
+                  <button onClick={() => setView('llm')} className="text-[11px] text-amber-600 hover:underline">
+                    去配 Key →
+                  </button>
+                )}
+              </div>
+              <textarea
+                rows={3}
+                value={sellingPoints}
+                onChange={(e) => setSellingPoints(e.target.value)}
+                placeholder="填写经核实的参数、认证与对比事实，生成参考稿时将严格引用..."
+                className="w-full rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 p-2 text-[11.5px] leading-relaxed focus:outline-none focus:border-zinc-500"
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  disabled={savingSelling}
+                  onClick={handleSaveSellingPoints}
+                  className="px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-[11.5px] hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
+                >
+                  {savingSelling ? '保存中...' : '保存卖点'}
+                </button>
+                <button
+                  disabled={regenBusy}
+                  onClick={handleRegenDraft}
+                  className="flex-1 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[12px] font-medium hover:opacity-90 cursor-pointer disabled:opacity-50"
+                >
+                  {regenBusy ? 'AI 生成中...' : '结合最新卖点重新生成参考稿'}
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* 右侧工单与草稿详情 */}
+          {/* 右：优化依据与可编辑参考稿 */}
           {activeItem && (
-            <div className="lg:col-span-7 p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3.5">
-              <div className="flex items-start justify-between gap-3 flex-wrap">
-                <div>
-                  <h3 className="text-[14px] font-semibold">{activeItem.title}</h3>
-                  <div className="mt-1 text-[11.5px] text-zinc-500">
-                    目标渠道：{activeItem.targetChannels || '未指定'} · {activeItem.impactDesc} · {activeItem.effortDesc}
-                  </div>
+            <div className="xl:col-span-8 p-4 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+                <div className="space-y-1 max-w-[560px]">
+                  <h2 className="text-[14px] font-semibold">{activeItem.title}</h2>
+                  <p className="text-[11.5px] text-zinc-500">诊断依据：{activeItem.why}</p>
+                  <p className="text-[11.5px] text-zinc-600 dark:text-zinc-400">
+                    建议投放渠道：<strong className="text-zinc-900 dark:text-zinc-100">{activeItem.targetChannels || '未指定'}</strong>
+                    {activeItem.winningPattern ? ` · ${activeItem.winningPattern}` : ''}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <select
@@ -253,7 +319,7 @@ export const StudioView: React.FC = () => {
                       await refreshProjectData(currentProjectId)
                       showToast('任务推进状态已更新', 'success')
                     }}
-                    className="h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-[12px]"
+                    className="rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2 py-1 text-[11.5px] cursor-pointer"
                   >
                     {STATUS_OPTIONS.map((st) => (
                       <option key={st} value={st}>
@@ -268,80 +334,50 @@ export const StudioView: React.FC = () => {
                       await refreshProjectData(currentProjectId)
                       showToast('任务已删除', 'info')
                     }}
-                    className="h-8 px-2.5 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-600 text-[11.5px]"
+                    className="px-2.5 py-1 rounded-md border border-rose-200 dark:border-rose-900 text-rose-600 text-[11.5px] cursor-pointer"
                   >
                     删除
                   </button>
                 </div>
               </div>
 
-              <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 space-y-2 text-[12px]">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-zinc-700 dark:text-zinc-300">项目真实卖点约束（注入 Prompt）</span>
-                  {!llmConfig?.hasAnyKey && (
-                    <button onClick={() => setView('llm')} className="text-[11px] text-amber-600 hover:underline">
-                      尚未配置大模型 Key → 去配置
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex flex-wrap gap-1 rounded-md bg-zinc-100 dark:bg-zinc-950 p-1 text-[11.5px]">
+                  {DRAFT_TABS.map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => setActiveDraftTab(t.id)}
+                      className={`px-2.5 py-1 rounded cursor-pointer ${
+                        activeDraftTab === t.id
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold shadow-sm'
+                          : 'text-zinc-500'
+                      }`}
+                    >
+                      {t.label}
                     </button>
-                  )}
+                  ))}
                 </div>
-                <textarea
-                  rows={2}
-                  value={sellingPoints}
-                  onChange={(e) => setSellingPoints(e.target.value)}
-                  placeholder="填写经核实的参数、认证与对比事实，生成草稿时严格引用..."
-                  className="w-full p-2 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 outline-none focus:border-accent"
-                />
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-zinc-500 truncate">{activeItem.winningPattern}</span>
+                <div className="flex items-center gap-3">
+                  <span className="text-[11px] font-mono text-zinc-400">{draftText.length} 字</span>
                   <button
-                    disabled={regenBusy}
-                    onClick={handleRegenDraft}
-                    className="h-7 px-3 rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11.5px] font-medium shrink-0 disabled:opacity-50"
+                    onClick={() => {
+                      navigator.clipboard.writeText(draftText || '')
+                      showToast('已复制当前稿件', 'success')
+                    }}
+                    className="px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11.5px] font-medium cursor-pointer"
                   >
-                    {regenBusy ? 'AI 生成中...' : 'AI 生成 / 刷新 4 渠道草稿'}
+                    复制当前稿件
                   </button>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800">
-                <div className="flex items-center gap-4 text-[12px]">
-                  {[
-                    { id: 'douyin', label: '短视频口播脚本文案' },
-                    { id: 'article', label: '深度评测长文框架' },
-                    { id: 'faq', label: '官网结构化 FAQ' },
-                    { id: 'brief', label: '内容外包 Brief' }
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      onClick={() => setActiveDraftTab(tab.id as 'douyin' | 'article' | 'faq' | 'brief')}
-                      className={`py-2 border-b-2 ${
-                        activeDraftTab === tab.id
-                          ? 'border-accent text-accent font-medium'
-                          : 'border-transparent text-zinc-500'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(activeDraftText || '')
-                    showToast('已复制当前草稿', 'success')
-                  }}
-                  className="text-[11.5px] text-accent hover:underline"
-                >
-                  复制草稿
-                </button>
-              </div>
-
               <textarea
-                key={`${activeItem.id}-${activeDraftTab}`}
-                rows={10}
-                defaultValue={activeDraftText || ''}
-                onBlur={(e) => handleDraftBlur(e.target.value)}
-                placeholder="当前草稿为空。请点击上方「AI 生成 / 刷新 4 渠道草稿」，或直接在此手动撰写并自动保存..."
-                className="w-full p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-[12px] leading-relaxed outline-none focus:border-accent"
+                rows={15}
+                value={draftText}
+                onChange={(e) => setDraftText(e.target.value)}
+                onBlur={(e) => void handleDraftBlur(e.target.value)}
+                placeholder="当前草稿为空。请点击左侧「结合最新卖点重新生成参考稿」，或直接在此手动撰写（失焦自动保存）..."
+                className="w-full flex-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-950 p-3 text-[12.5px] leading-relaxed font-sans focus:outline-none focus:border-zinc-400"
               />
             </div>
           )}

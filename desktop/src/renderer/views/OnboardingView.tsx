@@ -8,11 +8,11 @@ export const OnboardingView: React.FC = () => {
     try {
       const res = await window.geopulse.projects.importBundle()
       if (res.canceled) return
-      if (res.ok && res.projectId) {
+      if (res.ok && res.project?.id) {
         await refreshGlobalMeta()
-        await setCurrentProject(res.projectId)
-        await refreshProjectData(res.projectId)
-        showToast('项目备份包已成功导入', 'success')
+        await setCurrentProject(res.project.id)
+        await refreshProjectData(res.project.id)
+        showToast(`项目备份包「${res.project.name}」已成功导入`, 'success')
       }
     } catch (e: any) {
       showToast(e?.message || '导入失败', 'error')

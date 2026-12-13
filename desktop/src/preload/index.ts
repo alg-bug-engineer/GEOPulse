@@ -99,7 +99,8 @@ const api = {
     saveReportSettings: (patch: Partial<ReportSettings>) => ipcRenderer.invoke('system:saveReportSettings', patch),
     importAdapterRules: () => ipcRenderer.invoke('system:importAdapterRules'),
     resetAdapterRules: () => ipcRenderer.invoke('system:resetAdapterRules'),
-    openDataDir: () => ipcRenderer.invoke('system:openDataDir')
+    openDataDir: () => ipcRenderer.invoke('system:openDataDir'),
+    purgeLegacySeed: () => ipcRenderer.invoke('system:purgeLegacySeed')
   },
   export: {
     generateWhiteLabelHtml: (opts: ExportHtmlOptions) => ipcRenderer.invoke('export:generateWhiteLabelHtml', opts),

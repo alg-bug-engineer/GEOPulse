@@ -10,11 +10,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const desktopDir = path.resolve(__dirname, '..')
 
 let VaultDatabase
+let LlmRouter
 let tmpDir
 
 before(async () => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'geopulse-db-test-'))
   fs.symlinkSync(path.join(desktopDir, 'node_modules'), path.join(tmpDir, 'node_modules'))
+  const electronMockFile = path.join(tmpDir, 'electron-mock.mjs')
+  fs.writeFileSync(
+    electronMockFile,
+    `export const app = { getPath: () => ${JSON.stringify(tmpDir)} }\nexport const safeStorage = { isEncryptionAvailable: () => false, encryptString: (s) => Buffer.from(s), decryptString: (b) => b.toString('utf8') }\n`
+  )
+
   await build({
     configFile: false,
     logLevel: 'silent',
@@ -27,8 +34,21 @@ before(async () => {
       }
     }
   })
-  const mod = await import(pathToFileURL(path.join(tmpDir, 'database.mjs')).href)
-  VaultDatabase = mod.VaultDatabase
+  await build({
+    configFile: false,
+    logLevel: 'silent',
+    resolve: { alias: { electron: electronMockFile } },
+    build: {
+      outDir: tmpDir,
+      emptyOutDir: false,
+      ssr: path.join(desktopDir, 'src/main/llm/llm-router.ts'),
+      rollupOptions: {
+        output: { format: 'es', entryFileNames: 'llm-router.mjs' }
+      }
+    }
+  })
+  VaultDatabase = (await import(pathToFileURL(path.join(tmpDir, 'database.mjs')).href)).VaultDatabase
+  LlmRouter = (await import(pathToFileURL(path.join(tmpDir, 'llm-router.mjs')).href)).LlmRouter
 })
 
 after(() => {
@@ -254,8 +274,57 @@ describe('VaultDatabase production behavior', () => {
     assert.equal(vault.listPrompts(imported.id).length, 1)
     assert.equal(vault.listBatches(imported.id).length, 2)
     assert.equal(vault.queryConversations({ projectId: imported.id }).length, 3)
+    assert.equal(vault.queryConversations({ projectId: imported.id, platform: 'ALL', status: 'ALL' }).length, 3)
+    assert.equal(vault.queryConversations({ projectId: imported.id, platform: 'all', status: 'all' }).length, 3)
     assert.equal(vault.listCitationsByProject(imported.id).length, 2)
     assert.equal(vault.listWorkItems(imported.id).length, 1)
+
+    // Legacy seed cleanup test: insert legacy rows alongside user rows and verify selective purge
+    vault.db
+      .prepare(
+        "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('proj_shutu', '舒途', '2026-01-01', '2026-01-01')"
+      )
+      .run()
+    vault.db
+      .prepare(
+        "INSERT INTO accounts (id, platform, display_name, partition_id, created_at) VALUES ('acc_doubao_1', 'doubao', '豆包-主力', 'persist:doubao_01', '2026-01-01'), ('acc_doubao_2', 'doubao', '豆包-备用', 'persist:doubao_02', '2026-01-01')"
+      )
+      .run()
+    assert.equal(vault.hasLegacySeedData(), true)
+    const purged = vault.purgeLegacySeedData()
+    assert.equal(purged.removedProjects, 1)
+    assert.equal(purged.removedAccounts, 1)
+    assert.equal(vault.hasLegacySeedData(), false)
+    assert.ok(vault.getAccount('acc_doubao_1'))
+    assert.equal(vault.getAccount('acc_doubao_2'), null)
+
+    vault.close()
+  })
+
+  it('LlmRouter preserves existing API key when changing model and supports clearProviderKey', () => {
+    const dbPath = path.join(tmpDir, 'llm.sqlite')
+    const vault = new VaultDatabase(dbPath)
+    const router = new LlmRouter(vault)
+
+    router.saveProvider('openai', 'sk-test-1234567890abcd', 'gpt-4o-mini')
+    let cfg = router.getConfig()
+    let openai = cfg.providers.find((p) => p.id === 'openai')
+    assert.equal(openai.hasKey, true)
+    assert.ok(openai.models.includes('gpt-5'))
+
+    // Saving model change without re-entering key must preserve existing key!
+    router.saveProvider('openai', '', 'gpt-5')
+    router.saveProvider('openai', undefined, 'gpt-5-mini')
+    cfg = router.getConfig()
+    openai = cfg.providers.find((p) => p.id === 'openai')
+    assert.equal(openai.hasKey, true)
+    assert.equal(openai.selectedModel, 'gpt-5-mini')
+
+    // Explicit clearProviderKey clears it
+    router.clearProviderKey('openai')
+    cfg = router.getConfig()
+    openai = cfg.providers.find((p) => p.id === 'openai')
+    assert.equal(openai.hasKey, false)
 
     vault.close()
   })

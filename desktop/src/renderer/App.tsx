@@ -70,11 +70,11 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-canvas-light dark:bg-canvas-dark text-zinc-900 dark:text-zinc-100 select-none">
-      <Sidebar />
-      <div className="flex-1 min-w-0 flex flex-col">
-        <TopBar />
-        <main className="flex-1 overflow-y-auto px-5 py-4">{renderMainView()}</main>
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-canvas-light dark:bg-canvas-dark text-zinc-900 dark:text-zinc-100 select-none">
+      <TopBar />
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        <Sidebar />
+        <main className="flex-1 overflow-y-auto px-6 py-5">{renderMainView()}</main>
       </div>
       <ConversationDrawer />
       <CommandPaletteModal />

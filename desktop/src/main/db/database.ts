@@ -311,6 +311,34 @@ export class VaultDatabase {
     return { ok: true }
   }
 
+  hasLegacySeedData(): boolean {
+    const projRow = this.db
+      .prepare("SELECT COUNT(*) AS c FROM projects WHERE id IN ('proj_shutu', 'proj_bcl')")
+      .get() as { c: number }
+    const accRow = this.db
+      .prepare("SELECT COUNT(*) AS c FROM accounts WHERE id = 'acc_doubao_2'")
+      .get() as { c: number }
+    return (projRow?.c || 0) > 0 || (accRow?.c || 0) > 0
+  }
+
+  purgeLegacySeedData(): { removedProjects: number; removedAccounts: number } {
+    let removedProjects = 0
+    let removedAccounts = 0
+    const tx = this.db.transaction(() => {
+      for (const pid of ['proj_shutu', 'proj_bcl']) {
+        const exists = this.getProject(pid)
+        if (exists) {
+          this.deleteProject(pid)
+          removedProjects++
+        }
+      }
+      const resAcc = this.db.prepare("DELETE FROM accounts WHERE id = 'acc_doubao_2'").run()
+      removedAccounts = resAcc.changes || 0
+    })
+    tx()
+    return { removedProjects, removedAccounts }
+  }
+
   exportProjectBundle(id: string): Record<string, unknown> | null {
     const project = this.getProject(id)
     if (!project) return null
@@ -747,12 +775,15 @@ export class VaultDatabase {
 
     return convs.filter((c) => {
       if (filter.batchId && c.batchId !== filter.batchId) return false
-      if (filter.platform && filter.platform !== 'ALL' && c.platform !== filter.platform) return false
-      if (filter.status === 'failed' && c.status === 'success') return false
-      if (filter.status === 'recommended' && (c.status !== 'success' || !c.recommended || c.misidentified)) return false
-      if (filter.status === 'mentioned' && (c.status !== 'success' || !c.mentioned || c.misidentified)) return false
-      if (filter.status === 'misidentified' && (c.status !== 'success' || !c.misidentified)) return false
-      if (filter.status === 'missed' && (c.status !== 'success' || c.mentioned)) return false
+      if (filter.platform && filter.platform.toLowerCase() !== 'all' && c.platform !== filter.platform) return false
+      const st = (filter.status || '').toLowerCase()
+      if (st && st !== 'all') {
+        if (st === 'failed' && c.status === 'success') return false
+        if (st === 'recommended' && (c.status !== 'success' || !c.recommended || c.misidentified)) return false
+        if (st === 'mentioned' && (c.status !== 'success' || !c.mentioned || c.misidentified)) return false
+        if (st === 'misidentified' && (c.status !== 'success' || !c.misidentified)) return false
+        if (st === 'missed' && (c.status !== 'success' || c.mentioned)) return false
+      }
       if (kw) {
         const domains = (c.citations || []).map((s) => `${s.domain} ${s.title}`).join(' ')
         const hay = `${c.promptText} ${c.answerMarkdown} ${c.platform} ${domains}`.toLowerCase()

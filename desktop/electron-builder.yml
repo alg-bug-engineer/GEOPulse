@@ -6,6 +6,11 @@ directories:
 files:
   - out/**/*
   - resources/**/*
+extraResources:
+  - from: "."
+    to: "."
+    filter:
+      - ".env.local"
 asarUnpack:
   - node_modules/better-sqlite3/**/*
 mac:

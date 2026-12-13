@@ -412,9 +412,9 @@ export const ReportModal: React.FC = () => {
         includeStudio,
         includeVault
       })
-      if (res.ok) {
+      if (res.ok && res.filePath) {
         setModalOpen('report', false)
-        showToast(`白标 HTML 报告已导出至 ${res.path}`, 'success')
+        showToast(`白标 HTML 报告已导出至 ${res.filePath}`, 'success')
       }
     } catch (e: any) {
       showToast(e?.message || '导出失败', 'error')

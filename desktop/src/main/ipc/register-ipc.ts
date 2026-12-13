@@ -247,6 +247,7 @@ export function registerIpcHandlers(deps: {
     shell.openPath(path.dirname(db.dbPath))
     return { ok: true }
   })
+  ipcMain.handle('system:purgeLegacySeed', () => db.purgeLegacySeedData())
 
   // ==================== export & app ====================
   ipcMain.handle('export:generateWhiteLabelHtml', (_e, opts: ExportHtmlOptions) =>

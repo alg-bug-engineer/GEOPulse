@@ -121,7 +121,8 @@ export class SystemService {
       dbPath: stats.dbPath,
       dbSizeMb: stats.dbSizeMb,
       reportSettings: this.getReportSettings(),
-      adapterRules: this.getAdapterRulesMeta()
+      adapterRules: this.getAdapterRulesMeta(),
+      hasLegacySeedData: this.db.hasLegacySeedData()
     }
   }
 }

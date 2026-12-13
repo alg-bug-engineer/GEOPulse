@@ -298,6 +298,7 @@ export interface SystemStatusView {
   dbSizeMb: string
   reportSettings: ReportSettings
   adapterRules: AdapterRuleMeta
+  hasLegacySeedData?: boolean
 }
 
 export interface PatrolProgressEvent {
