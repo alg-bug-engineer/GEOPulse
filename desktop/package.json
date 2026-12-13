@@ -11,7 +11,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test test/shared.test.mjs && ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron --test test/database.test.mjs",
     "start": "electron-vite preview",
     "dist": "electron-vite build && electron-builder --mac --arm64 --publish never",
     "dist:dir": "electron-vite build && electron-builder --mac --arm64 --dir --publish never"

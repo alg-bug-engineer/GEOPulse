@@ -1,25 +1,35 @@
 import { dialog, ipcMain, shell } from 'electron'
 import fs from 'fs'
+import path from 'path'
 import type { VaultDatabase } from '../db/database'
-import type { LicenseManager } from '../license/license-manager'
+import type { SystemService } from '../system/system-service'
 import type { LlmRouter } from '../llm/llm-router'
 import type { PatrolEngine } from '../capture/patrol-engine'
 import type { ReportExporter } from '../export/report-exporter'
-import type { ExportHtmlOptions, PlatformKey, Project, PromptItem, StartBatchOptions, WorkItem } from '../../shared-types'
+import type {
+  ExportHtmlOptions,
+  PlatformKey,
+  Project,
+  PromptItem,
+  ReportSettings,
+  StartBatchOptions,
+  WorkItem
+} from '../../shared-types'
 
 export function registerIpcHandlers(deps: {
   db: VaultDatabase
-  licenseManager: LicenseManager
+  systemService: SystemService
   llmRouter: LlmRouter
   patrolEngine: PatrolEngine
   reportExporter: ReportExporter
 }): void {
-  const { db, licenseManager, llmRouter, patrolEngine, reportExporter } = deps
+  const { db, systemService, llmRouter, patrolEngine, reportExporter } = deps
 
   // ==================== projects ====================
   ipcMain.handle('projects:list', () => db.listProjects())
   ipcMain.handle('projects:upsert', (_e, proj: Partial<Project> & { name: string }) => db.upsertProject(proj))
   ipcMain.handle('projects:delete', (_e, id: string) => db.deleteProject(id))
+  ipcMain.handle('projects:clearHistory', (_e, id: string) => db.clearProjectHistory(id))
   ipcMain.handle('projects:exportBundle', async (_e, id: string) => {
     const bundle = db.exportProjectBundle(id)
     if (!bundle) throw new Error('未找到项目')
@@ -53,9 +63,6 @@ export function registerIpcHandlers(deps: {
   ipcMain.handle(
     'prompts:generateMatrix',
     async (_e, ctx: { projectId: string; industry: string; persona: string; sellingPoints: string }) => {
-      if (!licenseManager.isExecutionAllowed()) {
-        throw new Error('当前授权校验未通过，无法调用 AI 问题生成')
-      }
       const project = db.getProject(ctx.projectId)
       if (!project) throw new Error('未找到项目')
       return llmRouter.generatePromptMatrix({
@@ -69,20 +76,26 @@ export function registerIpcHandlers(deps: {
 
   // ==================== accounts ====================
   ipcMain.handle('accounts:list', () => db.listAccounts())
+  ipcMain.handle('accounts:initDefaults', () => patrolEngine.initDefaultAccounts())
   ipcMain.handle(
     'accounts:create',
-    (_e, acc: { platform: PlatformKey; displayName: string; proxyUrl?: string }) => db.createAccount(acc)
+    (_e, acc: { platform: PlatformKey; displayName: string; proxyUrl?: string; minDelayMs?: number; maxDelayMs?: number }) =>
+      db.createAccount(acc)
   )
   ipcMain.handle('accounts:openLoginWindow', (_e, accountId: string) => patrolEngine.openLoginWindow(accountId))
   ipcMain.handle('accounts:checkSessions', (_e, ids?: string[]) => patrolEngine.checkSessions(ids))
-  ipcMain.handle('accounts:updateProxy', (_e, id: string, cfg: { proxyUrl?: string; minDelayMs?: number; maxDelayMs?: number }) =>
-    db.updateAccountProxy(id, cfg)
+  ipcMain.handle(
+    'accounts:updateProxy',
+    (_e, id: string, cfg: { displayName?: string; proxyUrl?: string; minDelayMs?: number; maxDelayMs?: number }) =>
+      db.updateAccountProxy(id, cfg)
   )
+  ipcMain.handle('accounts:delete', (_e, id: string) => db.deleteAccount(id))
 
   // ==================== patrol ====================
   ipcMain.handle('patrol:startBatch', (_e, opts: StartBatchOptions) => patrolEngine.startBatch(opts))
   ipcMain.handle('patrol:pause', () => patrolEngine.pause())
   ipcMain.handle('patrol:resume', () => patrolEngine.resume())
+  ipcMain.handle('patrol:stop', () => patrolEngine.stop())
   ipcMain.handle('patrol:retryMissing', () => patrolEngine.retryMissing())
   ipcMain.handle('patrol:openCaptchaWindow', (_e, accountId: string) => patrolEngine.openCaptchaWindow(accountId))
   ipcMain.handle('patrol:confirmCaptchaSolved', (_e, accountId: string) => patrolEngine.confirmCaptchaSolved(accountId))
@@ -93,6 +106,35 @@ export function registerIpcHandlers(deps: {
   ipcMain.handle('vault:searchFts', (_e, projectId: string, kw: string) => db.searchFts(projectId, kw))
   ipcMain.handle('vault:getDetail', (_e, convId: string) => db.getConversationDetail(convId))
   ipcMain.handle('vault:saveHumanAudit', (_e, convId: string, patch) => db.saveHumanAudit(convId, patch))
+  ipcMain.handle('vault:delete', (_e, convId: string) => db.deleteConversation(convId))
+  ipcMain.handle('vault:reEvaluate', async (_e, convId: string) => {
+    const conv = db.getConversationDetail(convId)
+    if (!conv) throw new Error('未找到问答记录')
+    const project = db.getProject(conv.projectId)
+    if (!project) throw new Error('未找到项目')
+    const res = await llmRouter.evaluateConversation(
+      conv.answerMarkdown,
+      conv.promptText,
+      project,
+      conv.citations || []
+    )
+    const updated = db.saveConversationResult(
+      {
+        ...conv,
+        mentioned: res.mentioned,
+        recommended: res.recommended,
+        misidentified: res.misidentified,
+        citedBrand: res.citedBrand,
+        recommendRank: res.recommendRank,
+        competitorsFound: res.competitorsFound,
+        lossReason: res.lossReason,
+        entityTags: res.entityTags,
+        humanAudited: false
+      },
+      (conv.citations || []).map(({ id: _ignored, ...rest }) => rest)
+    )
+    return { conversation: updated, evaluatedBy: res.evaluatedBy }
+  })
 
   // ==================== analytics ====================
   ipcMain.handle('analytics:getOverview', (_e, projectId: string, batchId?: string) => db.getOverview(projectId, batchId))
@@ -105,14 +147,21 @@ export function registerIpcHandlers(deps: {
 
   // ==================== studio ====================
   ipcMain.handle('studio:listWorkItems', (_e, projectId: string) => db.listWorkItems(projectId))
+  ipcMain.handle(
+    'studio:createWorkItem',
+    (_e, item: Partial<WorkItem> & { projectId: string; title: string; why: string }) => db.upsertWorkItem(item)
+  )
+  ipcMain.handle('studio:deleteWorkItem', (_e, workId: string) => db.deleteWorkItem(workId))
   ipcMain.handle('studio:generateFromBatch', async (_e, projectId: string, batchId?: string) => {
-    if (!licenseManager.isExecutionAllowed()) throw new Error('当前授权校验未通过')
     const project = db.getProject(projectId)
     if (!project) throw new Error('未找到项目')
     const gaps = db.getSourceGaps(projectId, 'ALL')
     const topChannel = gaps.channels.find((c) => c.gapLevel === '覆盖空白') || gaps.channels[0]
-    const convs = db.queryConversations({ projectId, batchId })
+    const convs = db.queryConversations({ projectId, batchId }).filter((c) => c.status === 'success')
     const misConv = convs.find((c) => c.misidentified)
+    if (convs.length === 0) {
+      throw new Error('当前项目尚无有效采集记录，无法基于缺口自动生成建议')
+    }
 
     const title = misConv
       ? `消除 ${misConv.platform} 品牌实体混淆，补充官网与第三方权威说明`
@@ -130,18 +179,19 @@ export function registerIpcHandlers(deps: {
       why,
       targetChannels: topChannel?.rawChannel || '抖音 / 知乎 / 今日头条'
     })
-    const drafts = await llmRouter.generateDrafts(project, workItem, project.realSellingPoints)
-    return db.updateWorkItem(workItem.id, {
-      draftDouyin: drafts.douyin,
-      draftArticle: drafts.article,
-      draftFaq: drafts.faq,
-      draftBrief: drafts.brief
-    })
+
+    if (llmRouter.getConfig().hasAnyKey) {
+      const drafts = await llmRouter.generateDrafts(project, workItem, project.realSellingPoints)
+      return db.updateWorkItem(workItem.id, {
+        draftDouyin: drafts.douyin,
+        draftArticle: drafts.article,
+        draftFaq: drafts.faq,
+        draftBrief: drafts.brief
+      })
+    }
+    return workItem
   })
   ipcMain.handle('studio:regenDraft', async (_e, workId: string, sellingPoints: string) => {
-    if (!licenseManager.isExecutionAllowed()) {
-      throw new Error('当前授权校验未通过，无法生成参考稿')
-    }
     const existing = db.updateWorkItem(workId, {})
     if (!existing) throw new Error('未找到优化建议条目')
     const project = db.getProject(existing.projectId)
@@ -163,24 +213,40 @@ export function registerIpcHandlers(deps: {
 
   // ==================== llm ====================
   ipcMain.handle('llm:getConfig', () => llmRouter.getConfig())
-  ipcMain.handle('llm:setMode', (_e, mode: 'builtin' | 'byok') => llmRouter.setMode(mode))
   ipcMain.handle('llm:selectProvider', (_e, providerId: string) => llmRouter.selectProvider(providerId))
   ipcMain.handle(
     'llm:saveProvider',
     (_e, providerId: string, rawKey: string | undefined, model?: string, baseUrl?: string) =>
       llmRouter.saveProvider(providerId, rawKey, model, baseUrl)
   )
+  ipcMain.handle('llm:clearProviderKey', (_e, providerId: string) => llmRouter.clearProviderKey(providerId))
   ipcMain.handle(
     'llm:testProvider',
     (_e, providerId: string, rawKey?: string, baseUrl?: string, model?: string) =>
       llmRouter.testProvider(providerId, rawKey, baseUrl, model)
   )
 
-  // ==================== license ====================
-  ipcMain.handle('license:getStatus', () => licenseManager.getStatus())
-  ipcMain.handle('license:activate', (_e, key: string) => licenseManager.activate(key))
-  ipcMain.handle('license:unbindDevice', (_e, deviceId: string) => licenseManager.unbindDevice(deviceId))
-  ipcMain.handle('license:togglePiracySim', () => licenseManager.togglePiracySimulation())
+  // ==================== system ====================
+  ipcMain.handle('system:getStatus', () => systemService.getStatus())
+  ipcMain.handle('system:saveReportSettings', (_e, patch: Partial<ReportSettings>) =>
+    systemService.saveReportSettings(patch)
+  )
+  ipcMain.handle('system:importAdapterRules', async () => {
+    const openRes = await dialog.showOpenDialog({
+      title: '导入平台采集规则 JSON',
+      properties: ['openFile'],
+      filters: [{ name: 'JSON 规则文件', extensions: ['json'] }]
+    })
+    if (openRes.canceled || !openRes.filePaths[0]) return { ok: false, canceled: true }
+    const raw = fs.readFileSync(openRes.filePaths[0], 'utf8')
+    const meta = systemService.importAdapterRules(raw)
+    return { ok: true, meta }
+  })
+  ipcMain.handle('system:resetAdapterRules', () => systemService.resetAdapterRules())
+  ipcMain.handle('system:openDataDir', () => {
+    shell.openPath(path.dirname(db.dbPath))
+    return { ok: true }
+  })
 
   // ==================== export & app ====================
   ipcMain.handle('export:generateWhiteLabelHtml', (_e, opts: ExportHtmlOptions) =>

@@ -1,7 +1,7 @@
 import { app, BrowserWindow } from 'electron'
 import path from 'path'
 import { VaultDatabase } from './db/database'
-import { LicenseManager } from './license/license-manager'
+import { SystemService } from './system/system-service'
 import { LlmRouter } from './llm/llm-router'
 import { PatrolEngine } from './capture/patrol-engine'
 import { ReportExporter } from './export/report-exporter'
@@ -59,11 +59,11 @@ app.whenReady().then(() => {
 
   const dbPath = path.join(app.getPath('userData'), 'vault.sqlite')
   vaultDb = new VaultDatabase(dbPath)
-  const licenseManager = new LicenseManager(vaultDb)
+  const systemService = new SystemService(vaultDb)
   const llmRouter = new LlmRouter(vaultDb)
-  const reportExporter = new ReportExporter(vaultDb, licenseManager)
+  const reportExporter = new ReportExporter(vaultDb)
 
-  patrolEngine = new PatrolEngine(vaultDb, llmRouter, licenseManager, (ev) => {
+  patrolEngine = new PatrolEngine(vaultDb, llmRouter, (ev) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('patrol:progress', ev)
     }
@@ -71,7 +71,7 @@ app.whenReady().then(() => {
 
   registerIpcHandlers({
     db: vaultDb,
-    licenseManager,
+    systemService,
     llmRouter,
     patrolEngine,
     reportExporter

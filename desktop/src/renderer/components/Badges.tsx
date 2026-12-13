@@ -1,9 +1,17 @@
 import React from 'react'
 import type { Conversation } from '../../shared-types'
 
-export const StatusBadge: React.FC<{ conv: Pick<Conversation, 'misidentified' | 'recommended' | 'mentioned' | 'recommendRank'> }> = ({
-  conv
-}) => {
+export const StatusBadge: React.FC<{
+  conv: Pick<Conversation, 'status' | 'errorCode' | 'misidentified' | 'recommended' | 'mentioned' | 'recommendRank'>
+}> = ({ conv }) => {
+  if (conv.status !== 'success') {
+    return (
+      <span className="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 text-[10.5px] font-medium">
+        {conv.status === 'timeout' ? '采集超时' : '采集失败'}
+        {conv.errorCode ? ` · ${conv.errorCode}` : ''}
+      </span>
+    )
+  }
   if (conv.misidentified) {
     return (
       <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10.5px] font-medium">

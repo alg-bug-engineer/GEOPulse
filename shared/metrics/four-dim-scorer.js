@@ -43,7 +43,7 @@ export function heuristicEvaluateAnswer(answerMarkdown, project, citations = [])
     }
   }
 
-  // 检查列表编号位置（如 "1. **舒途**"）
+  // 检查列表编号位置（如 "1. **品牌**"）
   let explicitRank = 0;
   if (mentioned && !misidentified) {
     for (const term of brandTerms) {
@@ -66,7 +66,11 @@ export function heuristicEvaluateAnswer(answerMarkdown, project, citations = [])
   const recommended = Boolean(
     mentioned && !misidentified && !hasNeg && (explicitRank === 1 || explicitRank === 2 || beforeCompetitors.length <= 1 || hasPos)
   );
-  const recommendRank = recommended ? (explicitRank || beforeCompetitors.length + 1) : mentioned && !misidentified ? (explicitRank || beforeCompetitors.length + 1) : 0;
+  const recommendRank = recommended
+    ? explicitRank || beforeCompetitors.length + 1
+    : mentioned && !misidentified
+    ? explicitRank || beforeCompetitors.length + 1
+    : 0;
 
   // 4. 信源引用判断（命中官网或引用页面标题包含品牌）
   const citedBrand = (citations || []).some((c) => {
@@ -105,23 +109,27 @@ export function heuristicEvaluateAnswer(answerMarkdown, project, citations = [])
     recommendRank,
     competitorsFound,
     lossReason,
-    entityTags: { positive: positiveTags, negative: negativeTags }
+    entityTags: { positive: positiveTags, negative: negativeTags },
+    evaluatedBy: 'heuristic'
   };
 }
 
 export function computeOverviewMetrics(conversations = []) {
-  const list = Array.isArray(conversations) ? conversations : [];
-  const total = list.length;
+  const all = Array.isArray(conversations) ? conversations : [];
+  const valid = all.filter((c) => !c.status || c.status === 'success');
+  const failedCount = all.length - valid.length;
+  const total = valid.length;
   const denom = total || 1;
-  const mentionedCount = list.filter((c) => c.mentioned && !c.misidentified).length;
-  const recommendedCount = list.filter((c) => c.recommended && !c.misidentified).length;
-  const misidCount = list.filter((c) => c.misidentified).length;
-  const citedCount = list.filter((c) => c.citedBrand).length;
-  const lossCount = list.filter((c) => !c.recommended || c.misidentified).length;
+  const mentionedCount = valid.filter((c) => c.mentioned && !c.misidentified).length;
+  const recommendedCount = valid.filter((c) => c.recommended && !c.misidentified).length;
+  const misidCount = valid.filter((c) => c.misidentified).length;
+  const citedCount = valid.filter((c) => c.citedBrand).length;
+  const lossCount = valid.filter((c) => !c.recommended || c.misidentified).length;
   const pct = (n) => (total === 0 ? '0.0%' : `${((n / denom) * 100).toFixed(1)}%`);
 
   return {
     total,
+    failedCount,
     mentionedCount,
     recommendedCount,
     misidCount,

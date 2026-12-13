@@ -8,20 +8,23 @@ export const TopBar: React.FC = () => {
     batches,
     accounts,
     patrolProgress,
-    currentView,
     darkMode,
     setCurrentProject,
-    setView,
     setModalOpen,
     toggleDarkMode,
     setMobileMenuOpen,
     mobileMenuOpen
   } = useAppStore()
 
+  const hasProject = projects.length > 0 && Boolean(currentProjectId)
   const latestBatch = batches[0]
   const cycleText = latestBatch
-    ? `第 ${latestBatch.cycleNumber} 轮 · ${latestBatch.finishedAt ? latestBatch.finishedAt.slice(5, 16).replace('T', ' ') : '运行中'}`
-    : '就绪'
+    ? `第 ${latestBatch.cycleNumber} 轮 · ${
+        latestBatch.finishedAt ? latestBatch.finishedAt.slice(5, 16).replace('T', ' ') : '运行中'
+      }`
+    : hasProject
+    ? '尚无采集记录'
+    : '未建项目'
 
   const captchaAcc = accounts.find((a) => a.status === 'captcha_required')
   const hasCaptcha = Boolean(patrolProgress?.captchaAccountId || captchaAcc)
@@ -45,23 +48,27 @@ export const TopBar: React.FC = () => {
           <div className="w-6 h-6 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center font-mono text-[11px] font-bold shrink-0">
             GP
           </div>
-          <select
-            value={currentProjectId}
-            onChange={(e) => void setCurrentProject(e.target.value)}
-            className="bg-zinc-100 dark:bg-zinc-800/90 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 border border-zinc-200/90 dark:border-zinc-700 rounded-md px-2 py-1 text-[12px] font-semibold text-zinc-900 dark:text-zinc-100 cursor-pointer max-w-[175px] truncate focus:outline-none"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          {hasProject ? (
+            <select
+              value={currentProjectId}
+              onChange={(e) => void setCurrentProject(e.target.value)}
+              className="bg-zinc-100 dark:bg-zinc-800/90 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 border border-zinc-200/90 dark:border-zinc-700 rounded-md px-2 py-1 text-[12px] font-semibold text-zinc-900 dark:text-zinc-100 cursor-pointer max-w-[180px] truncate focus:outline-none"
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="px-2 py-1 text-[12px] font-semibold text-zinc-500">GEOPulse Desktop</span>
+          )}
           <button
             onClick={() => setModalOpen('project', true, null)}
-            title="新建或编辑品牌项目"
-            className="px-1.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+            title="新建品牌项目"
+            className="px-1.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11px] text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
           >
-            + 项目
+            + 新建项目
           </button>
           <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[10.5px] font-mono text-zinc-500 dark:text-zinc-400">
             {cycleText}
@@ -71,8 +78,9 @@ export const TopBar: React.FC = () => {
 
       {/* 中：全局检索 */}
       <button
+        disabled={!hasProject}
         onClick={() => setModalOpen('cmdk', true)}
-        className="app-no-drag hidden md:flex items-center justify-between gap-3 w-full max-w-[290px] px-2.5 py-1 rounded-md bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-[12px] text-zinc-500 transition-colors cursor-pointer"
+        className="app-no-drag hidden md:flex items-center justify-between gap-3 w-full max-w-[290px] px-2.5 py-1 rounded-md bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-[12px] text-zinc-500 transition-colors cursor-pointer disabled:opacity-50"
       >
         <span className="flex items-center gap-2 truncate">
           <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
@@ -85,7 +93,7 @@ export const TopBar: React.FC = () => {
         </kbd>
       </button>
 
-      {/* 右：验证提醒 + 导出报告 + 新建检测 + 规范 + 主题 */}
+      {/* 右：验证提醒 + 导出报告 + 新建检测 + 主题 */}
       <div className="app-no-drag flex items-center gap-1.5 shrink-0">
         {hasCaptcha && (
           <button
@@ -99,27 +107,22 @@ export const TopBar: React.FC = () => {
         )}
 
         <button
+          disabled={!hasProject}
           onClick={() => setModalOpen('report', true)}
-          className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[12px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+          className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[12px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           导出报告
         </button>
 
         <button
+          disabled={!hasProject}
           onClick={() => setModalOpen('patrol', true)}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:opacity-90 text-[12px] font-medium cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:opacity-90 text-[12px] font-medium cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M5 3l14 9-14 9V3z" />
           </svg>
           <span>新建检测</span>
-        </button>
-
-        <button
-          onClick={() => setView(currentView === 'design-spec' ? 'overview' : 'design-spec')}
-          className="hidden xl:inline-flex items-center px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11.5px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
-        >
-          产品规范
         </button>
 
         <button

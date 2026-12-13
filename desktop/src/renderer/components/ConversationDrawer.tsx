@@ -1,297 +1,352 @@
-import React, { useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
-import type { Project } from '../../shared-types'
+import { StatusBadge } from './Badges'
 
-function escapeHtml(str: string): string {
-  return String(str || '')
+function escapeHtml(raw: string): string {
+  return String(raw || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
 }
 
-function escapeRegExp(str: string): string {
-  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-function buildHighlightedHtml(md: string, proj: Project | undefined): string {
-  let html = escapeHtml(md)
-  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-  if (!proj) return html.replace(/\n/g, '<br/>')
-
-  const misTerms = (proj.misAliases || []).filter(Boolean)
-  const brandTerms = [proj.name, ...(proj.aliases || [])].filter(Boolean)
-  const compTerms = (proj.competitors || []).filter(Boolean)
-
-  for (const t of misTerms) {
-    html = html.replace(new RegExp(escapeRegExp(t), 'gi'), (m) => `<span class="hl-misid">${m}</span>`)
-  }
-  for (const t of brandTerms) {
-    html = html.replace(new RegExp(escapeRegExp(t), 'gi'), (m) => `<span class="hl-brand">${m}</span>`)
-  }
-  for (const t of compTerms) {
-    html = html.replace(new RegExp(escapeRegExp(t), 'gi'), (m) => `<span class="hl-comp">${m}</span>`)
-  }
-  return html.replace(/\n/g, '<br/>')
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 export const ConversationDrawer: React.FC = () => {
   const {
-    activeConvDetail: conv,
+    activeConvDetail,
     activeDrawerTab,
     projects,
     currentProjectId,
     closeConvDrawer,
     setDrawerTab,
     saveHumanAudit,
+    reEvaluateConv,
+    deleteConv,
     showToast
   } = useAppStore()
 
-  const proj = projects.find((p) => p.id === currentProjectId)
-  const highlightedHtml = useMemo(
-    () => (conv ? buildHighlightedHtml(conv.answerMarkdown, proj) : ''),
-    [conv, proj]
-  )
+  const [auditNote, setAuditNote] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const conv = activeConvDetail
+  const project = projects.find((p) => p.id === currentProjectId) || projects[0]
+
+  useEffect(() => {
+    setAuditNote(conv?.auditNote || '')
+  }, [conv?.id, conv?.auditNote])
+
+  const highlightedAnswerHtml = useMemo(() => {
+    if (!conv || !project) return ''
+    let html = escapeHtml(conv.answerMarkdown || '（无回答正文）')
+    const brands = Array.from(new Set([project.name, ...(project.aliases || [])].filter(Boolean)))
+    const misids = Array.from(new Set((project.misAliases || []).filter(Boolean)))
+    const comps = Array.from(new Set((project.competitors || []).filter(Boolean)))
+
+    for (const b of brands) {
+      html = html.replace(new RegExp(escapeRegExp(escapeHtml(b)), 'g'), `<span class="hl-brand">${escapeHtml(b)}</span>`)
+    }
+    for (const m of misids) {
+      html = html.replace(new RegExp(escapeRegExp(escapeHtml(m)), 'g'), `<span class="hl-misid">${escapeHtml(m)}</span>`)
+    }
+    for (const c of comps) {
+      html = html.replace(new RegExp(escapeRegExp(escapeHtml(c)), 'g'), `<span class="hl-comp">${escapeHtml(c)}</span>`)
+    }
+    return html.replace(/\n/g, '<br/>')
+  }, [conv, project])
 
   if (!conv) return null
 
-  const cited = (conv.citations || []).filter((c) => c.citeType === 'cited')
-  const retrievedOnly = (conv.citations || []).filter((c) => c.citeType === 'retrieved_only')
-
-  const copyText = async (text: string, label: string) => {
+  const runAction = async (fn: () => Promise<void>) => {
+    setBusy(true)
     try {
-      await navigator.clipboard.writeText(text)
-      showToast(label, 'success')
-    } catch {
-      showToast('复制失败，请手动选中复制', 'error')
+      await fn()
+    } finally {
+      setBusy(false)
     }
   }
 
   return (
-    <>
-      <div onClick={closeConvDrawer} className="fixed inset-0 bg-black/25 z-40" />
-      <aside className="fixed top-0 right-0 h-full w-full max-w-[680px] bg-surface-light dark:bg-surface-dark border-l border-zinc-200 dark:border-zinc-800 shadow-2xl z-50 flex flex-col">
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-[1px]" onClick={closeConvDrawer} />
+      <aside className="relative w-full max-w-[660px] h-full bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col">
         {/* Header */}
-        <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between shrink-0">
-          <div className="font-semibold text-[13.5px]">
-            {conv.platform} · 问答详情
+        <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 bg-zinc-50/70 dark:bg-zinc-900">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+                {conv.platform}
+              </span>
+              <span className="text-[11px] px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 text-zinc-500">
+                {conv.stage}
+              </span>
+              <StatusBadge conv={conv} />
+              {conv.humanAudited && (
+                <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-accent border border-blue-200 dark:border-blue-900">
+                  已人工校准
+                </span>
+              )}
+            </div>
+            <div className="mt-1.5 text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100 leading-snug">
+              {conv.promptText}
+            </div>
+            <div className="mt-1 text-[11px] text-zinc-500 flex items-center gap-3 flex-wrap">
+              <span>采集时间：{new Date(conv.capturedAt).toLocaleString('zh-CN')}</span>
+              <span>采集通道：{conv.captureMethod}</span>
+              <span>账号：{conv.accountName || '—'}</span>
+            </div>
           </div>
           <button
             onClick={closeConvDrawer}
-            className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer text-[16px]"
+            className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 shrink-0"
+            title="关闭"
           >
             ✕
           </button>
         </div>
 
-        {/* Human Audit Bar */}
-        <div className="px-4 py-2.5 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11.5px] shrink-0">
-          <span className="text-zinc-500">人工复核（修改后实时更新统计指标）：</span>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              onClick={() => void saveHumanAudit(conv.id, 'recommended')}
-              className={`px-2 py-0.5 rounded border cursor-pointer ${
-                conv.recommended && !conv.misidentified
-                  ? 'bg-emerald-600 text-white border-emerald-600 font-medium'
-                  : 'border-zinc-300 dark:border-zinc-700'
-              }`}
-            >
-              已推荐
-            </button>
-            <button
-              onClick={() => void saveHumanAudit(conv.id, 'mentioned')}
-              className={`px-2 py-0.5 rounded border cursor-pointer ${
-                conv.mentioned && !conv.recommended && !conv.misidentified
-                  ? 'bg-amber-500 text-white border-amber-500 font-medium'
-                  : 'border-zinc-300 dark:border-zinc-700'
-              }`}
-            >
-              仅提及
-            </button>
-            <button
-              onClick={() => void saveHumanAudit(conv.id, 'misidentified')}
-              className={`px-2 py-0.5 rounded border cursor-pointer ${
-                conv.misidentified
-                  ? 'bg-rose-600 text-white border-rose-600 font-medium'
-                  : 'border-zinc-300 dark:border-zinc-700'
-              }`}
-            >
-              品牌误判
-            </button>
-            <button
-              onClick={() => void saveHumanAudit(conv.id, 'missed')}
-              className={`px-2 py-0.5 rounded border cursor-pointer ${
-                !conv.mentioned && !conv.misidentified
-                  ? 'bg-zinc-700 text-white border-zinc-700 font-medium'
-                  : 'border-zinc-300 dark:border-zinc-700'
-              }`}
-            >
-              未提及
-            </button>
-          </div>
-        </div>
-
         {/* Tabs */}
-        <div className="px-4 pt-2.5 border-b border-zinc-200 dark:border-zinc-800 flex gap-5 text-[12px] shrink-0">
-          {[
-            ['answer', '回答原文'],
-            ['sources', `引用来源 (${cited.length})`],
-            ['raw', '采集元数据']
-          ].map(([k, l]) => (
+        <div className="px-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+          <div className="flex items-center gap-5 text-[12px]">
+            {[
+              { id: 'answer', label: 'AI 回答与实体高亮' },
+              { id: 'sources', label: `信源明细 (${(conv.citations || []).length})` },
+              { id: 'raw', label: '原始采集数据与检索链' }
+            ].map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setDrawerTab(t.id as 'answer' | 'sources' | 'raw')}
+                className={`py-2.5 border-b-2 transition-colors ${
+                  activeDrawerTab === t.id
+                    ? 'border-accent text-accent font-medium'
+                    : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {conv.conversationUrl && (
             <button
-              key={k}
-              onClick={() => setDrawerTab(k as 'answer' | 'sources' | 'raw')}
-              className={`pb-2 border-b-2 cursor-pointer ${
-                activeDrawerTab === k
-                  ? 'border-zinc-900 dark:border-zinc-100 font-semibold'
-                  : 'border-transparent text-zinc-500'
-              }`}
+              onClick={() => window.geopulse.app.openExternal(conv.conversationUrl)}
+              className="text-[11px] text-accent hover:underline"
             >
-              {l}
+              打开原网页 ↗
             </button>
-          ))}
+          )}
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {activeDrawerTab === 'answer' && (
-            <div className="space-y-4 text-[12.5px]">
-              <div className="p-3 rounded-md bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-[11px] text-zinc-400 mb-1">
-                  测试提问（{conv.stage} · {conv.capturedAt.slice(0, 16).replace('T', ' ')}）
-                </div>
-                <div className="font-semibold text-zinc-900 dark:text-zinc-100">{conv.promptText}</div>
+            <>
+              <div className="flex items-center gap-3 text-[11px] text-zinc-500 flex-wrap">
+                <span className="inline-flex items-center gap-1">
+                  <span className="hl-brand">我方品牌</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="hl-comp">竞品品牌</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="hl-misid">误判/混淆词</span>
+                </span>
+                {conv.lossReason && (
+                  <span className="text-rose-600 dark:text-rose-400 font-medium">· 失分归因：{conv.lossReason}</span>
+                )}
               </div>
 
-              {conv.lossReason && (
-                <div className="p-2.5 rounded-md bg-rose-50/80 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[12px] text-rose-800 dark:text-rose-300">
-                  <strong>诊断要点：</strong>
-                  {conv.lossReason}
+              {conv.status !== 'success' && conv.errorCode && (
+                <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-[12px] text-rose-700 dark:text-rose-300">
+                  采集异常（{conv.status}）：{conv.errorCode}
                 </div>
               )}
 
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
-                  <span>AI 回答全文（完整还原）</span>
-                  <span className="flex items-center gap-2">
-                    <span className="hl-brand">本品牌</span>
-                    <span className="hl-comp">竞品</span>
-                    <span className="hl-misid">误判词</span>
-                  </span>
-                </div>
-                <div
-                  className="p-3.5 rounded-md border border-zinc-200 dark:border-zinc-800 leading-relaxed text-[13px] bg-white dark:bg-zinc-950/50"
-                  dangerouslySetInnerHTML={{ __html: highlightedHtml }}
-                />
-              </div>
+              <div
+                className="p-4 rounded-lg bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 text-[12.5px] leading-relaxed text-zinc-800 dark:text-zinc-200"
+                dangerouslySetInnerHTML={{ __html: highlightedAnswerHtml }}
+              />
 
               {conv.thinkingText && (
-                <details className="rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 p-3 text-[12px]">
-                  <summary className="cursor-pointer font-medium text-zinc-600 dark:text-zinc-400">
-                    查看模型推理与检索思路
+                <details className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 text-[11.5px] text-zinc-600 dark:text-zinc-400">
+                  <summary className="cursor-pointer font-medium text-zinc-700 dark:text-zinc-300">
+                    查看深度思考 / 推理过程（{conv.thinkingText.length} 字）
                   </summary>
-                  <p className="mt-2 text-zinc-500 leading-relaxed">{conv.thinkingText}</p>
+                  <div className="mt-2 whitespace-pre-wrap leading-relaxed">{conv.thinkingText}</div>
                 </details>
               )}
-            </div>
-          )}
 
-          {activeDrawerTab === 'sources' && (
-            <div className="space-y-4 text-[12px]">
-              <div>
-                <div className="text-[11.5px] font-semibold mb-2">正文实际引用来源（{cited.length} 条）</div>
-                <div className="space-y-2">
-                  {cited.length ? (
-                    cited.map((s, idx) => (
-                      <div
-                        key={`${s.url}-${idx}`}
-                        className="p-3 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900 space-y-1"
+              {/* 人工审计与备注 */}
+              <div className="p-3.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="text-[11.5px] font-semibold text-zinc-700 dark:text-zinc-200">人工复核判定</div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[
+                      { key: 'recommended', label: '标为已推荐' },
+                      { key: 'mentioned', label: '标为仅提及' },
+                      { key: 'misidentified', label: '标为品牌误判' },
+                      { key: 'missed', label: '标为未提及' }
+                    ].map((opt) => (
+                      <button
+                        key={opt.key}
+                        disabled={busy}
+                        onClick={() =>
+                          runAction(() =>
+                            saveHumanAudit(conv.id, {
+                              mode: opt.key as 'recommended' | 'mentioned' | 'misidentified' | 'missed',
+                              auditNote
+                            })
+                          )
+                        }
+                        className="px-2 py-1 rounded text-[11px] border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:border-accent hover:text-accent disabled:opacity-50"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-zinc-900 dark:text-zinc-100">{s.title}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-[10.5px] shrink-0">
-                            {s.channelCategory}
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => void window.geopulse.app.openExternal(s.url)}
-                          className="text-left font-mono text-[11px] text-accent break-all hover:underline cursor-pointer"
-                        >
-                          {s.url}
-                        </button>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="text-zinc-400">本题无外部引用链接</div>
-                  )}
-                </div>
-              </div>
-
-              {retrievedOnly.length > 0 && (
-                <div>
-                  <div className="text-[11.5px] font-semibold mb-2 text-amber-700 dark:text-amber-400">
-                    检索已召回但正文未采纳（{retrievedOnly.length} 条）
-                  </div>
-                  <div className="space-y-2">
-                    {retrievedOnly.map((s, idx) => (
-                      <div
-                        key={`${s.url}-${idx}`}
-                        className="p-3 rounded-md border border-amber-200 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/30 space-y-1"
-                      >
-                        <div className="font-medium">{s.title}</div>
-                        <div className="font-mono text-[11px] text-zinc-500 break-all">{s.url}</div>
-                      </div>
+                        {opt.label}
+                      </button>
                     ))}
                   </div>
                 </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    value={auditNote}
+                    onChange={(e) => setAuditNote(e.target.value)}
+                    placeholder="填写人工审核备注（如竞品归因、截屏取证号等）..."
+                    className="flex-1 h-8 px-2.5 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[12px] outline-none focus:border-accent"
+                  />
+                  <button
+                    disabled={busy}
+                    onClick={() => runAction(() => saveHumanAudit(conv.id, { auditNote }))}
+                    className="h-8 px-3 rounded border border-zinc-200 dark:border-zinc-700 text-[11.5px] hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
+                  >
+                    保存备注
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {activeDrawerTab === 'sources' && (
+            <div className="space-y-2.5">
+              {(conv.citations || []).length === 0 ? (
+                <div className="py-12 text-center text-[12px] text-zinc-400">
+                  本条对话未捕获到结构化引用信源（可能未触发联网检索，或平台未通过 SSE/DOM 返回引用卡）
+                </div>
+              ) : (
+                (conv.citations || []).map((c, idx) => (
+                  <div
+                    key={c.id || idx}
+                    className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/40"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800">
+                          {c.citeType === 'cited' ? '已引用' : '仅检索'}
+                        </span>
+                        <span className="text-[10.5px] px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300">
+                          {c.channelCategory} · {c.contentFormat}
+                        </span>
+                        {c.mentionsBrand && (
+                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                            含我方
+                          </span>
+                        )}
+                        {(c.mentionsComp || []).length > 0 && (
+                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                            含竞品: {c.mentionsComp.join(', ')}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-zinc-400 font-mono">{c.domain}</span>
+                    </div>
+                    <div className="mt-1.5 text-[12.5px] font-medium text-zinc-900 dark:text-zinc-100">
+                      {c.title || c.url}
+                    </div>
+                    {c.url && (
+                      <button
+                        onClick={() => window.geopulse.app.openExternal(c.url)}
+                        className="mt-1 text-[11px] text-accent hover:underline truncate max-w-full block text-left"
+                      >
+                        {c.url}
+                      </button>
+                    )}
+                  </div>
+                ))
               )}
             </div>
           )}
 
           {activeDrawerTab === 'raw' && (
-            <div className="space-y-3 text-[12px]">
-              <div className="p-3 rounded-md bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-zinc-500">采集账号</span>
-                  <span className="font-medium">{conv.accountName}</span>
+            <div className="space-y-4">
+              <div>
+                <div className="text-[11.5px] font-semibold text-zinc-700 dark:text-zinc-200 mb-1.5">
+                  AI 检索改写链（Fanout Queries）
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-zinc-500">采集通道</span>
-                  <span className="font-mono">{conv.captureMethod}</span>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <span className="text-zinc-500 shrink-0">原会话直达链接</span>
+                {(conv.fanoutQueries || []).length === 0 ? (
+                  <div className="text-[11.5px] text-zinc-400">未捕获到内部检索词</div>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {conv.fanoutQueries.map((q, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2 py-1 rounded bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[11.5px] font-mono"
+                      >
+                        {q}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <div className="text-[11.5px] font-semibold text-zinc-700 dark:text-zinc-200">原始 SSE / 网络摘要</div>
                   <button
-                    onClick={() => void window.geopulse.app.openExternal(conv.conversationUrl)}
-                    className="font-mono text-accent truncate hover:underline cursor-pointer"
+                    onClick={() => {
+                      navigator.clipboard.writeText(conv.rawSseExcerpt || '')
+                      showToast('已复制原始采集片段', 'success')
+                    }}
+                    className="text-[11px] text-accent hover:underline"
                   >
-                    {conv.conversationUrl}
+                    复制全文
                   </button>
                 </div>
-                <div className="flex justify-between gap-4">
-                  <span className="text-zinc-500 shrink-0">内部检索改写词</span>
-                  <span className="font-mono text-right">{(conv.fanoutQueries || []).join(' / ') || '无'}</span>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => void copyText(conv.conversationUrl, '已复制原始会话链接')}
-                  className="px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 cursor-pointer"
-                >
-                  复制会话链接
-                </button>
-                <button
-                  onClick={() => void copyText(conv.answerMarkdown, '已复制回答原文')}
-                  className="px-2.5 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-medium cursor-pointer"
-                >
-                  复制回答原文
-                </button>
+                <pre className="p-3 rounded-lg bg-zinc-950 text-zinc-200 text-[11px] font-mono overflow-x-auto max-h-[340px] whitespace-pre-wrap">
+                  {conv.rawSseExcerpt || '（无原始 SSE 文本，仅通过 DOM 提取正文）'}
+                </pre>
               </div>
             </div>
           )}
         </div>
+
+        {/* Footer Actions */}
+        <div className="px-5 py-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 bg-zinc-50/70 dark:bg-zinc-900">
+          <button
+            disabled={busy}
+            onClick={() => {
+              if (!window.confirm('确认永久删除该条对话及其信源记录？此操作不可撤销。')) return
+              runAction(() => deleteConv(conv.id))
+            }}
+            className="h-8 px-3 rounded border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-[11.5px] hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-50"
+          >
+            删除记录
+          </button>
+          <div className="flex items-center gap-2">
+            <button
+              disabled={busy}
+              onClick={() => runAction(() => reEvaluateConv(conv.id))}
+              className="h-8 px-3 rounded border border-zinc-200 dark:border-zinc-700 text-[11.5px] hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
+            >
+              {busy ? '判读中...' : '重新 AI / 规则判读'}
+            </button>
+            <button
+              onClick={closeConvDrawer}
+              className="h-8 px-3.5 rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11.5px] font-medium"
+            >
+              完成
+            </button>
+          </div>
+        </div>
       </aside>
-    </>
+    </div>
   )
 }

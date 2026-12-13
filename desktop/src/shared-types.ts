@@ -8,7 +8,6 @@ export type ViewId =
   | 'platforms'
   | 'llm'
   | 'settings'
-  | 'design-spec'
 
 export interface PromptGenContext {
   industry: string
@@ -118,17 +117,26 @@ export interface Conversation {
   citations?: CitationItem[]
 }
 
+export interface BatchPlatformStat {
+  platform: string
+  platformKey: string
+  total: number
+  success: number
+  failed: number
+}
+
 export interface Batch {
   id: string
   projectId: string
   cycleNumber: number
-  status: 'running' | 'paused' | 'completed' | 'partial'
+  status: 'running' | 'paused' | 'completed' | 'partial' | 'aborted'
   totalTasks: number
   completedTasks: number
   failedTasks: number
   autoAnalyze: boolean
   startedAt: string
   finishedAt: string | null
+  platformStats?: BatchPlatformStat[]
 }
 
 export type WorkItemStatus = '待执行' | '已交付内容团队' | '已发布待复测' | '复测已生效'
@@ -157,6 +165,7 @@ export interface WorkItem {
 export interface OverviewData {
   metrics: {
     total: number
+    failedCount: number
     mentionedCount: number
     recommendedCount: number
     misidCount: number
@@ -166,6 +175,11 @@ export interface OverviewData {
     recommendRate: string
     misidRate: string
     citeRate: string
+  }
+  deltas: {
+    mentionPp: number | null
+    recommendPp: number | null
+    citePp: number | null
   }
   topCompetitorStats: { mention: string; recommend: string; cite: string }
   headlineSummary: string
@@ -240,49 +254,63 @@ export interface LlmProviderView {
   latency: string
 }
 
+export interface LlmUsageLogItem {
+  id: number
+  providerId: string
+  model: string
+  taskType: string
+  promptTokens: number
+  completionTokens: number
+  latencyMs: number
+  createdAt: string
+}
+
 export interface LlmConfigView {
-  mode: 'builtin' | 'byok'
-  builtinBalance: number
-  builtinTotal: number
-  builtinUsedCalls: number
   selectedProviderId: string
+  hasAnyKey: boolean
   providers: LlmProviderView[]
+  usageSummary: {
+    totalCalls: number
+    totalPromptTokens: number
+    totalCompletionTokens: number
+  }
+  recentLogs: LlmUsageLogItem[]
 }
 
-export interface DeviceSeat {
-  id: string
-  os: string
-  name: string
-  machineId: string
-  boundAt: string
-  isCurrent: boolean
+export interface ReportSettings {
+  defaultOrgName: string
+  defaultHideWatermark: boolean
 }
 
-export interface LicenseStatusView {
-  key: string
-  tier: string
-  maxDevices: number
-  whiteLabel: boolean
-  updatesUntil: string
-  currentOs: string
+export interface AdapterRuleMeta {
+  version: string
+  isCustom: boolean
+  platformCount: number
+}
+
+export interface SystemStatusView {
+  appVersion: string
+  osDesc: string
+  arch: string
   machineId: string
-  verifyStatus: 'valid' | 'blocked_piracy'
-  devices: DeviceSeat[]
+  deviceName: string
   dbPath: string
   dbSizeMb: string
+  reportSettings: ReportSettings
+  adapterRules: AdapterRuleMeta
 }
 
 export interface PatrolProgressEvent {
   batchId: string
   projectId: string
-  status: 'running' | 'paused' | 'completed' | 'partial'
+  status: 'running' | 'paused' | 'completed' | 'partial' | 'aborted'
   totalTasks: number
   completedTasks: number
   failedTasks: number
   missingCount: number
   platformProgress: Record<
     string,
-    { platform: string; done: number; total: number; state: string; detail: string }
+    { platform: string; done: number; failed: number; total: number; state: string; detail: string }
   >
   captchaAccountId: string | null
   captchaPlatform: string | null

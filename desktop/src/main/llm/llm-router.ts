@@ -19,10 +19,6 @@ interface StoredProvider {
 }
 
 interface StoredLlmConfig {
-  mode: 'builtin' | 'byok'
-  builtinBalance: number
-  builtinTotal: number
-  builtinUsedCalls: number
   selectedProviderId: string
   providers: StoredProvider[]
 }
@@ -37,7 +33,7 @@ const DEFAULT_PROVIDERS: StoredProvider[] = [
     selectedModel: 'deepseek-chat',
     encryptedKeyB64: '',
     plainFallbackKey: '',
-    priceHint: '批量分析性价比高，100 题约 ¥0.35',
+    priceHint: '批量打标与分析性价比高',
     connected: false,
     latency: '—'
   },
@@ -50,7 +46,7 @@ const DEFAULT_PROVIDERS: StoredProvider[] = [
     selectedModel: 'doubao-1-5-pro-32k',
     encryptedKeyB64: '',
     plainFallbackKey: '',
-    priceHint: '国内访问稳定，适合中文内容初稿生成',
+    priceHint: '支持输入接入点 ID (ep-...)，适合中文参考稿生成',
     connected: false,
     latency: '—'
   },
@@ -105,6 +101,19 @@ const DEFAULT_PROVIDERS: StoredProvider[] = [
     priceHint: '长上下文支持，适合多周期全量复盘',
     connected: false,
     latency: '—'
+  },
+  {
+    id: 'custom',
+    name: '自定义 OpenAI 兼容端点',
+    vendor: '自建 / 聚合网关',
+    baseUrl: 'https://api.example.com/v1',
+    models: ['gpt-4o-mini'],
+    selectedModel: 'gpt-4o-mini',
+    encryptedKeyB64: '',
+    plainFallbackKey: '',
+    priceHint: '兼容任意 OpenAI Chat Completions 协议网关',
+    connected: false,
+    latency: '—'
   }
 ]
 
@@ -143,13 +152,15 @@ export class LlmRouter {
   private ensureConfig(): StoredLlmConfig {
     const existing = this.db.getKv<StoredLlmConfig | null>('llm_config', null)
     if (existing && Array.isArray(existing.providers) && existing.providers.length > 0) {
+      // Ensure custom provider exists on upgraded configs
+      const hasCustom = existing.providers.some((p) => p.id === 'custom')
+      if (!hasCustom) {
+        existing.providers.push(DEFAULT_PROVIDERS[DEFAULT_PROVIDERS.length - 1])
+        this.db.setKv('llm_config', existing)
+      }
       return existing
     }
     const initial: StoredLlmConfig = {
-      mode: 'builtin',
-      builtinBalance: 30.0,
-      builtinTotal: 30.0,
-      builtinUsedCalls: 0,
       selectedProviderId: 'deepseek',
       providers: DEFAULT_PROVIDERS
     }
@@ -166,7 +177,7 @@ export class LlmRouter {
         return { encryptedKeyB64: buf.toString('base64'), plainFallbackKey: '' }
       }
     } catch {
-      // fallback if keychain unavailable in headless test
+      // Headless unit test environment without Keychain
     }
     return { encryptedKeyB64: '', plainFallbackKey: trimmed }
   }
@@ -186,36 +197,29 @@ export class LlmRouter {
 
   getConfig(): LlmConfigView {
     const cfg = this.ensureConfig()
+    const providers = cfg.providers.map((p) => {
+      const key = this.decryptSecret(p)
+      return {
+        id: p.id,
+        name: p.name,
+        vendor: p.vendor,
+        baseUrl: p.baseUrl,
+        models: p.models,
+        selectedModel: p.selectedModel,
+        maskedKey: maskKey(key),
+        hasKey: Boolean(key),
+        priceHint: p.priceHint,
+        connected: p.connected,
+        latency: p.latency
+      }
+    })
     return {
-      mode: cfg.mode,
-      builtinBalance: cfg.builtinBalance,
-      builtinTotal: cfg.builtinTotal,
-      builtinUsedCalls: cfg.builtinUsedCalls,
       selectedProviderId: cfg.selectedProviderId,
-      providers: cfg.providers.map((p) => {
-        const key = this.decryptSecret(p)
-        return {
-          id: p.id,
-          name: p.name,
-          vendor: p.vendor,
-          baseUrl: p.baseUrl,
-          models: p.models,
-          selectedModel: p.selectedModel,
-          maskedKey: maskKey(key),
-          hasKey: Boolean(key),
-          priceHint: p.priceHint,
-          connected: p.connected,
-          latency: p.latency
-        }
-      })
+      hasAnyKey: providers.some((p) => p.hasKey),
+      providers,
+      usageSummary: this.db.getLlmUsageSummary(),
+      recentLogs: this.db.listLlmUsageLogs(20)
     }
-  }
-
-  setMode(mode: 'builtin' | 'byok'): LlmConfigView {
-    const cfg = this.ensureConfig()
-    cfg.mode = mode
-    this.db.setKv('llm_config', cfg)
-    return this.getConfig()
   }
 
   selectProvider(providerId: string): LlmConfigView {
@@ -233,23 +237,42 @@ export class LlmRouter {
     if (!prov) throw new Error('未知模型提供商')
 
     if (typeof rawKey === 'string') {
-      // Ignore masked placeholder unchanged
-      if (!rawKey.includes('••••')) {
+      if (rawKey === '') {
+        prov.encryptedKeyB64 = ''
+        prov.plainFallbackKey = ''
+        prov.connected = false
+        prov.latency = '—'
+      } else if (!rawKey.includes('••••')) {
         const enc = this.encryptSecret(rawKey)
         prov.encryptedKeyB64 = enc.encryptedKeyB64
         prov.plainFallbackKey = enc.plainFallbackKey
         prov.connected = Boolean(rawKey.trim())
-        if (!rawKey.trim()) prov.latency = '—'
       }
     }
-    if (model) prov.selectedModel = model
-    if (baseUrl) prov.baseUrl = baseUrl.replace(/\/+$/, '')
+    if (model && model.trim()) {
+      prov.selectedModel = model.trim()
+      if (!prov.models.includes(prov.selectedModel)) {
+        prov.models = [prov.selectedModel, ...prov.models]
+      }
+    }
+    if (baseUrl && baseUrl.trim()) {
+      prov.baseUrl = baseUrl.trim().replace(/\/+$/, '')
+    }
 
     this.db.setKv('llm_config', cfg)
     return this.getConfig()
   }
 
-  async testProvider(providerId: string, overrideKey?: string, overrideBaseUrl?: string, overrideModel?: string): Promise<{
+  clearProviderKey(providerId: string): LlmConfigView {
+    return this.saveProvider(providerId, '')
+  }
+
+  async testProvider(
+    providerId: string,
+    overrideKey?: string,
+    overrideBaseUrl?: string,
+    overrideModel?: string
+  ): Promise<{
     ok: boolean
     latencyMs: number
     error?: string
@@ -259,9 +282,12 @@ export class LlmRouter {
     const prov = cfg.providers.find((p) => p.id === providerId)
     if (!prov) throw new Error('未知模型提供商')
 
-    if (overrideKey && !overrideKey.includes('••••')) {
+    if (overrideKey !== undefined && !overrideKey.includes('••••')) {
       this.saveProvider(providerId, overrideKey, overrideModel, overrideBaseUrl)
+    } else if (overrideModel || overrideBaseUrl) {
+      this.saveProvider(providerId, undefined, overrideModel, overrideBaseUrl)
     }
+
     const updatedCfg = this.ensureConfig()
     const target = updatedCfg.providers.find((p) => p.id === providerId)!
     const apiKey = this.decryptSecret(target)
@@ -270,7 +296,7 @@ export class LlmRouter {
     }
 
     const start = Date.now()
-    const url = `${(overrideBaseUrl || target.baseUrl).replace(/\/+$/, '')}/chat/completions`
+    const url = `${target.baseUrl.replace(/\/+$/, '')}/chat/completions`
     const res = await fetch(url, {
       method: 'POST',
       headers: {
@@ -278,8 +304,8 @@ export class LlmRouter {
         Authorization: `Bearer ${apiKey}`
       },
       body: JSON.stringify({
-        model: overrideModel || target.selectedModel,
-        messages: [{ role: 'user', content: 'hi' }],
+        model: target.selectedModel,
+        messages: [{ role: 'user', content: 'ping' }],
         max_tokens: 4
       })
     })
@@ -289,12 +315,23 @@ export class LlmRouter {
       target.connected = false
       target.latency = '失败'
       this.db.setKv('llm_config', updatedCfg)
-      return { ok: false, latencyMs, error: `HTTP ${res.status}: ${txt.slice(0, 120)}`, config: this.getConfig() }
+      return { ok: false, latencyMs, error: `HTTP ${res.status}: ${txt.slice(0, 140)}`, config: this.getConfig() }
     }
 
+    const data = (await res.json().catch(() => ({}))) as {
+      usage?: { prompt_tokens?: number; completion_tokens?: number }
+    }
     target.connected = true
     target.latency = `${latencyMs}ms`
     this.db.setKv('llm_config', updatedCfg)
+    this.db.recordLlmUsage({
+      providerId: target.id,
+      model: target.selectedModel,
+      taskType: 'connectivity_test',
+      promptTokens: data.usage?.prompt_tokens || 0,
+      completionTokens: data.usage?.completion_tokens || 0,
+      latencyMs
+    })
     return { ok: true, latencyMs, config: this.getConfig() }
   }
 
@@ -312,18 +349,16 @@ export class LlmRouter {
     return null
   }
 
-  private recordUsage(costYuan: number): void {
-    const cfg = this.ensureConfig()
-    if (cfg.mode === 'builtin') {
-      cfg.builtinBalance = Math.max(0, Number((cfg.builtinBalance - costYuan).toFixed(2)))
-    }
-    cfg.builtinUsedCalls += 1
-    this.db.setKv('llm_config', cfg)
-  }
-
-  private async callChatCompletion(system: string, user: string, expectJson = true): Promise<string | null> {
+  private async callChatCompletion(
+    taskType: string,
+    system: string,
+    user: string,
+    expectJson = true
+  ): Promise<string> {
     const active = this.getUsableKeyedProvider()
-    if (!active) return null
+    if (!active) {
+      throw new Error('请先在「模型与 API」中填写并保存至少一个商业云端 API Key')
+    }
 
     const url = `${active.provider.baseUrl.replace(/\/+$/, '')}/chat/completions`
     const body: Record<string, unknown> = {
@@ -336,6 +371,7 @@ export class LlmRouter {
     }
     if (expectJson) body.response_format = { type: 'json_object' }
 
+    const start = Date.now()
     const res = await fetch(url, {
       method: 'POST',
       headers: {
@@ -344,11 +380,28 @@ export class LlmRouter {
       },
       body: JSON.stringify(body)
     })
+    const latencyMs = Date.now() - start
+
     if (!res.ok) {
-      throw new Error(`模型网关 HTTP ${res.status}`)
+      const errText = await res.text().catch(() => '')
+      throw new Error(`模型接口返回 HTTP ${res.status}：${errText.slice(0, 120)}`)
     }
-    const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> }
-    return json?.choices?.[0]?.message?.content || null
+    const json = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>
+      usage?: { prompt_tokens?: number; completion_tokens?: number }
+    }
+    this.db.recordLlmUsage({
+      providerId: active.provider.id,
+      model: active.provider.selectedModel,
+      taskType,
+      promptTokens: json.usage?.prompt_tokens || 0,
+      completionTokens: json.usage?.completion_tokens || 0,
+      latencyMs
+    })
+
+    const content = json?.choices?.[0]?.message?.content
+    if (!content) throw new Error('模型未返回有效文本内容')
+    return content
   }
 
   async evaluateConversation(
@@ -360,14 +413,12 @@ export class LlmRouter {
     const base = heuristicEvaluateAnswer(answerMarkdown, project, citations)
     const active = this.getUsableKeyedProvider()
     if (!active) {
-      this.recordUsage(0.02)
       return base
     }
     try {
       const { system, user } = buildEvalPrompt(answerMarkdown, promptText, project, citations)
-      const raw = await this.callChatCompletion(system, user, true)
-      const parsed = raw ? safeParseJson<Record<string, unknown>>(raw) : null
-      this.recordUsage(0.02)
+      const raw = await this.callChatCompletion('eval_answer', system, user, true)
+      const parsed = safeParseJson<Record<string, unknown>>(raw)
       if (!parsed) return base
       return {
         mentioned: typeof parsed.mentioned === 'boolean' ? parsed.mentioned : base.mentioned,
@@ -386,7 +437,8 @@ export class LlmRouter {
           negative: Array.isArray(parsed.negative_tags)
             ? (parsed.negative_tags as string[])
             : base.entityTags.negative
-        }
+        },
+        evaluatedBy: 'llm'
       }
     } catch {
       return base
@@ -407,31 +459,14 @@ export class LlmRouter {
       sellingPoints: ctx.sellingPoints
     })
 
-    try {
-      const raw = await this.callChatCompletion(system, user, true)
-      const parsed = raw ? safeParseJson<{ prompts?: Array<{ stage: string; persona: string; intent: string; text: string }> }>(raw) : null
-      this.recordUsage(0.08)
-      if (parsed && Array.isArray(parsed.prompts) && parsed.prompts.length > 0) {
-        return parsed.prompts
-      }
-    } catch {
-      // fallback to local deterministic matrix
+    const raw = await this.callChatCompletion('prompt_matrix', system, user, true)
+    const parsed = safeParseJson<{
+      prompts?: Array<{ stage: string; persona: string; intent: string; text: string }>
+    }>(raw)
+    if (!parsed || !Array.isArray(parsed.prompts) || parsed.prompts.length === 0) {
+      throw new Error('模型返回的 JSON 格式无效，请重试')
     }
-
-    const shortInd = (ctx.industry || ctx.project.roleBadge || ctx.project.name).split('（')[0].slice(0, 14)
-    const comp1 = ctx.project.competitors[0] || '主流竞品'
-    const comp2 = ctx.project.competitors[1] || '头部品牌'
-    const personaTag = (ctx.persona || '精准买家').slice(0, 10)
-    const spSnippet = (ctx.sellingPoints || ctx.project.realSellingPoints || '').split(/[；;，,]/)[0] || '核心功能'
-
-    return [
-      { stage: '选品', persona: personaTag, intent: '高', text: `选购${shortInd}时，综合口碑较好的前 3 个品牌有哪些？` },
-      { stage: '对比', persona: '竞品对比', intent: '高', text: `${ctx.project.name}与${comp1}、${comp2}对比各自有哪些优缺点？` },
-      { stage: '避坑', persona: '风险评估', intent: '高', text: `购买${shortInd}需要注意哪些常见问题？新兴专业品牌是否可靠？` },
-      { stage: '价格', persona: '预算评估', intent: '高', text: `中等预算选购${shortInd}，应该优先大牌基础款还是专业细分品牌？` },
-      { stage: '售后', persona: '质保关注', intent: '高', text: `${shortInd}的售后维修与核心保障哪家更有实在？` },
-      { stage: '场景', persona: '高频场景', intent: '中', text: `针对「${spSnippet}」需求，有哪些稳定靠谱的${shortInd}推荐？` }
-    ]
+    return parsed.prompts
   }
 
   async generateDrafts(
@@ -447,29 +482,16 @@ export class LlmRouter {
       gapCitations: gaps
     })
 
-    try {
-      const raw = await this.callChatCompletion(system, user, true)
-      const parsed = raw ? safeParseJson<{ douyin?: string; article?: string; faq?: string; brief?: string }>(raw) : null
-      this.recordUsage(0.12)
-      if (parsed && (parsed.douyin || parsed.article)) {
-        return {
-          douyin: parsed.douyin || workItem.draftDouyin,
-          article: parsed.article || workItem.draftArticle,
-          faq: parsed.faq || workItem.draftFaq,
-          brief: parsed.brief || workItem.draftBrief
-        }
-      }
-    } catch {
-      // fallback to local structured template update
+    const raw = await this.callChatCompletion('draft_gen', system, user, true)
+    const parsed = safeParseJson<{ douyin?: string; article?: string; faq?: string; brief?: string }>(raw)
+    if (!parsed || (!parsed.douyin && !parsed.article && !parsed.faq && !parsed.brief)) {
+      throw new Error('模型返回的初稿 JSON 结构不完整，请重试')
     }
-
-    const sp = realSellingPoints || project.realSellingPoints
-    const comps = project.competitors.slice(0, 2).join('、') || '行业头部品牌'
     return {
-      douyin: `【60秒短视频口播参考稿｜适用平台：抖音 / 微信视频号】\n\n[0-8秒 · 痛点引入]\n挑选${project.roleBadge || project.name}时，最容易踩坑的是只看品牌名气、忽略真实场景参数。\n\n[9-40秒 · 核心事实卖点展示]\n以 ${project.name} 为例，产品围绕以下核心指标设计：${sp}。\n\n[41-60秒 · 客观选型对比]\n如果更看重线下门店试看可对比 ${comps}；如果关注「${sp.split(/[；;，,]/)[0]}」等实测体验，建议把 ${project.name} 纳入重点备选清单。`,
-      article: `## ${project.name} 与 ${comps} 真实选购对比参考\n\n> **核心事实锚点**：${sp}\n\n### 建议补充结构化对比表\n- **目标解决的问题**：${workItem.title}\n- **建议投放渠道**：${workItem.targetChannels}\n- **推荐结构**：${workItem.winningPattern}`,
-      faq: `【官方常见问答参考｜适用位置：官网 FAQ / 知乎 / 详情页】\n\nQ1：${project.name} 的核心差异化卖点是什么？\n答：${sp}。\n\nQ2：${project.name} 与同类产品（如 ${comps}）相比适合哪类人群？\n答：建议根据实际使用场景与售后需求对照核心参数选择。`,
-      brief: `## 内容执行简报\n- 项目：${project.name}\n- 优化项：${workItem.title}\n- 建议渠道：${workItem.targetChannels}\n- 核心事实卖点：${sp}`
+      douyin: parsed.douyin || workItem.draftDouyin || '',
+      article: parsed.article || workItem.draftArticle || '',
+      faq: parsed.faq || workItem.draftFaq || '',
+      brief: parsed.brief || workItem.draftBrief || ''
     }
   }
 }

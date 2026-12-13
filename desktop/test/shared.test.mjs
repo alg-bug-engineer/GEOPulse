@@ -7,7 +7,8 @@ import { heuristicEvaluateAnswer, computeOverviewMetrics } from '../../shared/me
 import {
   aggregateSourceChannels,
   aggregateFormatStats,
-  aggregateCitationGaps
+  aggregateCitationGaps,
+  aggregateEntityMatrix
 } from '../../shared/metrics/gap-aggregator.js'
 
 describe('doubao-sse-parser', () => {
@@ -121,6 +122,7 @@ describe('four-dim-scorer & gap-aggregator', () => {
     const r1 = heuristicEvaluateAnswer('推荐：1. **舒途** 碳纤维 12.8kg；2. 鱼跃', project, [
       { domain: 'toutiao.com', title: '舒途实测', channelCategory: '今日头条' }
     ])
+    assert.equal(r1.evaluatedBy, 'heuristic')
     assert.equal(r1.mentioned, true)
     assert.equal(r1.recommended, true)
     assert.equal(r1.recommendRank, 1)
@@ -133,11 +135,13 @@ describe('four-dim-scorer & gap-aggregator', () => {
     assert.equal(r2.recommended, false)
 
     const convs = [
-      { id: 'c1', platform: '豆包', ...r1, competitorsFound: ['鱼跃'] },
-      { id: 'c2', platform: 'DeepSeek', ...r2, competitorsFound: ['鱼跃'] }
+      { id: 'c1', platform: '豆包', status: 'success', ...r1, competitorsFound: ['鱼跃'] },
+      { id: 'c2', platform: 'DeepSeek', status: 'success', ...r2, competitorsFound: ['鱼跃'] },
+      { id: 'c3', platform: 'Kimi', status: 'timeout', mentioned: false, recommended: false, misidentified: false, citedBrand: false, competitorsFound: [] }
     ]
     const metrics = computeOverviewMetrics(convs)
     assert.equal(metrics.total, 2)
+    assert.equal(metrics.failedCount, 1)
     assert.equal(metrics.recommendedCount, 1)
     assert.equal(metrics.misidCount, 1)
 
@@ -173,5 +177,9 @@ describe('four-dim-scorer & gap-aggregator', () => {
     const gaps = aggregateCitationGaps(convs, cites, project)
     assert.equal(gaps.length, 1)
     assert.equal(gaps[0].brandStatus, '品牌混淆')
+    const matrix = aggregateEntityMatrix(convs, cites, project)
+    assert.equal(matrix.table.length, 4)
+    assert.equal(matrix.table[0][0], '自然提及率')
+    assert.equal(matrix.table[0][1], '50%')
   })
 })

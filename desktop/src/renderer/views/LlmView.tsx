@@ -3,219 +3,265 @@ import { useAppStore } from '../store/useAppStore'
 
 export const LlmView: React.FC = () => {
   const { llmConfig, refreshGlobalMeta, showToast } = useAppStore()
-  const activeProv =
-    llmConfig?.providers.find((p) => p.id === llmConfig.selectedProviderId) || llmConfig?.providers[0]
+  const [selectedId, setSelectedId] = useState('')
+  const [rawKey, setRawKey] = useState('')
+  const [modelInput, setModelInput] = useState('')
+  const [baseUrlInput, setBaseUrlInput] = useState('')
+  const [testing, setTesting] = useState(false)
+  const [saving, setSaving] = useState(false)
 
-  const [baseUrl, setBaseUrl] = useState(activeProv?.baseUrl || '')
-  const [apiKeyInput, setApiKeyInput] = useState(activeProv?.maskedKey || '')
-  const [selectedModel, setSelectedModel] = useState(activeProv?.selectedModel || '')
-  const [busy, setBusy] = useState(false)
+  const providers = llmConfig?.providers || []
+  const activeProvider = providers.find((p) => p.id === (selectedId || llmConfig?.selectedProviderId)) || providers[0]
 
   useEffect(() => {
-    if (!activeProv) return
-    setBaseUrl(activeProv.baseUrl)
-    setApiKeyInput(activeProv.maskedKey || '')
-    setSelectedModel(activeProv.selectedModel)
-  }, [activeProv?.id, activeProv?.maskedKey, activeProv?.baseUrl, activeProv?.selectedModel])
+    if (llmConfig && !selectedId) {
+      setSelectedId(llmConfig.selectedProviderId)
+    }
+  }, [llmConfig, selectedId])
 
-  if (!llmConfig || !activeProv) return null
+  useEffect(() => {
+    if (activeProvider) {
+      setModelInput(activeProvider.selectedModel || activeProvider.models[0] || '')
+      setBaseUrlInput(activeProvider.baseUrl || '')
+      setRawKey('')
+    }
+  }, [activeProvider?.id])
 
-  const balancePct = Math.round((llmConfig.builtinBalance / Math.max(1, llmConfig.builtinTotal)) * 100)
-
-  const handleSetMode = async (mode: 'builtin' | 'byok') => {
-    await window.geopulse.llm.setMode(mode)
-    await refreshGlobalMeta()
-    showToast(mode === 'builtin' ? '已切换至内置分析额度模式' : '已切换至自有云端 API 模式', 'info')
-  }
-
-  const handleSelectProvider = async (id: string) => {
-    await window.geopulse.llm.selectProvider(id)
-    await refreshGlobalMeta()
+  if (!llmConfig || !activeProvider) {
+    return <div className="py-16 text-center text-[13px] text-zinc-400">正在读取 Keychain 加密配置...</div>
   }
 
   const handleSave = async () => {
-    await window.geopulse.llm.saveProvider(activeProv.id, apiKeyInput, selectedModel, baseUrl)
-    await refreshGlobalMeta()
-    showToast('API 配置已通过 macOS Keychain 加密保存', 'success')
+    setSaving(true)
+    try {
+      await window.geopulse.llm.saveProvider(
+        activeProvider.id,
+        rawKey.trim(),
+        modelInput.trim(),
+        baseUrlInput.trim()
+      )
+      await window.geopulse.llm.selectProvider(activeProvider.id)
+      setRawKey('')
+      await refreshGlobalMeta()
+      showToast(`${activeProvider.name} 配置已加密保存至 macOS Keychain`, 'success')
+    } catch (e: any) {
+      showToast(e?.message || '保存配置失败', 'error')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleTest = async () => {
-    setBusy(true)
+    setTesting(true)
     try {
-      const res = await window.geopulse.llm.testProvider(activeProv.id, apiKeyInput, baseUrl, selectedModel)
+      const res = await window.geopulse.llm.testProvider(
+        activeProvider.id,
+        rawKey.trim() || undefined,
+        baseUrlInput.trim() || undefined,
+        modelInput.trim() || undefined
+      )
       await refreshGlobalMeta()
       if (res.ok) {
-        showToast(`${activeProv.name} 连接测试成功 (${res.latencyMs}ms)`, 'success')
+        showToast(`${activeProvider.name} 连通性测试通过（延迟 ${res.latencyMs}ms）`, 'success')
       } else {
-        showToast(res.error || '连接测试失败', 'error')
+        showToast(res.error || '连通性测试失败', 'error')
       }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '测试失败', 'warning')
     } finally {
-      setBusy(false)
+      setTesting(false)
     }
   }
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-[17px] font-semibold tracking-tight">分析模型与额度配置</h1>
-        <p className="text-[12px] text-zinc-500 mt-0.5">
-          支持「开箱内置额度」零配置使用，也支持高频团队切换「自有商业云端 API Key」（DeepSeek、火山方舟、通义千问、Kimi、OpenAI、Gemini）直连控费。
-        </p>
-      </div>
-
-      {/* 模式切换双卡 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <button
-          onClick={() => void handleSetMode('builtin')}
-          className={`text-left p-4 rounded-lg border transition-colors cursor-pointer ${
-            llmConfig.mode === 'builtin'
-              ? 'bg-surface-light dark:bg-surface-dark border-zinc-900 dark:border-zinc-100 ring-1 ring-zinc-900 dark:ring-zinc-100'
-              : 'bg-surface-light/70 dark:bg-surface-dark/70 border-zinc-200 dark:border-zinc-800'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] font-semibold">模式一：内置分析额度（团队默认模式）</span>
-            <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10.5px] font-medium">
-              零配置即用
+      {/* 顶部 Key 状态概览 */}
+      <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h2 className="text-[13.5px] font-semibold">商用推理大模型配置（Keychain 本地加密存储）</h2>
+          <p className="text-[11px] text-zinc-500">
+            所有 API Key 均通过 Electron `safeStorage`（macOS 钥匙串）加密存储于本机，不经过任何第三方中转。未配置 Key 时仍可使用本地正则与信源规则进行四维基础判读。
+          </p>
+        </div>
+        <div className="flex items-center gap-4 text-[12px] font-mono">
+          <div>
+            <span className="text-zinc-500 mr-1.5">累计调用:</span>
+            <span className="font-semibold">{llmConfig.usageSummary.totalCalls} 次</span>
+          </div>
+          <div>
+            <span className="text-zinc-500 mr-1.5">Tokens:</span>
+            <span className="font-semibold">
+              {llmConfig.usageSummary.totalPromptTokens + llmConfig.usageSummary.totalCompletionTokens}
             </span>
           </div>
-          <p className="text-[11.5px] text-zinc-500 mt-1">
-            无需额外配置开发者后台即可开箱运行四维语义打标与参考初稿生成；填入自有 Key 后可无缝升级直连。
-          </p>
-          <div className="mt-3 space-y-1">
-            <div className="flex justify-between text-[11.5px] font-mono">
-              <span>当前剩余 ¥{llmConfig.builtinBalance.toFixed(2)}</span>
-              <span className="text-zinc-400">已调用 {llmConfig.builtinUsedCalls} 次</span>
-            </div>
-            <div className="h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
-              <div className="h-full bg-emerald-600" style={{ width: `${balancePct}%` }} />
-            </div>
-          </div>
-        </button>
-
-        <button
-          onClick={() => void handleSetMode('byok')}
-          className={`text-left p-4 rounded-lg border transition-colors cursor-pointer ${
-            llmConfig.mode === 'byok'
-              ? 'bg-surface-light dark:bg-surface-dark border-zinc-900 dark:border-zinc-100 ring-1 ring-zinc-900 dark:ring-zinc-100'
-              : 'bg-surface-light/70 dark:bg-surface-dark/70 border-zinc-200 dark:border-zinc-800'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] font-semibold">模式二：自有云端 API Key（推荐团队直连）</span>
-            <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-[10.5px] font-medium">
-              官方直连零加价
-            </span>
-          </div>
-          <p className="text-[11.5px] text-zinc-500 mt-1">
-            密钥通过 macOS Keychain（safeStorage）加密存储在本地，直连官方商业接口，不经过第三方中转。
-          </p>
-          <div className="mt-3 text-[11.5px] font-mono text-zinc-600 dark:text-zinc-400">
-            已配置接口：{llmConfig.providers.filter((p) => p.hasKey).length} / {llmConfig.providers.length} · 预估 100 题全流程 ¥0.42
-          </div>
-        </button>
+        </div>
       </div>
 
-      {/* 云端 API 提供商配置面板 */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <div className="xl:col-span-5 space-y-2">
-          {llmConfig.providers.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => void handleSelectProvider(p.id)}
-              className={`w-full text-left p-3 rounded-lg border flex items-center justify-between transition-colors cursor-pointer ${
-                p.id === activeProv.id
-                  ? 'bg-surface-light dark:bg-surface-dark border-zinc-900 dark:border-zinc-200'
-                  : 'bg-surface-light/60 dark:bg-surface-dark/60 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300'
-              }`}
-            >
-              <div>
-                <div className="text-[12.5px] font-semibold">{p.name}</div>
-                <div className="text-[11px] text-zinc-500">{p.priceHint}</div>
-              </div>
-              <span
-                className={`px-1.5 py-0.5 rounded text-[10.5px] font-mono shrink-0 ${
-                  p.connected
-                    ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* 左侧 Provider 选择 */}
+        <div className="lg:col-span-4 space-y-2">
+          {providers.map((p) => {
+            const isCurrentSelected = llmConfig.selectedProviderId === p.id
+            const isViewing = activeProvider.id === p.id
+            return (
+              <button
+                key={p.id}
+                onClick={() => setSelectedId(p.id)}
+                className={`w-full p-3 rounded-xl border text-left transition-colors ${
+                  isViewing
+                    ? 'bg-blue-50/50 dark:bg-blue-950/25 border-accent'
+                    : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
                 }`}
               >
-                {p.connected ? p.latency : p.hasKey ? '已保存' : '未配置'}
-              </span>
-            </button>
-          ))}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-semibold text-[12.5px]">{p.name}</div>
+                  <div className="flex items-center gap-1.5">
+                    {isCurrentSelected && (
+                      <span className="px-1.5 py-0.5 rounded bg-accent text-white text-[10px]">默认激活</span>
+                    )}
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] ${
+                        p.hasKey
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800'
+                      }`}
+                    >
+                      {p.hasKey ? '已配 Key' : '未配置'}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-1 text-[11px] text-zinc-500 flex items-center justify-between">
+                  <span>{p.vendor}</span>
+                  <span className="font-mono">{p.latency}</span>
+                </div>
+              </button>
+            )
+          })}
         </div>
 
-        <div className="xl:col-span-7 p-4 rounded-lg bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 space-y-3 text-[12px]">
-          <div className="flex items-center justify-between pb-2.5 border-b border-zinc-200 dark:border-zinc-800">
-            <div>
-              <h2 className="text-[14px] font-semibold">{activeProv.name}</h2>
-              <p className="text-[11px] text-zinc-500">服务商：{activeProv.vendor} · OpenAI 兼容协议</p>
+        {/* 右侧表单与调用日志 */}
+        <div className="lg:col-span-8 space-y-4">
+          <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3.5 text-[12px]">
+            <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2.5">
+              <div>
+                <div className="text-[13.5px] font-semibold">{activeProvider.name}</div>
+                <div className="text-[11px] text-zinc-500">{activeProvider.priceHint}</div>
+              </div>
+              {activeProvider.hasKey && (
+                <button
+                  onClick={async () => {
+                    if (!window.confirm(`确认清除 ${activeProvider.name} 已保存的 API Key？`)) return
+                    await window.geopulse.llm.clearProviderKey(activeProvider.id)
+                    await refreshGlobalMeta()
+                    showToast('已清除 API Key', 'info')
+                  }}
+                  className="h-7 px-2.5 rounded border border-rose-200 dark:border-rose-900 text-rose-600 text-[11px]"
+                >
+                  清除 Key
+                </button>
+              )}
             </div>
-            <span className={`text-[11px] font-mono ${activeProv.connected ? 'text-emerald-600' : 'text-zinc-400'}`}>
-              {activeProv.connected ? '● 已连通' : '○ 待验证'}
-            </span>
-          </div>
 
-          <div>
-            <label className="block text-[11px] text-zinc-500 mb-1">接口地址 (Base URL)</label>
-            <input
-              type="text"
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-              className="w-full rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 px-2.5 py-1.5 font-mono text-[11.5px]"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] text-zinc-500 mb-1">API Key（safeStorage 加密存储）</label>
+              <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                API Key {activeProvider.maskedKey ? `(当前已存: ${activeProvider.maskedKey})` : '(尚未填写)'}
+              </label>
               <input
                 type="password"
-                value={apiKeyInput}
-                onChange={(e) => setApiKeyInput(e.target.value)}
-                placeholder="输入 sk-... 密钥"
-                className="w-full rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 px-2.5 py-1.5 font-mono text-[11.5px]"
+                value={rawKey}
+                onChange={(e) => setRawKey(e.target.value)}
+                placeholder={activeProvider.hasKey ? '留空表示保留原 Key，如需更换请重新输入' : '输入 sk-... API Key'}
+                className="w-full h-8 px-2.5 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono outline-none focus:border-accent"
               />
             </div>
-            <div>
-              <label className="block text-[11px] text-zinc-500 mb-1">默认模型</label>
-              <select
-                value={selectedModel}
-                onChange={(e) => setSelectedModel(e.target.value)}
-                className="w-full rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 px-2.5 py-1.5 font-mono text-[11.5px]"
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  模型 ID（支持下拉快选或手动输入任意模型名）
+                </label>
+                <input
+                  list={`models-${activeProvider.id}`}
+                  value={modelInput}
+                  onChange={(e) => setModelInput(e.target.value)}
+                  placeholder="例如 deepseek-chat / gpt-4o"
+                  className="w-full h-8 px-2.5 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono outline-none focus:border-accent"
+                />
+                <datalist id={`models-${activeProvider.id}`}>
+                  {activeProvider.models.map((m) => (
+                    <option key={m} value={m} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  OpenAI 兼容 Base URL（含 `/v1`）
+                </label>
+                <input
+                  value={baseUrlInput}
+                  onChange={(e) => setBaseUrlInput(e.target.value)}
+                  placeholder="https://api.example.com/v1"
+                  className="w-full h-8 px-2.5 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono outline-none focus:border-accent"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                disabled={testing}
+                onClick={handleTest}
+                className="h-8 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50"
               >
-                {activeProv.models.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
+                {testing ? '测试连接中...' : '测试连通性'}
+              </button>
+              <button
+                disabled={saving}
+                onClick={handleSave}
+                className="h-8 px-4 rounded-lg bg-accent text-white font-medium disabled:opacity-50"
+              >
+                {saving ? '保存中...' : '保存并设为默认引擎'}
+              </button>
             </div>
           </div>
 
-          <div className="p-3 rounded-md bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1 text-[11.5px] text-zinc-600 dark:text-zinc-400">
-            <div className="font-semibold text-zinc-800 dark:text-zinc-200">默认分任务成本路由</div>
-            <div>• 批量四维指标打标与实体抽取：DeepSeek-Chat / Qwen-Plus（低单价高并发）</div>
-            <div>• 对位参考初稿与优化策略生成：火山方舟 Doubao-Pro / DeepSeek-Reasoner</div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              disabled={busy}
-              onClick={() => void handleTest()}
-              className="px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
-            >
-              {busy ? '测试中...' : '测试连通性'}
-            </button>
-            <button
-              onClick={() => void handleSave()}
-              className="px-3.5 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-medium cursor-pointer"
-            >
-              保存加密配置
-            </button>
+          {/* 真实 Token 与调用日志 */}
+          <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+            <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <h3 className="text-[13px] font-semibold">最近 API 调用与真实 Token 消耗明细</h3>
+              <span className="text-[11px] text-zinc-400">仅展示最近 25 次实测请求</span>
+            </div>
+            {llmConfig.recentLogs.length === 0 ? (
+              <div className="py-8 text-center text-[12px] text-zinc-400">暂无大模型调用日志</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[11.5px]">
+                  <thead className="bg-zinc-50 dark:bg-zinc-950/60 text-zinc-500 text-left">
+                    <tr>
+                      <th className="py-2 px-3 font-medium">时间</th>
+                      <th className="py-2 px-3 font-medium">引擎 / 模型</th>
+                      <th className="py-2 px-3 font-medium">任务类型</th>
+                      <th className="py-2 px-3 font-medium">Tokens (In/Out)</th>
+                      <th className="py-2 px-3 font-medium">耗时</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 font-mono">
+                    {llmConfig.recentLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td className="py-2 px-3 text-zinc-500">
+                          {new Date(log.createdAt).toLocaleString('zh-CN')}
+                        </td>
+                        <td className="py-2 px-3">
+                          {log.providerId} / {log.model}
+                        </td>
+                        <td className="py-2 px-3 font-sans">{log.taskType}</td>
+                        <td className="py-2 px-3">
+                          {log.promptTokens} / {log.completionTokens}
+                        </td>
+                        <td className="py-2 px-3 text-zinc-500">{log.latencyMs}ms</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       </div>

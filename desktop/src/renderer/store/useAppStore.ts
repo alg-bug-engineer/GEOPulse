@@ -5,13 +5,13 @@ import type {
   Conversation,
   EntityMatrixData,
   FanoutGapRow,
-  LicenseStatusView,
   LlmConfigView,
   OverviewData,
   PatrolProgressEvent,
   Project,
   PromptItem,
   SourceGapsData,
+  SystemStatusView,
   ViewId,
   WorkItem
 } from '../../shared-types'
@@ -49,7 +49,7 @@ interface AppState {
   batches: Batch[]
   accounts: Account[]
   llmConfig: LlmConfigView | null
-  licenseStatus: LicenseStatusView | null
+  systemStatus: SystemStatusView | null
 
   trendMetric: 'recommend' | 'mention' | 'cite'
   diagTab: 'channels' | 'gaps' | 'entity' | 'fanout'
@@ -69,6 +69,7 @@ interface AppState {
   projectModalOpen: boolean
   editingProject: Project | null
   accountModalOpen: boolean
+  editingAccount: Account | null
 
   patrolProgress: PatrolProgressEvent | null
   patrolLogs: Array<{ time: string; level: string; msg: string }>
@@ -94,12 +95,17 @@ interface AppState {
   openConvDrawer: (convId: string) => Promise<void>
   closeConvDrawer: () => void
   setDrawerTab: (tab: 'answer' | 'sources' | 'raw') => void
-  saveHumanAudit: (convId: string, mode: 'recommended' | 'mentioned' | 'misidentified' | 'missed') => Promise<void>
+  saveHumanAudit: (
+    convId: string,
+    patch: { mode?: 'recommended' | 'mentioned' | 'misidentified' | 'missed'; auditNote?: string }
+  ) => Promise<void>
+  reEvaluateConv: (convId: string) => Promise<void>
+  deleteConv: (convId: string) => Promise<void>
 
   setModalOpen: (
     modal: 'cmdk' | 'patrol' | 'captcha' | 'report' | 'project' | 'account',
     open: boolean,
-    editingProj?: Project | null
+    editingItem?: Project | Account | null
   ) => void
 
   pushPatrolProgress: (ev: PatrolProgressEvent) => void
@@ -127,7 +133,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   batches: [],
   accounts: [],
   llmConfig: null,
-  licenseStatus: null,
+  systemStatus: null,
 
   trendMetric: 'recommend',
   diagTab: 'channels',
@@ -147,17 +153,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   projectModalOpen: false,
   editingProject: null,
   accountModalOpen: false,
+  editingAccount: null,
 
   patrolProgress: null,
   patrolLogs: [],
   toasts: [],
 
   bootstrap: async () => {
-    const [projects, accounts, llmConfig, licenseStatus, patrolProgress] = await Promise.all([
+    const [projects, accounts, llmConfig, systemStatus, patrolProgress] = await Promise.all([
       window.geopulse.projects.list(),
       window.geopulse.accounts.list(),
       window.geopulse.llm.getConfig(),
-      window.geopulse.license.getStatus(),
+      window.geopulse.system.getStatus(),
       window.geopulse.patrol.getProgress()
     ])
     const currentProjectId = projects[0]?.id || ''
@@ -166,7 +173,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       currentProjectId,
       accounts,
       llmConfig,
-      licenseStatus,
+      systemStatus,
       patrolProgress,
       initialized: true
     })
@@ -177,7 +184,20 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   refreshProjectData: async (projectIdArg?: string) => {
     const projectId = projectIdArg || get().currentProjectId
-    if (!projectId) return
+    if (!projectId) {
+      set({
+        overview: null,
+        sourceGaps: null,
+        entityMatrix: null,
+        fanoutGaps: [],
+        workItems: [],
+        prompts: [],
+        conversations: [],
+        batches: [],
+        activeWorkId: ''
+      })
+      return
+    }
     const { diagSourcePlatform, vaultFilter, activeWorkId } = get()
     const [overview, sourceGaps, entityMatrix, fanoutGaps, workItems, prompts, conversations, batches] =
       await Promise.all([
@@ -205,13 +225,17 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   refreshGlobalMeta: async () => {
-    const [projects, accounts, llmConfig, licenseStatus] = await Promise.all([
+    const [projects, accounts, llmConfig, systemStatus] = await Promise.all([
       window.geopulse.projects.list(),
       window.geopulse.accounts.list(),
       window.geopulse.llm.getConfig(),
-      window.geopulse.license.getStatus()
+      window.geopulse.system.getStatus()
     ])
-    set({ projects, accounts, llmConfig, licenseStatus })
+    let nextProjectId = get().currentProjectId
+    if (!projects.some((p) => p.id === nextProjectId)) {
+      nextProjectId = projects[0]?.id || ''
+    }
+    set({ projects, currentProjectId: nextProjectId, accounts, llmConfig, systemStatus })
   },
 
   setCurrentProject: async (id: string) => {
@@ -273,8 +297,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   closeConvDrawer: () => set({ activeConvDetail: null }),
   setDrawerTab: (tab) => set({ activeDrawerTab: tab }),
 
-  saveHumanAudit: async (convId, mode) => {
-    const updated = await window.geopulse.vault.saveHumanAudit(convId, { mode })
+  saveHumanAudit: async (convId, patch) => {
+    const updated = await window.geopulse.vault.saveHumanAudit(convId, patch)
     if (updated) {
       set({ activeConvDetail: updated })
       await get().refreshProjectData()
@@ -282,19 +306,44 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  setModalOpen: (modal, open, editingProj = null) => {
+  reEvaluateConv: async (convId) => {
+    try {
+      const res = await window.geopulse.vault.reEvaluate(convId)
+      if (res?.conversation) {
+        set({ activeConvDetail: res.conversation })
+        await get().refreshProjectData()
+        await get().refreshGlobalMeta()
+        get().showToast(
+          res.evaluatedBy === 'llm' ? '已完成商业模型重新判读' : '未配置商业 API Key，已使用本地规则重算',
+          'success'
+        )
+      }
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : '重新判读失败', 'error')
+    }
+  },
+
+  deleteConv: async (convId) => {
+    await window.geopulse.vault.delete(convId)
+    set({ activeConvDetail: null })
+    await get().refreshProjectData()
+    await get().refreshGlobalMeta()
+    get().showToast('已删除该条问答记录', 'info')
+  },
+
+  setModalOpen: (modal, open, editingItem = null) => {
     if (modal === 'cmdk') set({ cmdkOpen: open })
     else if (modal === 'patrol') set({ patrolModalOpen: open })
     else if (modal === 'captcha') set({ captchaModalOpen: open })
     else if (modal === 'report') set({ reportModalOpen: open })
-    else if (modal === 'project') set({ projectModalOpen: open, editingProject: editingProj })
-    else if (modal === 'account') set({ accountModalOpen: open })
+    else if (modal === 'project') set({ projectModalOpen: open, editingProject: (editingItem as Project) || null })
+    else if (modal === 'account') set({ accountModalOpen: open, editingAccount: (editingItem as Account) || null })
   },
 
   pushPatrolProgress: (ev) => {
-    const logs = ev.log ? [ev.log, ...get().patrolLogs].slice(0, 60) : get().patrolLogs
+    const logs = ev.log ? [ev.log, ...get().patrolLogs].slice(0, 80) : get().patrolLogs
     set({ patrolProgress: ev, patrolLogs: logs })
-    if (ev.log?.level === 'ok' || ev.status === 'completed' || ev.status === 'partial') {
+    if (ev.log?.level === 'ok' || ev.log?.level === 'err' || ev.status === 'completed' || ev.status === 'partial' || ev.status === 'aborted') {
       void get().refreshProjectData()
       void get().refreshGlobalMeta()
     }
@@ -305,6 +354,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ toasts: [...get().toasts, { id, msg, type }] })
     setTimeout(() => {
       set({ toasts: get().toasts.filter((t) => t.id !== id) })
-    }, 2800)
+    }, 3000)
   }
 }))

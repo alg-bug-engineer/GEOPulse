@@ -1,7 +1,46 @@
 /**
- * 注入目标 AI 平台网页执行的安全 DOM 探针与提问脚本
- * 移植自 extension/content.js 与 extension/background.js (inspectSessionControls)
+ * 注入目标 AI 平台网页执行的安全 DOM 探针、双通道 SSE 观察器与提问脚本
+ * 移植自 extension/content.js、extension/interceptor.js 与 extension/background.js
  */
+
+export function buildFetchSseObserverScript(sseUrlPatterns: string[]): string {
+  return `(() => {
+    const patterns = ${JSON.stringify(sseUrlPatterns)};
+    window.__GP_SSE_BODIES__ = [];
+    if (window.__GP_FETCH_HOOKED__) return;
+    window.__GP_FETCH_HOOKED__ = true;
+    const origFetch = window.fetch;
+    window.fetch = async function (...args) {
+      const res = await origFetch.apply(this, args);
+      try {
+        const reqUrl = typeof args[0] === 'string' ? args[0] : (args[0]?.url || args[0]?.href || '');
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        const matchesUrl = patterns.some((p) => reqUrl.includes(p));
+        if ((ct.includes('text/event-stream') || matchesUrl) && res.body) {
+          const cloned = res.clone();
+          (async () => {
+            try {
+              const reader = cloned.body.getReader();
+              const decoder = new TextDecoder('utf-8');
+              let acc = '';
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                acc += decoder.decode(value, { stream: true });
+                if (acc.length > 4 * 1024 * 1024) break;
+              }
+              acc += decoder.decode();
+              if (acc && Array.isArray(window.__GP_SSE_BODIES__)) {
+                window.__GP_SSE_BODIES__.push(acc);
+              }
+            } catch {}
+          })();
+        }
+      } catch {}
+      return res;
+    };
+  })()`
+}
 
 export function buildSessionInspectScript(expectedOrigin: string): string {
   return `(() => {
@@ -277,7 +316,7 @@ export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: st
         const plain = parts.join('\\n').match(/https?:\\/\\/[^\\s<>"'，。；）】]+/gi) || [];
         for (const raw of plain) add(raw.replace(/[.,;!?]+$/, ''));
       }
-      for (const chip of latestNode.querySelectorAll(bodyBlocks ? '[data-copy-href],[data-url]' : '[data-copy-href],[data-url]')) {
+      for (const chip of latestNode.querySelectorAll('[data-copy-href],[data-url]')) {
         if (keep(chip)) add(chip.dataset.copyHref || chip.dataset.url, chip.dataset.copyLabel || chip.title || chip.innerText);
       }
       const scope = latestNode.closest('[data-testid="receive_message"], [data-message-author-role="assistant"]') || latestNode;
@@ -409,7 +448,8 @@ export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: st
             data: {
               answer: currentText,
               citations: mergeCitations(latestNode, blocks),
-              conversationUrl: getConversationUrl()
+              conversationUrl: getConversationUrl(),
+              fetchSseBodies: Array.isArray(window.__GP_SSE_BODIES__) ? window.__GP_SSE_BODIES__.slice(-3) : []
             }
           };
         }

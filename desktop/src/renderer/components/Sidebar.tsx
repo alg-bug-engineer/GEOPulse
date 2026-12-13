@@ -14,7 +14,7 @@ export const Sidebar: React.FC = () => {
     accounts,
     patrolProgress,
     llmConfig,
-    licenseStatus
+    systemStatus
   } = useAppStore()
 
   const lossCount = overview?.metrics.lossCount ?? 0
@@ -26,7 +26,7 @@ export const Sidebar: React.FC = () => {
     ? `${latestBatch.completedTasks}/${latestBatch.totalTasks}`
     : '0/0'
 
-  const licBlocked = licenseStatus?.verifyStatus === 'blocked_piracy'
+  const configuredProviders = llmConfig?.providers.filter((p) => p.hasKey).length ?? 0
 
   const navBtn = (view: ViewId, label: string, icon: React.ReactNode, badge?: React.ReactNode) => {
     const active = currentView === view
@@ -146,10 +146,10 @@ export const Sidebar: React.FC = () => {
             </nav>
           </div>
 
-          {/* 分组 3：配置与授权 */}
+          {/* 分组 3：配置与系统 */}
           <div>
             <div className="px-2 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-              配置与授权
+              配置与系统
             </div>
             <nav className="space-y-0.5">
               {navBtn(
@@ -162,13 +162,13 @@ export const Sidebar: React.FC = () => {
                     d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9"
                   />
                 </svg>,
-                <span className="text-[10.5px] font-mono text-zinc-500">
+                <span className="text-[10px] font-mono text-zinc-500">
                   {readyAccCount}/{accounts.length}
                 </span>
               )}
               {navBtn(
                 'llm',
-                '模型与额度',
+                '模型与 API',
                 <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 24 24">
                   <path
                     strokeLinecap="round"
@@ -176,13 +176,17 @@ export const Sidebar: React.FC = () => {
                     d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"
                   />
                 </svg>,
-                <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
-                  {llmConfig?.mode === 'byok' ? '自有 API' : '内置额度'}
+                <span
+                  className={`text-[10px] font-mono ${
+                    configuredProviders > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-500'
+                  }`}
+                >
+                  {configuredProviders > 0 ? `${configuredProviders} 个可用` : '规则打标'}
                 </span>
               )}
               {navBtn(
                 'settings',
-                '授权与数据',
+                '系统与数据',
                 <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 24 24">
                   <path
                     strokeLinecap="round"
@@ -191,39 +195,37 @@ export const Sidebar: React.FC = () => {
                   />
                 </svg>,
                 <span className="text-[10px] font-mono text-zinc-500">
-                  {licenseStatus ? `${licenseStatus.devices.length}/${licenseStatus.maxDevices}台` : '—'}
+                  v{systemStatus?.appVersion || '1.0.0'}
                 </span>
               )}
             </nav>
           </div>
         </div>
 
-        {/* 底部本地状态 */}
+        {/* 底部真实运行状态 */}
         <div className="mt-4 pt-3 border-t border-zinc-200/90 dark:border-zinc-800 space-y-1.5 px-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-zinc-700 dark:text-zinc-300 font-medium">
-              <span className={`w-1.5 h-1.5 rounded-full ${licBlocked ? 'bg-rose-600' : 'bg-emerald-600'}`} />
-              <span>{licBlocked ? '授权校验异常' : '授权有效'}</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+              <span>本地运行正常</span>
             </span>
-            <span className="font-mono text-[10px]">macOS arm64</span>
+            <span className="font-mono text-[10px]">macOS {systemStatus?.arch || 'arm64'}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="truncate">
-              {llmConfig?.mode === 'byok'
-                ? '自有云端 API'
-                : `内置额度 ¥${(llmConfig?.builtinBalance ?? 30).toFixed(1)}`}
+              {configuredProviders > 0 ? `已配 ${configuredProviders} 个模型 API` : '尚未配置云端 API'}
             </span>
             <button onClick={() => setView('llm')} className="text-[10.5px] text-accent hover:underline cursor-pointer">
-              管理
+              配置
             </button>
           </div>
           <div className="flex items-center justify-between pt-1 border-t border-zinc-200/60 dark:border-zinc-800/80 text-[10.5px]">
-            <span>本地库 {licenseStatus?.dbSizeMb || '0.00 MB'}</span>
+            <span>本地库 {systemStatus?.dbSizeMb || '0.00 MB'}</span>
             <button
-              onClick={() => setView('design-spec')}
+              onClick={() => setView('settings')}
               className="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
             >
-              产品规范
+              备份
             </button>
           </div>
         </div>

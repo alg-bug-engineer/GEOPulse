@@ -156,26 +156,65 @@ export function aggregateCitationGaps(conversations = [], citations = [], projec
   }));
 }
 
-export function aggregateEntityMatrix(conversations = [], project = {}) {
+export function aggregateEntityMatrix(conversations = [], citationsOrProject = [], maybeProject = {}) {
+  const citations = Array.isArray(citationsOrProject) ? citationsOrProject : [];
+  const project = Array.isArray(citationsOrProject) ? maybeProject : citationsOrProject || {};
+
+  const valid = conversations.filter((c) => !c.status || c.status === 'success');
   const pos = new Set();
   const neg = new Set();
-  for (const conv of conversations) {
+  for (const conv of valid) {
     for (const t of conv.entityTags?.positive || []) pos.add(t);
     for (const t of conv.entityTags?.negative || []) neg.add(t);
   }
+
   const comps = project?.competitors || [];
-  const recRate = conversations.length
-    ? Math.round((conversations.filter((c) => c.recommended && !c.misidentified).length / conversations.length) * 100)
-    : 0;
-  const misCount = conversations.filter((c) => c.misidentified).length;
+  const comp1 = comps[0] || '';
+  const comp2 = comps[1] || '';
+
+  const total = valid.length;
+  const pct = (count) => (total ? `${Math.round((count / total) * 100)}%` : '—');
+
+  const brandMention = valid.filter((c) => c.mentioned && !c.misidentified).length;
+  const brandRec = valid.filter((c) => c.recommended && !c.misidentified).length;
+  const brandCites = citations.filter((ct) => ct.citeType === 'cited' && ct.mentionsBrand).length;
+
+  const compStats = (compName) => {
+    if (!compName || !total) return { mention: '—', lead: '—', cites: '—' };
+    const low = compName.toLowerCase();
+    const mentionedList = valid.filter((c) =>
+      (c.competitorsFound || []).some((x) => String(x).toLowerCase() === low)
+    );
+    const leadCount = mentionedList.filter((c) => !c.recommended).length;
+    const citeCount = citations.filter(
+      (ct) =>
+        ct.citeType === 'cited' &&
+        (ct.mentionsComp || []).some((x) => String(x).toLowerCase() === low)
+    ).length;
+    return {
+      mention: pct(mentionedList.length),
+      lead: pct(leadCount),
+      cites: `${citeCount} 条`
+    };
+  };
+
+  const c1 = compStats(comp1);
+  const c2 = compStats(comp2);
+  const misCount = valid.filter((c) => c.misidentified).length;
 
   return {
-    positive: [...pos].slice(0, 8),
-    negative: [...neg].slice(0, 8),
+    positive: [...pos].slice(0, 10),
+    negative: [...neg].slice(0, 10),
     table: [
-      ['AI 综合推荐表现', `${recRate}% 推荐率`, '行业头部参照', '常见对比竞品'],
-      ['实体识别准确度', misCount > 0 ? `存在 ${misCount} 处混淆` : '识别清晰', '高', '较高'],
-      ['核心卖点曝光', project?.realSellingPoints ? '已配置卖点锚点' : '待补充卖点', '强', '中等']
+      ['自然提及率', total ? pct(brandMention) : '—', c1.mention, c2.mention],
+      ['核心推荐 / 领先占比', total ? pct(brandRec) : '—', c1.lead, c2.lead],
+      ['信源引用次数', total ? `${brandCites} 条` : '—', c1.cites, c2.cites],
+      [
+        '实体识别准确度',
+        total ? (misCount > 0 ? `出现 ${misCount} 处混淆` : '识别清晰') : '—',
+        comp1 ? '作为竞品提及' : '—',
+        comp2 ? '作为竞品提及' : '—'
+      ]
     ],
     competitors: comps
   };

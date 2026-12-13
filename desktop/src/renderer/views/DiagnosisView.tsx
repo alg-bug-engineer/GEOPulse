@@ -4,108 +4,113 @@ import { GapBadge } from '../components/Badges'
 
 export const DiagnosisView: React.FC = () => {
   const {
+    sourceGaps,
+    entityMatrix,
+    fanoutGaps,
     projects,
     currentProjectId,
     diagTab,
     diagSourcePlatform,
-    sourceGaps,
-    entityMatrix,
-    fanoutGaps,
     setDiagTab,
     setDiagSourcePlatform,
-    setView
+    setView,
+    setModalOpen,
+    showToast
   } = useAppStore()
+  const project = projects.find((p) => p.id === currentProjectId)
 
-  const proj = projects.find((p) => p.id === currentProjectId)
-  if (!proj || !sourceGaps) return null
+  const availablePlatforms = sourceGaps?.availablePlatforms || []
+  const channels = sourceGaps?.channels || []
+  const formats = sourceGaps?.formats || []
+  const citationGaps = sourceGaps?.citationGaps || []
+
+  const hasAnyData = channels.length > 0 || formats.length > 0 || citationGaps.length > 0 || fanoutGaps.length > 0
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-[17px] font-semibold tracking-tight">差距与来源分析</h1>
-        <p className="text-[12px] text-zinc-500 mt-0.5">
-          从外部引用渠道、内容形态、实体认知与检索改写词四个维度定位表现短板。
-        </p>
-      </div>
+      <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {[
+            { id: 'channels', label: `信源渠道与格式分布 (${channels.length})` },
+            { id: 'gaps', label: `竞品占位引用缺口 (${citationGaps.length})` },
+            { id: 'entity', label: '品牌心智与竞品维度矩阵' },
+            { id: 'fanout', label: `检索改写断层 (${fanoutGaps.length})` }
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setDiagTab(tab.id as 'channels' | 'gaps' | 'entity' | 'fanout')}
+              className={`h-8 px-3 rounded-lg text-[12px] transition-colors ${
+                diagTab === tab.id
+                  ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-medium'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
-      <div className="border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap gap-5 text-[12.5px]">
-        {[
-          ['channels', '来源渠道与内容形态'],
-          ['gaps', `高权重信源缺口 (${sourceGaps.citationGaps.length})`],
-          ['entity', '实体认知与竞品对比'],
-          ['fanout', '内部检索词分析']
-        ].map(([k, l]) => (
-          <button
-            key={k}
-            onClick={() => setDiagTab(k as 'channels' | 'gaps' | 'entity' | 'fanout')}
-            className={`pb-2 border-b-2 transition-colors cursor-pointer ${
-              diagTab === k
-                ? 'border-zinc-900 dark:border-zinc-100 text-zinc-900 dark:text-zinc-100 font-semibold'
-                : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
-            }`}
+        <div className="flex items-center gap-2">
+          <span className="text-[11.5px] text-zinc-500">信源平台筛选</span>
+          <select
+            value={diagSourcePlatform}
+            onChange={(e) => setDiagSourcePlatform(e.target.value)}
+            className="h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-[12px] outline-none"
           >
-            {l}
-          </button>
-        ))}
+            <option value="ALL">全部平台</option>
+            {availablePlatforms.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      {diagTab === 'channels' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-          <div className="xl:col-span-7 p-4 rounded-lg bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[13px] font-semibold">引用来源渠道分布与覆盖短板</h2>
-                <p className="text-[11px] text-zinc-500">按平台查看 AI 回答实际采信的外部站点结构及我方覆盖比例</p>
-              </div>
-              <div className="inline-flex rounded-md border border-zinc-200 dark:border-zinc-700 p-0.5 text-[11px]">
-                {sourceGaps.availablePlatforms.map((pk) => (
-                  <button
-                    key={pk}
-                    onClick={() => void setDiagSourcePlatform(pk)}
-                    className={`px-2 py-0.5 rounded cursor-pointer ${
-                      diagSourcePlatform === pk
-                        ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-medium'
-                        : 'text-zinc-500'
-                    }`}
-                  >
-                    {pk === 'ALL' ? '全部平台' : pk}
-                  </button>
-                ))}
-              </div>
-            </div>
+      {!hasAnyData && diagTab !== 'entity' ? (
+        <div className="p-10 rounded-xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 text-center space-y-2.5">
+          <div className="text-[13.5px] font-semibold text-zinc-800 dark:text-zinc-200">
+            暂无信源与检索改写诊断样本
+          </div>
+          <p className="text-[12px] text-zinc-500">
+            请先发起真实平台巡检以采集 AI 引用的外部网页信源、内容格式与联网改写检索词。
+          </p>
+          <button
+            onClick={() => setModalOpen('patrol', true)}
+            className="h-8 px-3.5 rounded-lg bg-accent text-white text-[12px] font-medium"
+          >
+            ▶ 发起真实巡检
+          </button>
+        </div>
+      ) : null}
 
+      {diagTab === 'channels' && (channels.length > 0 || formats.length > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+            <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800">
+              <h3 className="text-[13px] font-semibold">AI 引用渠道分布与我方占比</h3>
+            </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[12px]">
-                <thead>
-                  <tr className="text-[11px] text-zinc-500 border-b border-zinc-200 dark:border-zinc-800">
-                    <th className="py-2 pr-2 font-medium">来源渠道</th>
-                    <th className="py-2 px-2 font-medium">偏好形态</th>
-                    <th className="py-2 px-2 text-right font-medium">AI 引用占比</th>
-                    <th className="py-2 px-2 text-right font-medium">我方覆盖</th>
-                    <th className="py-2 pl-2 text-right font-medium">状态</th>
+              <table className="w-full text-[12px]">
+                <thead className="bg-zinc-50 dark:bg-zinc-950/60 text-zinc-500 text-left">
+                  <tr>
+                    <th className="py-2 px-3 font-medium">渠道类别</th>
+                    <th className="py-2 px-3 font-medium">全部引用占比</th>
+                    <th className="py-2 px-3 font-medium">我方品牌占比</th>
+                    <th className="py-2 px-3 font-medium">缺口评估</th>
+                    <th className="py-2 px-3 font-medium">推荐介质与洞察</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                  {sourceGaps.channels.map((ch) => (
-                    <tr key={ch.channel}>
-                      <td className="py-2.5 pr-2">
-                        <div className="font-medium text-zinc-900 dark:text-zinc-100">{ch.channel}</div>
-                        <div className="text-[11px] text-zinc-500 mt-0.5">{ch.note}</div>
+                <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                  {channels.map((row) => (
+                    <tr key={row.channel} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-950/40">
+                      <td className="py-2.5 px-3 font-medium">{row.channel}</td>
+                      <td className="py-2.5 px-3 font-mono tabular-nums">{row.totalShare}%</td>
+                      <td className="py-2.5 px-3 font-mono tabular-nums">{row.brandShare}%</td>
+                      <td className="py-2.5 px-3">
+                        <GapBadge level={row.gapLevel} />
                       </td>
-                      <td className="py-2.5 px-2 text-[11.5px] text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
-                        {ch.formatHint}
-                      </td>
-                      <td className="py-2.5 px-2 text-right font-mono font-semibold tabular-nums">{ch.totalShare}%</td>
-                      <td
-                        className={`py-2.5 px-2 text-right font-mono tabular-nums ${
-                          ch.brandShare === 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-accent'
-                        }`}
-                      >
-                        {ch.brandShare}%
-                      </td>
-                      <td className="py-2.5 pl-2 text-right whitespace-nowrap">
-                        <GapBadge level={ch.gapLevel} />
-                      </td>
+                      <td className="py-2.5 px-3 text-zinc-500">{row.note}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -113,36 +118,22 @@ export const DiagnosisView: React.FC = () => {
             </div>
           </div>
 
-          <div className="xl:col-span-5 p-4 rounded-lg bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 space-y-3">
-            <div>
-              <h2 className="text-[13px] font-semibold">内容形态占比（图文 vs 短视频 vs 社区）</h2>
-              <p className="text-[11px] text-zinc-500">对比平台采信内容形式与我方现有内容的匹配度</p>
+          <div className="lg:col-span-5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+            <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800">
+              <h3 className="text-[13px] font-semibold">内容载体格式偏好</h3>
             </div>
-            <div className="space-y-3">
-              {sourceGaps.formats.map((f) => (
-                <div
-                  key={f.format}
-                  className="p-3 rounded-md bg-zinc-50 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 space-y-1.5"
-                >
+            <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+              {formats.map((f) => (
+                <div key={f.format} className="p-3.5 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[12.5px] font-semibold">{f.format}</span>
                     <GapBadge level={f.status} />
                   </div>
-                  <div className="text-[11px] text-zinc-500">{f.examples}</div>
-                  <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] font-mono">
-                    <div>
-                      AI 引用占比：<strong className="text-zinc-900 dark:text-zinc-100">{f.aiShare}%</strong>
-                    </div>
-                    <div>
-                      我方内容占比：
-                      <strong className={f.myShare === 0 ? 'text-rose-600 dark:text-rose-400' : 'text-accent'}>
-                        {f.myShare}%
-                      </strong>
-                    </div>
+                  <div className="text-[11px] text-zinc-500 flex items-center gap-3 font-mono">
+                    <span>AI 引用占比 {f.aiShare}%</span>
+                    <span>我方出现 {f.myShare}%</span>
                   </div>
-                  <p className="text-[11.5px] text-zinc-600 dark:text-zinc-400 pt-1 border-t border-zinc-200/60 dark:border-zinc-800">
-                    {f.insight}
-                  </p>
+                  <div className="text-[11.5px] text-zinc-600 dark:text-zinc-300">{f.insight}</div>
                 </div>
               ))}
             </div>
@@ -150,60 +141,48 @@ export const DiagnosisView: React.FC = () => {
         </div>
       )}
 
-      {diagTab === 'gaps' && (
-        <div className="p-4 rounded-lg bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[13px] font-semibold">高权重竞品引用页面清单（信源缺口）</h2>
-              <p className="text-[11px] text-zinc-500">以下页面被 AI 平台直接引用推荐竞品，但尚未包含本品牌信息或存在品牌误判</p>
-            </div>
-            <button
-              onClick={() => setView('studio')}
-              className="px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11.5px] font-medium cursor-pointer"
-            >
-              前往生成对位参考稿
+      {diagTab === 'gaps' && citationGaps.length > 0 && (
+        <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+          <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+            <h3 className="text-[13px] font-semibold">竞品已占位但缺失我方的可攻克信源清单</h3>
+            <button onClick={() => setView('studio')} className="text-[11.5px] text-accent hover:underline">
+              前往生成攻克任务与投放草稿 →
             </button>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-[12px]">
-              <thead>
-                <tr className="text-[11px] text-zinc-500 border-b border-zinc-200 dark:border-zinc-800">
-                  <th className="py-2 pr-3 font-medium">引用页面与域名</th>
-                  <th className="py-2 px-2 font-medium">采信平台</th>
-                  <th className="py-2 px-2 font-medium">已覆盖竞品</th>
-                  <th className="py-2 px-2 font-medium">我方状态</th>
-                  <th className="py-2 pl-2 font-medium">缺口类型</th>
+            <table className="w-full text-[12px]">
+              <thead className="bg-zinc-50 dark:bg-zinc-950/60 text-zinc-500 text-left">
+                <tr>
+                  <th className="py-2 px-3 font-medium">引用页面标题与 URL</th>
+                  <th className="py-2 px-3 font-medium">域名</th>
+                  <th className="py-2 px-3 font-medium">命中平台</th>
+                  <th className="py-2 px-3 font-medium">在场竞品</th>
+                  <th className="py-2 px-3 font-medium">我方状态</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {sourceGaps.citationGaps.map((g) => (
-                  <tr key={g.url}>
-                    <td className="py-2.5 pr-3">
-                      <div className="font-medium text-zinc-900 dark:text-zinc-100">{g.title}</div>
-                      <button
-                        onClick={() => void window.geopulse.app.openExternal(g.url)}
-                        className="text-left text-[11px] font-mono text-accent mt-0.5 hover:underline cursor-pointer"
-                      >
-                        {g.domain} · {g.url}
-                      </button>
+              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                {citationGaps.map((g, idx) => (
+                  <tr key={`${g.url}-${idx}`} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-950/40">
+                    <td className="py-2.5 px-3 max-w-[360px]">
+                      <div className="font-medium truncate">{g.title}</div>
+                      {g.url && (
+                        <button
+                          onClick={() => window.geopulse.app.openExternal(g.url)}
+                          className="text-[11px] text-accent hover:underline truncate max-w-full block text-left"
+                        >
+                          {g.url}
+                        </button>
+                      )}
                     </td>
-                    <td className="py-2.5 px-2 whitespace-nowrap">
-                      {g.platforms.map((p) => (
-                        <span key={p} className="px-1.5 py-0.5 mr-1 rounded bg-zinc-100 dark:bg-zinc-800 text-[10.5px]">
-                          {p}
-                        </span>
-                      ))}
+                    <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-500">{g.domain}</td>
+                    <td className="py-2.5 px-3 text-[11px]">{g.platforms.join(' / ')}</td>
+                    <td className="py-2.5 px-3 text-[11px] text-amber-700 dark:text-amber-300">
+                      {g.competitorsPresent.length > 0 ? g.competitorsPresent.join('、') : '未显式出现竞品词'}
                     </td>
-                    <td className="py-2.5 px-2 whitespace-nowrap text-zinc-600 dark:text-zinc-400">
-                      {g.competitorsPresent.join('、') || '—'}
-                    </td>
-                    <td className="py-2.5 px-2 whitespace-nowrap">
-                      <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 text-[10.5px] font-medium">
+                    <td className="py-2.5 px-3">
+                      <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[10.5px]">
                         {g.brandStatus}
                       </span>
-                    </td>
-                    <td className="py-2.5 pl-2 whitespace-nowrap text-[11.5px] text-zinc-600 dark:text-zinc-400">
-                      {g.gapType}
                     </td>
                   </tr>
                 ))}
@@ -214,102 +193,119 @@ export const DiagnosisView: React.FC = () => {
       )}
 
       {diagTab === 'entity' && entityMatrix && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-          <div className="xl:col-span-5 p-4 rounded-lg bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 space-y-3">
-            <h2 className="text-[13px] font-semibold">AI 实体认知标签画像</h2>
-            <div>
-              <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 mb-1.5">已建立的正向认知</div>
-              <div className="flex flex-wrap gap-1.5">
-                {entityMatrix.positive.map((t) => (
-                  <span
-                    key={t}
-                    className="px-2 py-1 rounded bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[11.5px]"
-                  >
-                    {t}
-                  </span>
-                ))}
-                {entityMatrix.positive.length === 0 && <span className="text-[11.5px] text-zinc-400">暂无正向标签</span>}
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+              <div className="text-[12.5px] font-semibold text-emerald-700 dark:text-emerald-400 mb-2">
+                AI 高频正向标签
               </div>
+              {entityMatrix.positive.length === 0 ? (
+                <div className="text-[12px] text-zinc-400">暂无提取到的正向实体标签（需完成巡检判读后汇总）</div>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {entityMatrix.positive.map((t) => (
+                    <span
+                      key={t}
+                      className="px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[11.5px]"
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
-              <div className="text-[11px] font-medium text-rose-700 dark:text-rose-400 mb-1.5">待纠正的负向/混淆认知</div>
-              <div className="flex flex-wrap gap-1.5">
-                {entityMatrix.negative.map((t) => (
-                  <span
-                    key={t}
-                    className="px-2 py-1 rounded bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-[11.5px]"
-                  >
-                    {t}
-                  </span>
-                ))}
-                {entityMatrix.negative.length === 0 && <span className="text-[11.5px] text-zinc-400">暂无负向标签</span>}
+            <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+              <div className="text-[12.5px] font-semibold text-rose-700 dark:text-rose-400 mb-2">
+                AI 负向 / 风险实体标签
               </div>
+              {entityMatrix.negative.length === 0 ? (
+                <div className="text-[12px] text-zinc-400">暂无提取到的负向标签</div>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {entityMatrix.negative.map((t) => (
+                    <span
+                      key={t}
+                      className="px-2 py-1 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[11.5px]"
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="xl:col-span-7 p-4 rounded-lg bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 overflow-x-auto">
-            <h2 className="text-[13px] font-semibold mb-3">核心维度竞品感知对比</h2>
-            <table className="w-full text-left border-collapse text-[12px]">
-              <thead>
-                <tr className="text-[11px] text-zinc-500 border-b border-zinc-200 dark:border-zinc-800">
-                  <th className="py-2 pr-2 font-medium">评估维度</th>
-                  <th className="py-2 px-2 font-medium text-accent">{proj.name}</th>
-                  <th className="py-2 px-2 font-medium">{proj.competitors[0] || '竞品A'}</th>
-                  <th className="py-2 pl-2 font-medium">{proj.competitors[1] || '竞品B'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {entityMatrix.table.map((r, i) => (
-                  <tr key={i}>
-                    <td className="py-2.5 pr-2 font-medium">{r[0]}</td>
-                    <td className="py-2.5 px-2 text-zinc-800 dark:text-zinc-200">{r[1]}</td>
-                    <td className="py-2.5 px-2 text-zinc-500">{r[2]}</td>
-                    <td className="py-2.5 pl-2 text-zinc-500">{r[3]}</td>
+          <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+            <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800">
+              <h3 className="text-[13px] font-semibold">品牌与竞品实测表现对比矩阵</h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[12px]">
+                <thead className="bg-zinc-50 dark:bg-zinc-950/60 text-zinc-500 text-left">
+                  <tr>
+                    <th className="py-2 px-3 font-medium">评估维度</th>
+                    <th className="py-2 px-3 font-medium">{project?.name || '我方品牌'}（我方）</th>
+                    <th className="py-2 px-3 font-medium">{entityMatrix.competitors[0] || '对标竞品 1'}</th>
+                    <th className="py-2 px-3 font-medium">{entityMatrix.competitors[1] || '对标竞品 2'}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                  {entityMatrix.table.map((row, rIdx) => (
+                    <tr key={rIdx} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-950/40">
+                      {row.map((cell, cIdx) => (
+                        <td key={cIdx} className={`py-2.5 px-3 ${cIdx === 0 ? 'font-medium text-zinc-700 dark:text-zinc-300' : ''}`}>
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
 
-      {diagTab === 'fanout' && (
-        <div className="p-4 rounded-lg bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 space-y-3">
-          <div>
-            <h2 className="text-[13px] font-semibold">平台内部检索改写词分析</h2>
-            <p className="text-[11px] text-zinc-500">展示模型在联网回答前自动拆解的底层搜索词及本品牌召回承接情况</p>
+      {diagTab === 'fanout' && fanoutGaps.length > 0 && (
+        <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+          <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+            <h3 className="text-[13px] font-semibold">AI 内部搜索改写词（Fanout Queries）与召回断层</h3>
+            <button
+              onClick={() => {
+                const txt = fanoutGaps.map((f) => f.internalQuery).join('\n')
+                navigator.clipboard.writeText(txt)
+                showToast(`已复制 ${fanoutGaps.length} 条 AI 内部检索改写词`, 'success')
+              }}
+              className="text-[11.5px] text-accent hover:underline"
+            >
+              复制全部改写词
+            </button>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-[12px]">
-              <thead>
-                <tr className="text-[11px] text-zinc-500 border-b border-zinc-200 dark:border-zinc-800">
-                  <th className="py-2 pr-2 font-medium">平台</th>
-                  <th className="py-2 px-2 font-medium">原始测试问题</th>
-                  <th className="py-2 px-2 font-medium">模型内部检索词</th>
-                  <th className="py-2 px-2 font-medium">召回 / 引用</th>
-                  <th className="py-2 pl-2 font-medium">承接短板</th>
+            <table className="w-full text-[12px]">
+              <thead className="bg-zinc-50 dark:bg-zinc-950/60 text-zinc-500 text-left">
+                <tr>
+                  <th className="py-2 px-3 font-medium">平台</th>
+                  <th className="py-2 px-3 font-medium">用户提问</th>
+                  <th className="py-2 px-3 font-medium">AI 实际搜索改写词</th>
+                  <th className="py-2 px-3 font-medium">召回品牌</th>
+                  <th className="py-2 px-3 font-medium">断层诊断</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {fanoutGaps.map((q, idx) => (
+              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                {fanoutGaps.map((f, idx) => (
                   <tr key={idx}>
-                    <td className="py-2.5 pr-2 whitespace-nowrap font-medium">{q.platform}</td>
-                    <td className="py-2.5 px-2 text-zinc-700 dark:text-zinc-300 max-w-[220px]">{q.userPrompt}</td>
-                    <td className="py-2.5 px-2">
-                      <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[11px]">
-                        {q.internalQuery}
-                      </code>
+                    <td className="py-2.5 px-3">{f.platform}</td>
+                    <td className="py-2.5 px-3 max-w-[240px] truncate">{f.userPrompt}</td>
+                    <td className="py-2.5 px-3 font-mono text-[11.5px] text-accent">{f.internalQuery}</td>
+                    <td className="py-2.5 px-3">
+                      {f.recalledBrand ? (
+                        <span className="text-emerald-600">已召回</span>
+                      ) : (
+                        <span className="text-rose-600">未召回</span>
+                      )}
                     </td>
-                    <td className="py-2.5 px-2 whitespace-nowrap text-[11px]">
-                      <span className={q.recalledBrand ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'}>
-                        {q.recalledBrand ? '已召回' : '未召回'}
-                      </span>{' '}
-                      /{' '}
-                      <span className={q.citedBrand ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-500'}>
-                        {q.citedBrand ? '已引用' : '未引用'}
-                      </span>
-                    </td>
-                    <td className="py-2.5 pl-2 text-[11.5px] text-zinc-600 dark:text-zinc-400">{q.gap}</td>
+                    <td className="py-2.5 px-3 text-zinc-500">{f.gap}</td>
                   </tr>
                 ))}
               </tbody>

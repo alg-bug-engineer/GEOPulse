@@ -37,8 +37,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     proxy_url           TEXT DEFAULT '',
     min_delay_ms        INTEGER DEFAULT 10000,
     max_delay_ms        INTEGER DEFAULT 18000,
-    status              TEXT DEFAULT 'unknown',
-    sse_rate            TEXT DEFAULT '100%',
+    status              TEXT DEFAULT 'need_login',
+    sse_rate            TEXT DEFAULT '—',
     last_checked_at     TEXT,
     created_at          TEXT NOT NULL
 );
@@ -129,6 +129,17 @@ CREATE TABLE IF NOT EXISTS app_kv (
     updated_at          TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS llm_usage_logs (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider_id         TEXT NOT NULL,
+    model               TEXT NOT NULL,
+    task_type           TEXT NOT NULL,
+    prompt_tokens       INTEGER NOT NULL DEFAULT 0,
+    completion_tokens   INTEGER NOT NULL DEFAULT 0,
+    latency_ms          INTEGER NOT NULL DEFAULT 0,
+    created_at          TEXT NOT NULL
+);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS conversations_fts USING fts5(
     conversation_id UNINDEXED,
     project_id UNINDEXED,
@@ -136,10 +147,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS conversations_fts USING fts5(
     prompt_text,
     answer_markdown,
     domains_text,
-    tokenize = 'unicode61'
+    tokenize = 'trigram'
 );
 
 CREATE INDEX IF NOT EXISTS idx_conv_proj_batch ON conversations(project_id, batch_id, platform);
 CREATE INDEX IF NOT EXISTS idx_cite_proj_plat_ch ON citations(project_id, platform, channel_category, content_format);
 CREATE INDEX IF NOT EXISTS idx_prompts_proj ON prompts(project_id, sort_order);
+CREATE INDEX IF NOT EXISTS idx_llm_usage_created ON llm_usage_logs(created_at DESC);
 `;
