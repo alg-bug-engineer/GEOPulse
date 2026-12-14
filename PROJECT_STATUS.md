@@ -1,11 +1,23 @@
 # BrandCiteLab (GEOPulse) 项目状态与交接文档
 
+**2026-12-14 官网内容下架**　将 `chrome-extension-geo-walkthrough` 中英文分镜稿标记为草稿。公网详情均返回 404，首页、洞察、视频列表、sitemap.xml 和 llms.txt 均已核对。仅变更两份内容文件，桌面与扩展版本未变。
+
+## 2026-12-14 交接
+
+官网与 [GEOPulse Desktop 1.5.8 团队版](evaluations/2026-12-14/desktop-1.5.8-production.md)已于 2026-12-14 上线。本次改进了品牌设置、题库、巡检和报告分享说明。Chrome 插件独立发布，官网仍提供 4.8.9。Apple 签名与公证、干净 Mac 首装、真实旧库升级和收费试点仍待验收。
+
+桌面项目默认保存在本机。受邀账号可绑定 BrandCiteLab，项目同步和托管任务分别授权。云端权益跟随账号，按免费版或 Pro 套餐管理。订阅、限期卡与增购额度以结账页实际开放的商品为准。安装桌面版不会自动开通 Pro，购买 Pro 也不等于获得桌面邀请。
+
+后续按[逐项进度](PROGRESS_DESKTOP_V1.5.csv)和[真实验收清单](REAL_CHECK_T21.csv)核对。文案与视频变更见[本轮记录](evaluations/2026-12-14/product-materials.md)。
+
+## 12 月 11 日及更早的历史快照
+
 截至 2026-12-11 18:42（UTC+8），官网与本地下载包均为 4.8.6。逐项比对包内文件与当前扩展源码一致。生产原批次共计划 18 题，保存 15 条，缺 Kimi 的 B01、B11、B08。官网版本已更新，六站验收仍待完成。 [本轮逐题复核](evaluations/2026-12-11/retest-4.8.6.md) · [发布核对记录](evaluations/2026-12-11/release-audit.json)
 
 以下保留各阶段记录，商店、支付及基础设施状态以相应记录日期为准。
 
 > 初次建立：2026-12-10  
-> 最后更新：2026-12-11  
+> 最后更新：2026-12-14
 > 关联文档：[DEPLOY_INFO.md](DEPLOY_INFO.md) | [PROJECT_STRATEGY.md](PROJECT_STRATEGY.md) | [AUDIT_REVIEW_v2.1.md](AUDIT_REVIEW_v2.1.md)
 
 ---

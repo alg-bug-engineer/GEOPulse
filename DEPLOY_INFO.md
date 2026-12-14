@@ -1,11 +1,19 @@
 # 服务器与域名信息
 
+**2026-12-14 官网内容下架**　将 `chrome-extension-geo-walkthrough` 中英文分镜稿标记为草稿。公网详情均返回 404，首页、洞察、视频列表、sitemap.xml 和 llms.txt 均已核对。仅变更两份内容文件，桌面与扩展版本未变。 服务器原稿备份位于 `backups/unlist-walkthrough-UbJv9iLQ/`。
+
+**2026-12-14 第二次网站更新**　[文案与团队版 1.5.8 上线记录](evaluations/2026-12-14/desktop-1.5.8-production.md)。更新了中英文展示文案，未更改数据库结构、计费、邀请范围或扩展下载包。
+
+**2026-12-14**　官网、桌面云工作台、更新路由和发布工具已配套部署。团队版 `1.5.7` 已上线，已验证旧版启动公网下载。[上线核验及恢复说明](evaluations/2026-12-14/desktop-1.5.7-production.md) · [团队发布规范](AGENTS.md)
+
+桌面团队通道与 Chrome 下载包独立。桌面云功能按账号邀请开放，套餐与额度由服务端管理。
+
 截至 2026-12-11 18:42（UTC+8），官网与本地下载包均为 4.8.6。逐项比对包内文件与当前扩展源码一致。生产原批次共计划 18 题，保存 15 条，缺 Kimi 的 B01、B11、B08。官网版本已更新，六站验收仍待完成。 [本轮逐题复核](evaluations/2026-12-11/retest-4.8.6.md) · [发布核对记录](evaluations/2026-12-11/release-audit.json)
 
 以下保留各阶段记录，商店、支付及基础设施状态以相应记录日期为准。
 
 > 初次记录：2026-12-09  
-> 最后更新：2026-12-11  
+> 最后更新：2026-12-14
 > 项目状态总览见：[PROJECT_STATUS.md](PROJECT_STATUS.md)
 
 ## 1. 域名信息
@@ -21,7 +29,8 @@
 - **安全防护**：DDoS 基础防护（2 Gbps）/ 主机安全基础版（防护中）
 - **生产部署路径与进程（均已验证 `active`）**：
   - 应用目录：`/opt/brandcitelab`（环境变量 `/opt/brandcitelab/.env`，`chmod 600`）
-  - 一键部署脚本：[deploy.sh](server/ops/deploy.sh)
+  - [全站脚本](server/ops/deploy.sh) 会重建扩展包并删除未排除的远端文件。更新网站前先核对差异，备份和验证恢复，按[迁移说明](server/ops/PILOT.md)预演。本次从受限暂存区按校验清单同步，保留生产环境变量、独立数据和既有扩展包。
+  - 桌面版本依赖网页、API 或运行配置时，先部署配套网站并验收。团队包单独使用 [publish_desktop.sh](server/ops/publish_desktop.sh)，按[项目规范](AGENTS.md)和[操作手册](desktop/TEAM_UPDATES.md)核验。规则公钥由服务的 `adapter-verification.conf` 指向 `data/adapter-release/adapter-public.pem`，并未启用规则灰度。
   - 线上服务：`brandcitelab.service`（FastAPI `v2.2.0`，Uvicorn `127.0.0.1:8000` + Caddy 反向代理）
   - 定时任务：`brandcitelab-backup.timer`（SQLite 每日备份）、`brandcitelab-telemetry.timer`（Caddy JSON 日志增量遥测）
 - **标准生产数据库文件（严格勿混用其它库名）**：

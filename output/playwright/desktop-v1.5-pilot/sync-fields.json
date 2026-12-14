@@ -1,0 +1,116 @@
+{
+  "fixture": "仅含合成样本的字段名。桌面示例已获原文、引用、发布和搜索四项授权。",
+  "desktop": {
+    "chunk": [
+      "baseVersion",
+      "bindingId",
+      "bindingVersion",
+      "chunkCount",
+      "data",
+      "digest",
+      "revision",
+      "schemaVersion"
+    ],
+    "commit": [
+      "baseVersion",
+      "bindingId",
+      "bindingVersion",
+      "brand",
+      "brandVersion",
+      "chunkCount",
+      "chunkDigests",
+      "completedAt",
+      "conditions",
+      "plannedSteps",
+      "promptVersion",
+      "publications",
+      "revision",
+      "schemaVersion",
+      "searches",
+      "startedAt"
+    ],
+    "record": [
+      "answerMarkdown",
+      "assessmentSource",
+      "assessmentVersion",
+      "capturedAt",
+      "citations",
+      "citedBrand",
+      "evidenceRevision",
+      "humanAudited",
+      "mentioned",
+      "misidentified",
+      "needsReview",
+      "platform",
+      "platformKey",
+      "promptId",
+      "promptText",
+      "recommended",
+      "recordId",
+      "sampleIndex",
+      "stage",
+      "status",
+      "taskSlot"
+    ],
+    "citation": [
+      "citeType",
+      "title",
+      "url"
+    ],
+    "publication": [
+      "publishedAt",
+      "url"
+    ],
+    "search": [
+      "at",
+      "engine",
+      "urls"
+    ],
+    "brand": [
+      "aliases",
+      "competitors",
+      "name",
+      "ownedDomains"
+    ]
+  },
+  "extension": {
+    "version": "4.8.9",
+    "syncCount": 3,
+    "fields": [
+      "brand",
+      "citationCount",
+      "compCounts",
+      "competitors",
+      "dateLabel",
+      "finishedAt",
+      "id",
+      "mentionCount",
+      "mentionRate",
+      "plannedSteps",
+      "platforms",
+      "records",
+      "sov",
+      "startedAt",
+      "top1Rate",
+      "totalRecords"
+    ],
+    "recordFields": [
+      "answer",
+      "citations",
+      "eval",
+      "platform",
+      "prompt",
+      "promptIndex"
+    ],
+    "reviewFields": [
+      "answer",
+      "citations",
+      "competitors",
+      "platform",
+      "question",
+      "recordIdx",
+      "snapshotId",
+      "target"
+    ]
+  }
+}

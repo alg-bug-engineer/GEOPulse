@@ -1,14 +1,23 @@
 # BrandCiteLab（GEOPulse）
 
-BrandCiteLab 使用 Chrome 扩展在已登录的 AI 平台执行品牌题库巡检，在云空间回放回答、核对引用、复核品牌身份和推荐依据。
+BrandCiteLab 提供 Chrome 扩展、云端工作台和 GEOPulse Desktop 桌面团队版。扩展在已登录的浏览器中运行题库，云端工作台用于回放回答、核对引用和比较趋势。使用 Apple 芯片 Mac 的受邀团队还可以在桌面端预约巡检、补采缺项、人工复核并导出报告。
+
+桌面项目默认保存在本机。受邀账号可绑定 BrandCiteLab，项目同步和托管任务分别授权。云端权益跟随账号，按免费版或 Pro 套餐管理。订阅、限期卡与增购额度以结账页实际开放的商品为准。安装桌面版不会自动开通 Pro，购买 Pro 也不等于获得桌面邀请。
 
 ## 当前交付状态
+
+官网与 [GEOPulse Desktop 1.5.8 团队版](evaluations/2026-12-14/desktop-1.5.8-production.md)已于 2026-12-14 上线。本次改进了品牌设置、题库、巡检和报告分享说明。Chrome 插件独立发布，官网仍提供 4.8.9。Apple 签名与公证、干净 Mac 首装、真实旧库升级和收费试点仍待验收。
+
+[桌面开发与测试](desktop/README.md) · [V1.5 计划](DEVELOPMENT_PLAN_DESKTOP_V1.5.md) · [逐项进度](PROGRESS_DESKTOP_V1.5.csv)
+
+### Chrome 扩展历史核验
 
 2026-12-11 核对了扩展源码、本地发布包和官网下载包，三处版本均为 **4.8.6**。同题验收已完成 15/18 条，覆盖五个平台及 136 个逐题去重的链接。Kimi 的三题因平台容量限制待补采。官网分发状态与实测验收状态独立记录。
 
 - [同题复测与看板结果](evaluations/2026-12-11/retest-4.8.6.md)
 - [版本、下载包 SHA-256 与缺项清单](evaluations/2026-12-11/release-audit.json)
 - [项目交接及历史记录](PROJECT_STATUS.md) · [部署和配置](DEPLOY_INFO.md) · [评估口径](evaluations/README.md)
+- [桌面版发布规范](AGENTS.md) · [团队首装、发版和暂停操作](desktop/TEAM_UPDATES.md)
 
 ## 本地启动
 
@@ -40,6 +49,7 @@ python3 evaluations/scorecard.py evaluations/2026-12-11/observations.csv
 
 | 路径 | 用途 |
 |---|---|
+| desktop/ | GEOPulse Desktop 桌面应用、团队构建和自动更新 |
 | extension/、tests/ | Chrome 扩展源码、商店素材和回归测试 |
 | server/ | FastAPI 后端、SQLite 数据层、双语页面、内容、运维脚本和官网分发包 |
 | evaluations/ | 测量口径、逐题数据、复核摘要与截图 |

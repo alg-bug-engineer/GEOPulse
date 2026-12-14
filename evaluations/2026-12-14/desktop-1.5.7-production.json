@@ -1,0 +1,52 @@
+{
+  "manifest": 200,
+  "signatureVerified": true,
+  "version": "1.5.7",
+  "appleSigned": false,
+  "manifestSha256": "9f074e7eab54ad241b93b2d36228bebed08384ab21675c05186f9c1ab6ed2abe",
+  "downloads": {
+    "dmg": {
+      "anonymous": 401,
+      "head": 200,
+      "range": 206,
+      "last4096BytesMatch": true
+    },
+    "zip": {
+      "anonymous": 401,
+      "head": 200,
+      "range": 206,
+      "last4096BytesMatch": true,
+      "size": 128361281,
+      "sha256": "b1c7962949cdf28ea84262516edbf3e85807befafe78d641aefc88ff7e8057b3"
+    }
+  },
+  "date": "2026-12-14",
+  "timezone": "Asia/Taipei",
+  "websiteFileCount": 105,
+  "websiteManifestSha256": "7d9059d5dc5f8d67ab6096abf3be899e3f60002bf41080230007476a5f5253af",
+  "liveWebsiteChecks": 17,
+  "anonymousManifest": 401,
+  "beforePublication": 204,
+  "paused": false,
+  "packagedAppChecks": [
+    {
+      "version": "1.5.5",
+      "packaged": true,
+      "from": "https://brandcitelab.com",
+      "status": "ready",
+      "target": "1.5.7",
+      "size": 132233353,
+      "seconds": 17,
+      "sha256": "3335c42e8c8ff89b1ddbfefa136481a8ffb961bc64ab8b1c09f102b87d7f4629"
+    },
+    {
+      "version": "1.5.7",
+      "packaged": true,
+      "from": "https://brandcitelab.com",
+      "status": "current",
+      "seconds": 1
+    }
+  ],
+  "profile": "isolated",
+  "installedUserAppReplaced": false
+}

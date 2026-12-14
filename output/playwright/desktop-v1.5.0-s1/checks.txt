@@ -1,0 +1,48 @@
+
+> geopulse-desktop@1.0.0 typecheck
+> tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json
+
+✔ T02 human decision survives a machine revision and source reorder, not a replaced answer (92.410167ms)
+✔ T02 a note alone does not adjudicate, and withdrawal exposes the latest machine result (7.761708ms)
+✔ T03 contradictory model labels cannot invent a recommendation or citation (14.497792ms)
+✔ T05 upgrade is backed up, atomic and idempotent, and imported copies stay independent (30.282875ms)
+✔ D12 locked or unverifiable storage never writes new keys, and a different provider is never selected implicitly (5.803291ms)
+✔ T05 ambiguous legacy copies remain inspectable, while duplicate planned prompts retain distinct slots (19.514292ms)
+✔ T01 retry blocked at login counts one missing task, never the superseded timeout as well (8.328042ms)
+✔ T04 frozen brand, human decision, CSV and both HTML views agree after a project rename (15.052833ms)
+✔ T04 JS and Web use the shared monitoring sample and empty denominators (2.340875ms)
+✔ T04 video, competitor, domain and alias prompts cannot inflate natural mentions (0.214625ms)
+✔ T04 Web counts reviewed answers only and excludes search candidates from the evidence selector (1.267541ms)
+✔ T01 retry by frozen batch survives restart and stale failure, including platform, CSV and HTML totals (102.35325ms)
+✔ T05 clear and stop discard delayed responses, without deleting an already captured answer on stop (13.727791ms)
+✔ T05 deleting a saved answer while its model runs leaves the task eligible for retry (15.772417ms)
+✔ T06 prepared work can resume, sent work requires explicit confirmation, completed slots are never repeated (15.858083ms)
+✔ T06 login before submission pauses and resumes. Late login after submission never triggers an automatic resend (11.938209ms)
+✔ T06 simultaneous projects and wake-up enqueue once, busy work survives restart and does not age out (23.134166ms)
+✔ T06 migrates a legacy last-run marker and deduplicates repeated local hours (10.533875ms)
+✔ T06 doubao rejects old sessions and mismatched turns, accepts the matching adjacent answer (5.425166ms)
+✔ T06 deepseek rejects old sessions and mismatched turns, accepts the matching adjacent answer (4.629084ms)
+✔ T06 fresh mode reloads between prompts, shared mode never reuses a previous batch (14.874042ms)
+✔ T03 empty or progress-only returns stay missing and never reach the model (8.9835ms)
+✔ T03 retained collection settings cannot silently switch model, provider, URL or missing key (25.310625ms)
+✔ T05 a late answer from a stopped batch cannot replace the next active batch (9.291042ms)
+✔ T06 clearing history discards expired occurrences and preserves the next recurring run (8.037375ms)
+ℹ tests 125
+ℹ suites 5
+ℹ pass 125
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+75 passed, 1 warning in 3.79s
+Passed SSE observation, Doubao completion, block updates, stream limits, scope and cancellation.
+Passed patrol window selection, fullscreen replay, windowless alarms, fallback and cleanup.
+Passed automatic version checks, offline behavior, dismissal and official ZIP download.
+Passed session checks, single submission, archive verification and delayed multi-block Doubao replies with sources.
+    - text: 每完成一题就能查看回答。检测时请保持应用运行。
+    - button "查看问答记录 →"
+  - button "新建采集任务"
+  - heading "历史巡检批次 (1)" [level=2]
+  - button "第 1 轮巡检 已完成 成功 1 / 失败 0 / 共 1 2026/12/13"
+  - text: 第 1 轮 · 有效回答 1/1（100%） 已完成 豆包 1/1 成功 总题数 1 · 异常/超时 0 检测动态 0 条记录 本轮暂无检测动态
+smoke passed 0

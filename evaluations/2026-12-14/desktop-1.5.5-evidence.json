@@ -1,0 +1,474 @@
+{
+  "审查日期": "2026-12-14 Asia/Taipei",
+  "范围": "feat/desktop-v1 工作区，包含 fec596d 之后的未提交文件。合成测试数据不代表真实运行。",
+  "计划": {
+    "S1": {
+      "对应编号": [
+        "D11",
+        "D12",
+        "D13",
+        "D14",
+        "D15",
+        "D16",
+        "B11",
+        "B12",
+        "B13",
+        "B14",
+        "Q1"
+      ],
+      "进度表中仍列外部核验或配置": [
+        "D12",
+        "D14",
+        "Q1"
+      ]
+    },
+    "S2": {
+      "对应编号": [
+        "B21",
+        "B22",
+        "B23",
+        "D21",
+        "D22",
+        "D23",
+        "Q2"
+      ],
+      "进度表中仍列外部核验或配置": [
+        "B21",
+        "B22",
+        "Q2"
+      ]
+    },
+    "S3": {
+      "对应编号": [
+        "D31",
+        "D32",
+        "D33",
+        "B31",
+        "B32",
+        "B33",
+        "Q3"
+      ],
+      "进度表中仍列外部核验或配置": [
+        "Q3"
+      ]
+    },
+    "S4": {
+      "对应编号": [
+        "D41",
+        "D42",
+        "D43",
+        "B41",
+        "B42",
+        "B43",
+        "Q4"
+      ],
+      "进度表中仍列外部核验或配置": [
+        "D42",
+        "D43",
+        "B41",
+        "B42",
+        "B43",
+        "Q4"
+      ]
+    },
+    "S5": {
+      "对应编号": [
+        "D51",
+        "D52",
+        "D53",
+        "B51",
+        "B52",
+        "B53",
+        "Q5"
+      ],
+      "进度表中仍列外部核验或配置": [
+        "D51",
+        "D52",
+        "D53",
+        "B51",
+        "B52",
+        "B53",
+        "Q5"
+      ]
+    },
+    "S6": {
+      "对应编号": [
+        "D61",
+        "D62",
+        "D63",
+        "B61",
+        "B62",
+        "B63",
+        "Q6"
+      ],
+      "进度表中仍列外部核验或配置": [
+        "D61",
+        "D62",
+        "D63",
+        "B61",
+        "B62",
+        "B63",
+        "Q6"
+      ]
+    }
+  },
+  "原进度表自报分类": {
+    "已实现，隔离回归通过": 37,
+    "隔离验收通过": 4,
+    "模拟回放通过，待支付沙箱": 2,
+    "未签名成品已核验": 1,
+    "已实现，待上线演练": 1,
+    "部分完成，待真实验收": 1
+  },
+  "真实验收表": {
+    "待核验": 20
+  },
+  "团队包清单": {
+    "schema": 1,
+    "appId": "com.brandcitelab.geopulse.desktop",
+    "channel": "team",
+    "platform": "darwin",
+    "arch": "arm64",
+    "version": "1.5.5",
+    "publishedAt": "2026-12-14T01:44:26.136Z",
+    "notes": "启动时自动检查并下载团队新版，可在「系统与数据」查看进度和安装更新。",
+    "signed": false,
+    "files": {
+      "dmg": {
+        "sha256": "0011c23d2e2a4d81066efe3f5c37e3e46d6492696d4361ac593619af7b262bdb",
+        "size": 132222916
+      },
+      "zip": {
+        "sha256": "6a63514bd935d888382c5fc0e4cbe0059dafc60e053afa83311c5c4eeabd8667",
+        "size": 128357546
+      }
+    }
+  },
+  "app.asar SHA-256": "829445fe5bc518415f4e79e6c801f01e612347c8da90b0bcfcbc79601613bd94",
+  "ZIP与DMG逐字节相同的条目": [
+    "Info.plist",
+    "Resources/desktop-update-public.pem",
+    "Resources/app.asar",
+    "MacOS/GEOPulse Desktop"
+  ],
+  "重新编译输出与包内out目录": {
+    "built": 5,
+    "packaged": 5,
+    "equal": 5
+  },
+  "团队包": {
+    "geopulseUpdateMode": "dmg",
+    "Signature": "adhoc",
+    "TeamIdentifier": null,
+    "desktop-update-public.pem": true,
+    "resources/adapter-public.pem": false
+  },
+  "线上更新清单": {
+    "请求": "GET https://brandcitelab.com/api/v1/desktop-updates/team/darwin/arm64/latest",
+    "发送凭据": false,
+    "HTTP状态码": [
+      404,
+      404
+    ],
+    "本机未认证预期": 401
+  },
+  "回归": {
+    "桌面": "180/180",
+    "服务端": "160/160",
+    "扩展": [
+      "Passed SSE observation, Doubao completion, block updates, stream limits, scope and cancellation.",
+      "Passed patrol window selection, fullscreen replay, windowless alarms, fallback and cleanup.",
+      "Passed automatic version checks, offline behavior, dismissal and official ZIP download.",
+      "Passed session checks, single submission, archive verification and delayed multi-block Doubao replies with sources."
+    ],
+    "TypeScript": "node、web 通过",
+    "双版本临时包": "PASS Electron/FastAPI 1.5.5 → 1.5.6; 132222899 DMG bytes; pause prevented opening; cache reused; no same-version download.",
+    "桌面联调": "Electron + FastAPI passed. 12 → 11 → 10, 2 receipts, 1 search, sync off.",
+    "Web": "Q3_BROWSER_PASSED",
+    "英文生成比对": "9/9 一致"
+  },
+  "补测": {
+    "导入项目副本": {
+      "before": {
+        "evidenceRevision": 2,
+        "priorNotes": [
+          "已核实"
+        ],
+        "needsReview": true,
+        "latestText": "回答内容已替换",
+        "latestCitations": [
+          "https://tree.example/b"
+        ],
+        "savedEvidence": [
+          {
+            "text": "可以考虑小树",
+            "citations": [
+              "https://tree.example/a",
+              "https://tree.example/b"
+            ]
+          },
+          {
+            "text": "回答内容已替换",
+            "citations": [
+              "https://tree.example/b"
+            ]
+          }
+        ],
+        "humanHistory": 1
+      },
+      "payloadContains": {
+        "initialText": false,
+        "initialNote": false,
+        "initialOnlyCitation": false
+      },
+      "imported": {
+        "evidenceRevision": 1,
+        "priorNotes": [],
+        "needsReview": true,
+        "latestText": "回答内容已替换",
+        "latestCitations": [
+          "https://tree.example/b"
+        ],
+        "savedEvidence": [
+          {
+            "text": "回答内容已替换",
+            "citations": [
+              "https://tree.example/b"
+            ]
+          }
+        ],
+        "humanHistory": 0
+      }
+    },
+    "提交后磁盘满": {
+      "before": {
+        "batch": "running",
+        "task": "pending",
+        "attempts": [
+          "sent"
+        ],
+        "interruptions": [],
+        "saved": 0,
+        "sends": 1
+      },
+      "sqliteCode": "SQLITE_FULL",
+      "afterFull": {
+        "batch": "paused",
+        "task": "pending",
+        "attempts": [
+          "sent"
+        ],
+        "interruptions": [],
+        "saved": 0,
+        "sends": 1
+      },
+      "resumed": {
+        "batch": "paused",
+        "task": "pending",
+        "attempts": [
+          "sent"
+        ],
+        "interruptions": [],
+        "saved": 0,
+        "sends": 1
+      },
+      "resumedTwice": {
+        "batch": "paused",
+        "task": "pending",
+        "attempts": [
+          "sent"
+        ],
+        "interruptions": [],
+        "saved": 0,
+        "sends": 1
+      },
+      "restarted": {
+        "batch": "paused",
+        "task": "uncertain",
+        "attempts": [
+          "uncertain"
+        ],
+        "interruptions": [
+          "SUBMISSION_UNCONFIRMED"
+        ],
+        "saved": 0,
+        "sends": 1
+      }
+    },
+    "撤回单个平台规则": [
+      {
+        "state": "baseline",
+        "doubao": "2026.12.12.1",
+        "deepseek": "2026.12.12.1",
+        "hasB": false,
+        "highest": null,
+        "pulls": 0,
+        "message": ""
+      },
+      {
+        "state": "apply-A",
+        "doubao": "2027.01.01.1",
+        "deepseek": "2026.12.12.1",
+        "hasB": false,
+        "highest": "2027.01.01.1",
+        "pulls": 1,
+        "message": ""
+      },
+      {
+        "state": "apply-B",
+        "doubao": "2027.01.01.1",
+        "deepseek": "2027.01.01.2",
+        "hasB": true,
+        "highest": "2027.01.01.2",
+        "pulls": 2,
+        "message": ""
+      },
+      {
+        "state": "recall-only-A",
+        "doubao": "2026.12.12.1",
+        "deepseek": "2026.12.12.1",
+        "hasB": false,
+        "highest": "2027.01.01.2",
+        "pulls": 2,
+        "message": "当前规则已撤回，已回退至可用版本"
+      },
+      {
+        "state": "offer-B-again",
+        "doubao": "2026.12.12.1",
+        "deepseek": "2026.12.12.1",
+        "hasB": false,
+        "highest": "2027.01.01.2",
+        "pulls": 2,
+        "message": "已保留当前版本，未重复安装旧包"
+      },
+      {
+        "state": "relaunch-offer-B",
+        "doubao": "2026.12.12.1",
+        "deepseek": "2026.12.12.1",
+        "hasB": false,
+        "highest": "2027.01.01.2",
+        "pulls": 2,
+        "message": "已保留当前版本，未重复安装旧包"
+      }
+    ],
+    "到期后的余额": {
+      "plan": "free",
+      "credits": 205,
+      "balance": {
+        "available": 205,
+        "reserved": 0,
+        "buckets": [
+          {
+            "kind": "legacy",
+            "available": 5,
+            "reserved": 0
+          },
+          {
+            "kind": "subscription",
+            "available": 200,
+            "reserved": 0
+          }
+        ]
+      },
+      "reserve6": 402,
+      "reserve5": "ok",
+      "ledgerDiscrepancies": 0
+    },
+    "旧版题库接口的连接池超时": {
+      "status": 504,
+      "account": {
+        "available": 4,
+        "reserved": 1,
+        "buckets": [
+          {
+            "kind": "legacy",
+            "available": 4,
+            "reserved": 1
+          }
+        ]
+      },
+      "request": {
+        "state": "unknown",
+        "points": 1
+      }
+    },
+    "三轮基线选择": {
+      "secondsRelativeToPublication": {
+        "A": -100,
+        "B": 50,
+        "C": 80
+      },
+      "privateVersion": 1,
+      "offlineCSelectedBaseline": "B",
+      "offlineComparison": {
+        "url": "https://example.org/new",
+        "publishedAt": 1797213251,
+        "paired": 0,
+        "missingBefore": 1,
+        "missingAfter": 0,
+        "before": {
+          "direct": null,
+          "retrieved": null,
+          "citationTotal": 0,
+          "search": null,
+          "searchTotal": 0
+        },
+        "after": {
+          "direct": null,
+          "retrieved": null,
+          "citationTotal": 0,
+          "search": 1,
+          "searchTotal": 1
+        }
+      },
+      "webAgainstA": {
+        "after": {
+          "citationTotal": 1,
+          "direct": 1,
+          "retrieved": 1,
+          "search": 1,
+          "searchTotal": 1
+        },
+        "before": {
+          "citationTotal": 1,
+          "direct": 0,
+          "retrieved": 1,
+          "search": 1,
+          "searchTotal": 1
+        },
+        "missingAfter": 0,
+        "missingBefore": 0,
+        "paired": 1,
+        "publishedAt": 1797213251,
+        "url": "https://example.org/new"
+      },
+      "webAgainstB": {
+        "after": {
+          "citationTotal": 0,
+          "direct": null,
+          "retrieved": null,
+          "search": 1,
+          "searchTotal": 1
+        },
+        "before": {
+          "citationTotal": 0,
+          "direct": null,
+          "retrieved": null,
+          "search": null,
+          "searchTotal": 0
+        },
+        "missingAfter": 0,
+        "missingBefore": 1,
+        "paired": 0,
+        "publishedAt": 1797213251,
+        "url": "https://example.org/new"
+      },
+      "repeatIdentical": true
+    },
+    "临时Uvicorn日志中的合成路径": [
+      "GET /api/v1/desktop-updates/team/darwin/arm64/latest HTTP/1.1",
+      "GET /r/v1/synthetic_review_token HTTP/1.1",
+      "GET /api/v1/public/reports/synthetic_review_token HTTP/1.1"
+    ]
+  }
+}
