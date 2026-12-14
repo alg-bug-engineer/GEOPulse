@@ -47,7 +47,7 @@ export const TopBar: React.FC = () => {
 
         <div className="flex items-center gap-1.5 min-w-0">
           <div className="w-6 h-6 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center font-mono text-[11px] font-bold shrink-0">
-            GP
+            B
           </div>
           {hasProject ? (
             <select
@@ -62,7 +62,7 @@ export const TopBar: React.FC = () => {
               ))}
             </select>
           ) : (
-            <span className="px-2 py-1 text-[12px] font-semibold text-zinc-500">GEOPulse Desktop</span>
+            <span className="px-2 py-1 text-[12px] font-semibold text-zinc-500">BrandCiteLab Desktop</span>
           )}
           <button
             onClick={() => setModalOpen('project', true, null)}

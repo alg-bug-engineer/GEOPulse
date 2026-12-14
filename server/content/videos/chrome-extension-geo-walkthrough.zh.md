@@ -2,7 +2,7 @@
 draft: true
 title: 3 分钟上手 BrandCiteLab v4.8：插件巡检、云端复核与桌面团队版
 slug: chrome-extension-geo-walkthrough
-summary: 用一个顾客问题演示插件采集、云端核对与报告分享，说明受邀团队何时可以改用 GEOPulse Desktop。
+summary: 用一个顾客问题演示插件采集、云端核对与报告分享，说明受邀团队何时可以改用 BrandCiteLab Desktop。
 author: BrandCiteLab Product Team
 published_at: 2026-12-10
 updated_at: 2026-12-14
@@ -19,7 +19,7 @@ tags:
 
 ### 00:00 选择入口
 
-顾客问“附近哪家咖啡馆有插座，能带电脑办公？”AI 会推荐你的店吗？我们用这句话做一次巡检。今天演示的是 BrandCiteLab 浏览器插件和云端工作台。受邀团队可在 Apple 芯片 Mac 上使用 GEOPulse Desktop，预约巡检、补采缺项、复核回答并在本机导出报告。如果你拿到的是团队安装包，可以跳过插件安装。
+顾客问“附近哪家咖啡馆有插座，能带电脑办公？”AI 会推荐你的店吗？我们用这句话做一次巡检。今天演示的是 BrandCiteLab 浏览器插件和云端工作台。受邀团队可在 Apple 芯片 Mac 上使用 BrandCiteLab Desktop，预约巡检、补采缺项、复核回答并在本机导出报告。如果你拿到的是团队安装包，可以跳过插件安装。
 
 ### 00:45 安装插件并绑定
 

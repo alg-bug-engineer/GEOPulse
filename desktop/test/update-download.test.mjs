@@ -58,7 +58,7 @@ function fixture(patch = {}) {
     onProgress: (p) => events.push(p),
     ...patch
   }
-  const file = path.join(options.cacheDir, 'geopulse-team-' + digest(dmg) + '.dmg')
+  const file = path.join(options.cacheDir, 'brandcitelab-team-' + digest(dmg) + '.dmg')
   return {
     calls,
     events,

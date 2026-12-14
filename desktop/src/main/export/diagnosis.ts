@@ -373,7 +373,7 @@ function render(opts: ExportHtmlOptions, round: string, sections: { title: strin
        i,
      ) => `<section id="${number(i)}"><header><strong>${e(opts.orgName || '品牌诊断')} · AI SEARCH RESEARCH</strong><span>${round} / ${number(i)}</span></header>
  ${i === 0 ? '<h1>' + e(opts.title) + '</h1><small>' + e(time(new Date().toISOString())) + ' · 本地数据快照</small>' : ''}
- <h2>${s.title}</h2>${s.body}<footer><span>${opts.hideWatermark ? '' : 'BrandCiteLab · GEOPulse'}</span>${number(i)} / ${number(sections.length - 1)}</footer></section>`,
+ <h2>${s.title}</h2>${s.body}<footer><span>${opts.hideWatermark ? '' : 'BrandCiteLab'}</span>${number(i)} / ${number(sections.length - 1)}</footer></section>`,
    )
    .join('')}</main>
  <script>window.addEventListener('scroll',()=>document.querySelector('progress').value=scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight))</script></body></html>`

@@ -15,6 +15,16 @@ let vaultDb: VaultDatabase | null = null
 let patrolEngine: PatrolEngine | null = null
 let creatingMainWindow = false
 
+// Keep the original vault, platform sessions and single-instance lock on upgrade.
+// An explicit profile (including test profiles) must always take precedence.
+const defaultProfile = path.join(app.getPath('appData'), 'BrandCiteLab Desktop')
+const previousProfile = path.join(app.getPath('appData'), 'GEOPulse Desktop')
+if (!app.commandLine.hasSwitch('user-data-dir') && app.getPath('userData') === defaultProfile &&
+    fs.existsSync(previousProfile)) {
+  app.setPath('userData', previousProfile)
+  app.setPath('sessionData', previousProfile)
+}
+
 const gotTheLock = app.requestSingleInstanceLock()
 if (!gotTheLock) {
   app.quit()
@@ -34,7 +44,7 @@ function createMainWindow(): BrowserWindow | null {
   if (!isBundleIntact()) {
     dialog.showErrorBox(
       '应用位置已变更',
-      '检测到 GEOPulse Desktop.app 在运行期间被移动、删除或覆盖。请退出当前进程后，从新位置（如「应用程序」）重新打开。'
+      '检测到 BrandCiteLab Desktop.app 在运行期间被移动、删除或覆盖。请退出当前进程后，从新位置（如「应用程序」）重新打开。'
     )
     app.quit()
     return null
@@ -44,7 +54,7 @@ function createMainWindow(): BrowserWindow | null {
     height: 860,
     minWidth: 1040,
     minHeight: 680,
-    title: 'GEOPulse Desktop',
+    title: 'BrandCiteLab Desktop',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 14, y: 16 },
     backgroundColor: '#F4F4F5',
@@ -93,7 +103,7 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   if (!gotTheLock) return
-  app.setName('GEOPulse Desktop')
+  app.setName('BrandCiteLab Desktop')
 
   const dbPath = path.join(app.getPath('userData'), 'vault.sqlite')
   try {

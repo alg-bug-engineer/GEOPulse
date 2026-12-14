@@ -26,7 +26,7 @@ brandcitelab.com
 
 今年 3 月就能带狗入住了。客人问 AI，得到的却是去年的答案。他订了别家，你家前台的电话一次都没响。
 
-做 GEO（生成式引擎优化），还得看 AI 有没有把你的信息说对。用 BrandCiteLab 追到回答引用的那篇旧攻略，再把宠物房型、预约方式和生效日期写进官网。受邀团队可以在 Apple 芯片 Mac 上用 GEOPulse Desktop 预约复测，核对 AI 引用的是新政策还是旧攻略。
+做 GEO（生成式引擎优化），还得看 AI 有没有把你的信息说对。用 BrandCiteLab 追到回答引用的那篇旧攻略，再把宠物房型、预约方式和生效日期写进官网。可以在 Apple 芯片 Mac 上用 BrandCiteLab Desktop 预约复测，核对 AI 引用的是新政策还是旧攻略。
 
 brandcitelab.com
 #酒店经营 #宠物友好酒店 #GEO #BrandCiteLab

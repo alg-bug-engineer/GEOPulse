@@ -158,7 +158,7 @@ export class DesktopUpdates {
           if (await this.deps.openInstaller(file.path)) throw Error('open')
           this.set({
             phase: 'opened',
-            message: '安装包已打开。请保存工作并退出 GEOPulse，将新版本拖入「应用程序」替换旧版，再重新打开。'
+            message: '安装包已打开。请保存工作并退出 BrandCiteLab，将新版本拖入「应用程序」替换旧版，再重新打开。'
           })
           return
         }

@@ -374,7 +374,7 @@ async function prune(dir: string) {
   const cutoff = Date.now() - 7 * 86400000
   const entries = await fs.readdir(dir, { withFileTypes: true })
   for (const item of entries) {
-    if (!item.isFile() || !/^geopulse-team-[0-9a-f]{64}\.(?:dmg|zip)(?:\.part)?$/.test(item.name)) continue
+    if (!item.isFile() || !/^(?:geopulse|brandcitelab)-team-[0-9a-f]{64}\.(?:dmg|zip)(?:\.part)?$/.test(item.name)) continue
     const name = path.join(dir, item.name)
     if (inProgress.has(name.replace(/\.part$/, ''))) continue
     const info = await regular(name).catch(() => null)
@@ -465,7 +465,7 @@ export async function downloadUpdate(options: DownloadOptions): Promise<Download
   const { info } = release
   const { version, notes, sha256, format, size } = info
   const dir = path.resolve(options.cacheDir)
-  const target = path.join(dir, 'geopulse-team-' + sha256 + '.' + format)
+  const target = path.join(dir, 'brandcitelab-team-' + sha256 + '.' + format)
   const part = target + '.part'
   if (inProgress.has(target)) throw new UpdateError('UPDATE_BUSY')
   inProgress.add(target)

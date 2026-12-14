@@ -14,11 +14,11 @@ BrandCiteLab helps marketers see which brands AI recommends to buyers. Use the C
 
 Hey Product Hunt! I’m Qilai, the maker of BrandCiteLab.
 
-In our first test, I used an early version of GEOPulse Desktop to ask four AI platforms the kinds of questions our buyers ask. I left our name out of the prompts and got 13 usable answers. None mentioned BrandCiteLab. Then I asked about BrandCiteLab by name. Three of the four platforms described a different product with a similar name.
+In our first test, I used an early version of BrandCiteLab Desktop to ask four AI platforms the kinds of questions our buyers ask. I left our name out of the prompts and got 13 usable answers. None mentioned BrandCiteLab. Then I asked about BrandCiteLab by name. Three of the four platforms described a different product with a similar name.
 
 That’s why I wanted to see the answer behind each mention. With the Chrome extension and cloud workspace, you can check which product the AI meant, whether it recommended it and which sources it cited.
 
-Teams with an invitation can use GEOPulse Desktop on a Mac with Apple silicon. Schedule repeat checks, retry unanswered questions and export reports locally. You choose which project data to sync.
+You can use BrandCiteLab Desktop on a Mac with Apple silicon. Schedule repeat checks, retry unanswered questions and export reports locally. Project sync requires an invitation.
 
 What’s one question your buyers ask before they know your brand exists? I’d love to hear what you find when you try it.
 

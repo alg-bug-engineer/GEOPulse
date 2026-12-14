@@ -179,7 +179,7 @@ export const SettingsView: React.FC<{updates: ReturnType<typeof useAppUpdates>}>
                 checked={defaultHideWatermark}
                 onChange={(e) => setDefaultHideWatermark(e.target.checked)}
               />
-              <span>默认隐藏 GEOPulse 底部水印</span>
+              <span>默认隐藏 BrandCiteLab 底部水印</span>
             </label>
             <button
               disabled={savingReport}

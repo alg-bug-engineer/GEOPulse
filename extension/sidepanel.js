@@ -338,12 +338,12 @@ $("btn-stop").addEventListener("click", () => {
 });
 
 $("btn-export-live").addEventListener("click", () => {
-  exportCSV(currentJobCache?.records, "geo-pulse-live");
+  exportCSV(currentJobCache?.records, "brandcitelab-live");
 });
 
 $("btn-export-hist").addEventListener("click", () => {
   const snap = historyCache.find((x) => x.id === selectedHistoryId);
-  if (snap) exportCSV(snap.records, "geo-pulse-history");
+  if (snap) exportCSV(snap.records, "brandcitelab-history");
 });
 
 $("schedule-select").addEventListener("change", (e) => {

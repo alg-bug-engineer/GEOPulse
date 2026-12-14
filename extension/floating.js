@@ -1,5 +1,5 @@
 /**
- * GEO Pulse 全局网页悬浮球（Shadow DOM 样式完全隔离）
+ * BrandCiteLab 全局网页悬浮球（Shadow DOM 样式完全隔离）
  */
 if (!window.__GEO_PULSE_FLOATING_V3__ && window.top === window.self) {
   window.__GEO_PULSE_FLOATING_V3__ = true;

@@ -1,6 +1,6 @@
-# GEOPulse Desktop V1.5 详细开发计划
+# BrandCiteLab Desktop V1.5 详细开发计划
 
-> 2026-12-14 进展　官网与 [GEOPulse Desktop 1.5.8 团队版](evaluations/2026-12-14/desktop-1.5.8-production.md)已于 2026-12-14 上线。本次改进了品牌设置、题库、巡检和报告分享说明。Chrome 插件独立发布，官网仍提供 4.8.9。Apple 签名与公证、干净 Mac 首装、真实旧库升级和收费试点仍待验收。 46 项任务以[进度表](PROGRESS_DESKTOP_V1.5.csv)为准，下文版本与工期保留原计划。
+> 2026-12-14 进展　官网、[BrandCiteLab Desktop 1.5.9](evaluations/2026-12-14/desktop-1.5.9-production.md) 和 Chrome 插件 4.8.10 已于 2026-12-14 上线。应用名称、下载文件、报告署名和导出文件使用 BrandCiteLab。旧版升级沿用原资料库。Apple 签名与公证、干净 Mac 首装、真实用户资料库升级和收费试点仍待验收。 46 项任务以[进度表](PROGRESS_DESKTOP_V1.5.csv)为准，下文版本与工期保留原计划。
 
 2026-12-13 · 原始计划 · 面向 macOS Apple Silicon 定向试点
 依据 [商业化审计](AUDIT_DESKTOP_V1.5.md) 和 `feat/desktop-v1` 分支 `fec596d` 及当日工作区。下文的新增表、接口、开关和工期均为设计建议。

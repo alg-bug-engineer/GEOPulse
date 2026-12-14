@@ -147,7 +147,7 @@ it('the team envelope signs the exact UTF-8 bytes and addresses both files by co
 
 it('only a pure Ed25519 SPKI in Contents/Resources may be used as the desktop verification key', async (t) => {
   const dir = temp(t)
-  const app = path.join(dir, 'GEOPulse Desktop.app')
+  const app = path.join(dir, 'BrandCiteLab Desktop.app')
   const resources = path.join(app, 'Contents/Resources')
   const sqlite = path.join(resources, 'app.asar.unpacked/node_modules/better-sqlite3/prebuilds')
   fs.mkdirSync(sqlite, { recursive: true })
@@ -194,7 +194,7 @@ it('team builds use one public resource and isolate Apple notarization, app meta
   const signed = teamBuilderConfig(work, { version, mode: 'native' }, apple)
   for (const config of [unsigned, signed]) {
     assert.equal(config.appId, 'com.brandcitelab.geopulse.desktop')
-    assert.equal(config.productName, 'GEOPulse Desktop')
+    assert.equal(config.productName, 'BrandCiteLab Desktop')
     assert.equal(config.npmRebuild, false)
     assert.equal(config.extraMetadata.version, version)
     assert.deepEqual(config.extraResources, [{ from: path.join(work, updateKeyName), to: updateKeyName }])

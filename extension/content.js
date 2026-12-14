@@ -1,5 +1,5 @@
 /**
- * GEO Pulse Content Script v4.0
+ * BrandCiteLab Content Script v4.0
  * 升级点：接收 MAIN 环境 interceptor.js 发来的 SSE_START / SSE_CHUNK / SSE_END 信号，
  * 优先依据网络层流结束信号精准收尾，并自动合并 SSE 底层 JSON 抓取的外链与 DOM 外链。
  */

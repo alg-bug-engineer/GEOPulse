@@ -1,10 +1,10 @@
-# GEOPulse Desktop（macOS Apple Silicon 团队版）
+# BrandCiteLab Desktop（macOS Apple Silicon 团队版）
 
 [官网下载中心](https://brandcitelab.com/downloads)提供 Chrome 插件和 Apple 芯片 Mac 安装包，无需登录。Windows 桌面版尚未开放。
 
 桌面项目默认保存在本机。受邀账号可绑定 BrandCiteLab，项目同步和托管任务分别授权。云端权益跟随账号，按免费版或 Pro 套餐管理。订阅、限期卡与增购额度以结账页实际开放的商品为准。安装桌面版不会自动开通 Pro，购买 Pro 也不等于获得桌面云功能邀请。
 
-[1.5.8 团队版核验](../evaluations/2026-12-14/desktop-1.5.8-production.md) · [剩余验收](../PROGRESS_DESKTOP_V1.5.csv)。历史 Pilot 需手动安装团队版。
+[1.5.9 团队版核验](../evaluations/2026-12-14/desktop-1.5.9-production.md) · [剩余验收](../PROGRESS_DESKTOP_V1.5.csv)。历史 Pilot 需手动安装团队版。
 
 基于 Electron 45 + Vite + React 19 + TypeScript + Tailwind CSS v4 + better-sqlite3（WAL + FTS5 trigram）构建的本地优先（Local-First）AI 搜索品牌监测与优化工作台。
 
@@ -56,7 +56,7 @@ npm run dev     # 启动 Electron 热更新开发窗口
 ```bash
 cd desktop
 npm run build
-npm run dist    # 输出 release/GEOPulse-1.0.0-arm64.dmg 与 GEOPulse-1.0.0-arm64.zip
+npm run dist    # 输出 release/BrandCiteLab-1.0.0-arm64.dmg 与 BrandCiteLab-1.0.0-arm64.zip
 ```
 
 `npm run dist` 用于本地核验，没有更新通道。给团队分发时请用 [team:build](TEAM_UPDATES.md)。内部包没有 Apple 开发者签名和公证，若系统阻止安装，请使用已签名和公证的构建。

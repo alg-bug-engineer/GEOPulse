@@ -1,5 +1,5 @@
 /**
- * GEO Pulse v4.0 Network SSE Interceptor (运行在页面 MAIN 环境)
+ * BrandCiteLab v4.0 Network SSE Interceptor (运行在页面 MAIN 环境)
  * 原理：包装 window.fetch，克隆 text/event-stream 流，异步读取底层 JSON 数据包。
  * 只在巡检期间观察流进度；最终回答和引用由页面采集器核实。
  */

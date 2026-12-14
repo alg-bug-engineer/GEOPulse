@@ -1483,7 +1483,7 @@ def downloads_page(request: Request) -> HTMLResponse:
     ctx = _geo_ctx(
         request, lang="en" if en else "zh", zh_path="/downloads", en_path="/en/downloads",
         title="Download the Chrome extension or Mac app · BrandCiteLab" if en else "下载 Chrome 插件与 Mac 桌面版 · BrandCiteLab",
-        desc=("Compare the Chrome extension and GEOPulse Desktop for Apple silicon. Download and install without signing in."
+        desc=("Compare the Chrome extension and BrandCiteLab Desktop for Apple silicon. Download and install without signing in."
               if en else "比较浏览器插件和 Mac 桌面版的巡检、复核与导出方式。免登录下载，附安装步骤和系统要求。"),
         nav_active="downloads",
     )
@@ -1492,7 +1492,8 @@ def downloads_page(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "downloads.html", ctx, headers={"Cache-Control": "no-store"})
 
 
-@app.api_route("/downloads/geopulse-mac.dmg", methods=["GET", "HEAD"])
+@app.api_route("/downloads/geopulse-mac.dmg", methods=["GET", "HEAD"], include_in_schema=False)
+@app.api_route("/downloads/brandcitelab-mac.dmg", methods=["GET", "HEAD"])
 def download_mac(version: str | None = None) -> FileResponse:
     installer = public_installer()
     headers = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff"}
@@ -1501,7 +1502,7 @@ def download_mac(version: str | None = None) -> FileResponse:
     release, path, info = installer
     headers["ETag"] = f'"{release.files.dmg.sha256}"'
     headers["Content-Encoding"] = "identity"
-    return FileResponse(path, stat_result=info, filename=f"GEOPulse-Desktop-{release.version}-arm64.dmg",
+    return FileResponse(path, stat_result=info, filename=f"BrandCiteLab-Desktop-{release.version}-arm64.dmg",
                         media_type="application/x-apple-diskimage", headers=headers)
 
 

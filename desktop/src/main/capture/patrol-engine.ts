@@ -630,7 +630,7 @@ export class PatrolEngine {
       show: false,
       width: 1280,
       height: 860,
-      title: `GEOPulse 后台采集 — ${account.displayName}`,
+      title: `BrandCiteLab 后台采集 — ${account.displayName}`,
       webPreferences: {
         partition: account.partitionId,
         backgroundThrottling: false,
@@ -780,7 +780,7 @@ export class PatrolEngine {
                 `[${task.platformLabel}] ${execResult.code === 'LOGIN_REQUIRED' ? '需要登录' : '需要安全验证'}，等待前台接管`)
               if (Notification.isSupported()) {
                 new Notification({
-                  title: `GEOPulse — ${task.platformLabel} 待验证`,
+                  title: `BrandCiteLab — ${task.platformLabel} 待验证`,
                   body: `账号「${task.account.displayName}」需要人工完成安全验证后继续采集`
                 }).show()
               }

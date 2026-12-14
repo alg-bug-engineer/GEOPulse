@@ -1,9 +1,9 @@
 {
   "name": "geopulse-desktop",
-  "productName": "GEOPulse Desktop",
+  "productName": "BrandCiteLab Desktop",
   "version": "1.0.0",
   "private": true,
-  "description": "GEOPulse Desktop — 本地优先的 AI 搜索品牌监测与优化工作台（macOS Apple Silicon）",
+  "description": "BrandCiteLab Desktop — 本地优先的 AI 搜索品牌监测与优化工作台（macOS Apple Silicon）",
   "author": "BrandCiteLab",
   "main": "out/main/index.js",
   "scripts": {

@@ -449,7 +449,7 @@ def test_v22_unified_ssr_self_geo_content_admin_and_waffo_webhooks(client, monke
             assert stale not in page_text
     for prefix in ("", "/en"):
         for page in ("/", "/docs", "/faq", "/about"):
-            checks.append((prefix + page, "GEOPulse Desktop"))
+            checks.append((prefix + page, "BrandCiteLab Desktop"))
     for url, marker in checks:
         resp = client.get(url)
         assert resp.status_code == 200, url

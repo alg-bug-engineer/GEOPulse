@@ -23,7 +23,7 @@ export const OnboardingView: React.FC = () => {
     <div className="max-w-3xl mx-auto py-8 space-y-6">
       <div className="p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-accent text-[11px] font-medium mb-3">
-          GEOPulse Desktop · 本机工作台
+          BrandCiteLab Desktop · 本机工作台
         </div>
         <h1 className="text-[20px] font-semibold text-zinc-900 dark:text-zinc-100">
           创建第一个品牌监测项目

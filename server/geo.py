@@ -122,7 +122,7 @@ def render_sitemap_xml(benchmarks: list[dict]) -> str:
 def render_llms_txt(benchmarks: list[dict], full: bool = False) -> str:
     base = get_site_base_url()
     lines = [
-        "# BrandCiteLab (GEOPulse)",
+        "# BrandCiteLab",
         "",
         "> AI Search Brand Citation Monitoring & White-Hat GEO Decision Workspace.",
         "> Quantifies mention rate, Top-1 recommendation rate, Share of Voice (SoV), and verifiable source citations across ChatGPT Search, Perplexity, Google AI Overviews, DeepSeek, Doubao, Kimi, and Tencent Yuanbao.",

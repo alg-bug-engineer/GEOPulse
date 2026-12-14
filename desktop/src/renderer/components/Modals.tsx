@@ -535,7 +535,7 @@ export const ReportModal: React.FC = () => {
         </div>}
         <label className="flex items-center gap-2 cursor-pointer pt-1">
           <input type="checkbox" checked={hideWatermark} onChange={(e) => setHideWatermark(e.target.checked)} />
-          <span>隐藏 GEOPulse 工具底部标识（纯白标交付）</span>
+          <span>隐藏 BrandCiteLab 工具底部标识（纯白标交付）</span>
         </label>
         <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800">
           <button

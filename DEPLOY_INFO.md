@@ -1,5 +1,7 @@
 # 服务器与域名信息
 
+**2026-12-14 品牌统一**　[网站、Chrome 4.8.10 和 BrandCiteLab Desktop 1.5.9 核验](evaluations/2026-12-14/desktop-1.5.9-production.md)。网站文件备份在服务器 `backups/brand-q35spWEA/previous.tgz`。从官网下载的 Mac 安装包改用 `/downloads/brandcitelab-mac.dmg`，旧链接继续兼容。
+
 **2026-12-14 下载中心上线**　[官网下载中心](https://brandcitelab.com/downloads)及[英文版](https://brandcitelab.com/en/downloads)提供 Chrome 4.8.9 和 Apple 芯片 Mac 1.5.8 匿名下载，Windows 按钮禁用。Mac 安装包跟随团队通道，云端绑定仍需邀请。已核验完整 DMG 摘要、分段下载、更新接口匿名 401 和中英文页面在五种宽度下的显示。
 
 网站备份位于服务器 `backups/downloads-qumEov7a/`。如需撤回，先核对线上文件与本次部署清单，恢复 `previous.tgz` 中的原文件，移除本次新增的 `templates/downloads.html` 和 `static/assets/downloads.css`，重启网站服务并复查健康检查和更新接口。此次无数据库结构变动，桌面包未重发。

@@ -19,7 +19,7 @@ Track brand recommendations across six AI search engines and check the sources b
 
 BrandCiteLab helps marketing teams see which products AI search engines recommend when buyers ask a question without naming a brand. Its Chrome and Edge extension records answers and citations from ChatGPT Search, Perplexity, DeepSeek, Doubao, Kimi and Tencent Yuanbao.
 
-Teams with an invitation can use GEOPulse Desktop on a Mac with Apple silicon. Schedule repeat checks, retry unanswered questions and export reports locally. You choose which project data to sync.
+You can use BrandCiteLab Desktop on a Mac with Apple silicon. Schedule repeat checks, retry unanswered questions and export reports locally. Project sync requires an invitation.
 
 The dashboard separates mentions from recommendations. Reviewers can flag a mix-up between two similarly named brands, open a cited page and record whether it supports a specific claim. AI analysis helps teams identify gaps in their product information and decide what to test next.
 
@@ -74,7 +74,7 @@ The web dashboard supports English and Chinese. The extension side panel is in C
 | Starter | Free | Unlimited local runs, CSV export, one brand profile, seven days of cloud history for up to 20 snapshots, five welcome AI credits |
 | Pro | $29 per month | Unlimited cloud history and brand profiles, competitor tracking, read-only client reports, 200 AI credits per billing cycle |
 
-Available plans depend on the checkout channel. Desktop access requires a separate invitation.
+Available plans depend on the checkout channel. Desktop cloud access requires a separate invitation.
 
 ## Links
 

@@ -1,4 +1,6 @@
-# BrandCiteLab (GEOPulse) 项目状态与交接文档
+# BrandCiteLab 项目状态与交接文档
+
+**2026-12-14 品牌统一**　官网、[BrandCiteLab Desktop 1.5.9](evaluations/2026-12-14/desktop-1.5.9-production.md) 和 Chrome 插件 4.8.10 已于 2026-12-14 上线。应用名称、下载文件、报告署名和导出文件使用 BrandCiteLab。旧版升级沿用原资料库。Apple 签名与公证、干净 Mac 首装、真实用户资料库升级和收费试点仍待验收。
 
 **2026-12-14 下载中心上线**　[官网下载中心](https://brandcitelab.com/downloads)及[英文版](https://brandcitelab.com/en/downloads)提供 Chrome 4.8.9 和 Apple 芯片 Mac 1.5.8 匿名下载，Windows 按钮禁用。Mac 安装包跟随团队通道，云端绑定仍需邀请。已核验完整 DMG 摘要、分段下载、更新接口匿名 401 和中英文页面在五种宽度下的显示。
 
@@ -6,9 +8,7 @@
 
 ## 2026-12-14 交接
 
-官网与 [GEOPulse Desktop 1.5.8 团队版](evaluations/2026-12-14/desktop-1.5.8-production.md)已于 2026-12-14 上线。本次改进了品牌设置、题库、巡检和报告分享说明。Chrome 插件独立发布，官网仍提供 4.8.9。Apple 签名与公证、干净 Mac 首装、真实旧库升级和收费试点仍待验收。
-
-桌面项目默认保存在本机。受邀账号可绑定 BrandCiteLab，项目同步和托管任务分别授权。云端权益跟随账号，按免费版或 Pro 套餐管理。订阅、限期卡与增购额度以结账页实际开放的商品为准。安装桌面版不会自动开通 Pro，购买 Pro 也不等于获得桌面邀请。
+桌面项目默认保存在本机。受邀账号可绑定 BrandCiteLab，项目同步和托管任务分别授权。云端权益跟随账号，按免费版或 Pro 套餐管理。订阅、限期卡与增购额度以结账页实际开放的商品为准。安装桌面版不会自动开通 Pro，购买 Pro 也不等于获得桌面云功能邀请。
 
 后续按[逐项进度](PROGRESS_DESKTOP_V1.5.csv)和[真实验收清单](REAL_CHECK_T21.csv)核对。文案与视频变更见[本轮记录](evaluations/2026-12-14/product-materials.md)。
 

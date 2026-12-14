@@ -1,8 +1,8 @@
 ---
 draft: true
-title: "3-Minute Walkthrough: BrandCiteLab v4.8, cloud review and GEOPulse Desktop"
+title: "3-Minute Walkthrough: BrandCiteLab v4.8, cloud review and BrandCiteLab Desktop"
 slug: chrome-extension-geo-walkthrough
-summary: Follow one buyer question from Chrome to a cloud report and learn when to use GEOPulse Desktop.
+summary: Follow one buyer question from Chrome to a cloud report and learn when to use BrandCiteLab Desktop.
 author: BrandCiteLab Product Team
 published_at: 2026-12-10
 updated_at: 2026-12-14
@@ -19,7 +19,7 @@ tags:
 
 ### 00:00 Choose a client
 
-“Which nearby café has power outlets and room to work?” Would an AI assistant recommend your café? We’ll test that question with the BrandCiteLab extension and cloud workspace. Invited teams can use GEOPulse Desktop on Macs with Apple silicon to schedule checks, retry missing questions, review answers and export reports locally. If you have the team installer, skip the extension setup.
+“Which nearby café has power outlets and room to work?” Would an AI assistant recommend your café? We’ll test that question with the BrandCiteLab extension and cloud workspace. Invited teams can use BrandCiteLab Desktop on Macs with Apple silicon to schedule checks, retry missing questions, review answers and export reports locally. If you have the team installer, skip the extension setup.
 
 ### 00:45 Install and connect
 

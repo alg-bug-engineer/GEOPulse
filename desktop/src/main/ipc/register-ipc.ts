@@ -93,9 +93,9 @@ export function registerIpcHandlers(deps: {
     const bundle = db.exportProjectBundle(id)
     if (!bundle) throw new Error('未找到项目')
     const saveRes = await dialog.showSaveDialog({
-      title: '导出项目数据包 (.geopulse.json)',
-      defaultPath: `${(bundle.project as Project).name}.geopulse.json`,
-      filters: [{ name: 'GEOPulse 项目包', extensions: ['json', 'geopulse'] }]
+      title: '导出项目数据包 (.brandcitelab.json)',
+      defaultPath: `${(bundle.project as Project).name}.brandcitelab.json`,
+      filters: [{ name: 'BrandCiteLab 项目包', extensions: ['json', 'geopulse'] }]
     })
     if (saveRes.canceled || !saveRes.filePath) return { ok: false, canceled: true }
     fs.writeFileSync(saveRes.filePath, JSON.stringify(bundle, null, 2), 'utf8')
@@ -105,7 +105,7 @@ export function registerIpcHandlers(deps: {
     const openRes = await dialog.showOpenDialog({
       title: '导入项目数据包',
       properties: ['openFile'],
-      filters: [{ name: 'GEOPulse 项目包', extensions: ['json', 'geopulse'] }]
+      filters: [{ name: 'BrandCiteLab 项目包', extensions: ['json', 'geopulse'] }]
     })
     if (openRes.canceled || !openRes.filePaths[0]) return { ok: false, canceled: true }
     const raw = fs.readFileSync(openRes.filePaths[0], 'utf8')
@@ -309,7 +309,7 @@ export function registerIpcHandlers(deps: {
   ipcMain.handle('system:checkRules',checkRules)
   ipcMain.handle('system:rollbackRules',()=>systemService.adapters.rollback())
   ipcMain.handle('system:diagnostics', async ()=>{
-    const dest=await dialog.showSaveDialog({title:'保存脱敏诊断',defaultPath:'GEOPulse-diagnostics.json'})
+    const dest=await dialog.showSaveDialog({title:'保存脱敏诊断',defaultPath:'BrandCiteLab-diagnostics.json'})
     if(!dest.filePath||dest.canceled)return false
     fs.writeFileSync(dest.filePath,JSON.stringify(systemService.diagnostics(),null,2),{mode:0o600})
     return true

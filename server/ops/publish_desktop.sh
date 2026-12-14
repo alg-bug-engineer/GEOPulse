@@ -187,7 +187,32 @@ REMOTE
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-scp "${options[@]}" "$public" "$folder/manifest.json" "$folder/$dmg" "$folder/$zip" "$REMOTE_HOST:$stage/"
+if [[ "${BCL_DESKTOP_RSYNC:-0}" == 1 ]]; then
+  # Restrict -e to single-word options even with macOS openrsync.
+  [[ "$SSH_KEY" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo 'Use an absolute SSH key path without spaces for rsync.' >&2; exit 2; }
+  printf -v transport '%s ' ssh "${options[@]}" -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o IPQoS=none
+  # Only the private staging directory may contain partial files. Never retry the publish step.
+  transfer() {
+    local attempt
+    for attempt in 1 2 3; do
+      if rsync --inplace --partial --checksum --timeout=120 -e "$transport" "$@" "$REMOTE_HOST:$stage/"; then
+        return 0
+      fi
+      echo "Staging transfer failed (attempt $attempt/3): ${1##*/}" >&2
+    done
+    return 1
+  }
+  transfer "$folder/$dmg" "$public" "$folder/manifest.json" &
+  first=$!
+  transfer "$folder/$zip" &
+  second=$!
+  failed=0
+  wait "$first" || failed=1
+  wait "$second" || failed=1
+  [[ "$failed" == 0 ]] || exit 1
+else
+  scp "${options[@]}" "$public" "$folder/manifest.json" "$folder/$dmg" "$folder/$zip" "$REMOTE_HOST:$stage/"
+fi
 remote "bash -s -- '$REMOTE_DIR' '$UPDATE_DIR' '$stage'" <<'REMOTE'
 set -euo pipefail
 cd -- "$1"

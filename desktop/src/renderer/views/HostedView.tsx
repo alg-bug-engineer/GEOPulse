@@ -410,7 +410,7 @@ export function HostedView() {
             <div className="space-y-3">
               <h2 className="font-semibold">确认本次发送</h2>
               <p>
-                {preview.email} · 经 GEOPulse 转发给 {preview.service.provider} / {preview.service.model}
+                {preview.email} · 经 BrandCiteLab 转发给 {preview.service.provider} / {preview.service.model}
               </p>
               <p className={muted}>
                 请检查所选内容是否含有敏感信息。确认后，平台将按以下内容报价并提交，报价单价或接收方变化时会自动停止。

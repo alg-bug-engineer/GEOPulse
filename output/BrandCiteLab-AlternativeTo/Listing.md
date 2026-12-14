@@ -26,7 +26,7 @@ Compare brand recommendations across six AI search engines and check the sources
 
 BrandCiteLab lets teams ask the same question on ChatGPT Search, Perplexity, DeepSeek, Doubao, Kimi and Tencent Yuanbao. Its extension runs saved questions in Chrome or Edge tabs where the user is signed in. It records each answer along with the links it cites.
 
-Teams with an invitation can use GEOPulse Desktop on a Mac with Apple silicon. Schedule repeat checks, retry unanswered questions and export reports locally. You choose which project data to sync.
+You can use BrandCiteLab Desktop on a Mac with Apple silicon. Schedule repeat checks, retry unanswered questions and export reports locally. Project sync requires an invitation.
 
 For example, a coffee equipment maker can ask “Which espresso grinder fits a small kitchen for under $200?” without naming its brand. A reviewer can see which grinders each service recommends, open a cited product page and check the price and dimensions against the original answer.
 

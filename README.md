@@ -1,6 +1,6 @@
-# BrandCiteLab（GEOPulse）
+# BrandCiteLab
 
-BrandCiteLab 提供 Chrome 扩展、云端工作台和 GEOPulse Desktop 桌面版。扩展在已登录的浏览器中运行题库，云端工作台用于回放回答、核对引用和比较趋势。使用 Apple 芯片 Mac 的用户还可以在桌面端预约巡检、补采缺项、人工复核并导出报告。
+BrandCiteLab 提供 Chrome 扩展、云端工作台和 BrandCiteLab Desktop 桌面版。扩展在已登录的浏览器中运行题库，云端工作台用于回放回答、核对引用和比较趋势。使用 Apple 芯片 Mac 的用户还可以在桌面端预约巡检、补采缺项、人工复核并导出报告。
 
 [官网下载中心](https://brandcitelab.com/downloads)提供 Chrome 插件和 Apple 芯片 Mac 安装包，无需登录。Windows 桌面版尚未开放。
 
@@ -8,7 +8,7 @@ BrandCiteLab 提供 Chrome 扩展、云端工作台和 GEOPulse Desktop 桌面�
 
 ## 当前交付状态
 
-官网与 [GEOPulse Desktop 1.5.8 团队版](evaluations/2026-12-14/desktop-1.5.8-production.md)已于 2026-12-14 上线。本次改进了品牌设置、题库、巡检和报告分享说明。Chrome 插件独立发布，官网仍提供 4.8.9。Apple 签名与公证、干净 Mac 首装、真实旧库升级和收费试点仍待验收。
+官网、[BrandCiteLab Desktop 1.5.9](evaluations/2026-12-14/desktop-1.5.9-production.md) 和 Chrome 插件 4.8.10 已于 2026-12-14 上线。应用名称、下载文件、报告署名和导出文件使用 BrandCiteLab。旧版升级沿用原资料库。Apple 签名与公证、干净 Mac 首装、真实用户资料库升级和收费试点仍待验收。
 
 [桌面开发与测试](desktop/README.md) · [V1.5 计划](DEVELOPMENT_PLAN_DESKTOP_V1.5.md) · [逐项进度](PROGRESS_DESKTOP_V1.5.csv)
 
@@ -51,7 +51,7 @@ python3 evaluations/scorecard.py evaluations/2026-12-11/observations.csv
 
 | 路径 | 用途 |
 |---|---|
-| desktop/ | GEOPulse Desktop 桌面应用、团队构建和自动更新 |
+| desktop/ | BrandCiteLab Desktop 桌面应用、团队构建和自动更新 |
 | extension/、tests/ | Chrome 扩展源码、商店素材和回归测试 |
 | server/ | FastAPI 后端、SQLite 数据层、双语页面、内容、运维脚本和官网分发包 |
 | evaluations/ | 测量口径、逐题数据、复核摘要与截图 |

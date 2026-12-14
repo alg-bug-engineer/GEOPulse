@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BrandCiteLab - AI 搜索品牌引用监测",
-  "version": "4.8.9",
+  "version": "4.8.10",
   "description": "在多个 AI 平台提出相同问题，查看品牌是否被推荐，核对回答和引用。绑定 BrandCiteLab 后可同步到云端工作台。",
   "icons": {
     "16": "icons/icon16.png",

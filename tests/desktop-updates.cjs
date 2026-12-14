@@ -52,7 +52,7 @@ function openPackage(version) {
   const dest = here(version)
   fs.mkdirSync(dest)
   run('/usr/bin/ditto', ['-x', '-k', path.join(dir, zip), dest], scratch)
-  return fs.realpathSync(path.join(dest, 'GEOPulse Desktop.app/Contents/Resources'))
+  return fs.realpathSync(path.join(dest, 'BrandCiteLab Desktop.app/Contents/Resources'))
 }
 const fixture = [
   'import asyncio,uvicorn,desktop_updates',
@@ -68,7 +68,8 @@ const fixture = [
 async function test() {
   if (!process.argv[2]) build()
   fs.mkdirSync(output, { recursive: true })
-  fs.mkdirSync(here('profile'))
+  fs.mkdirSync(here('GEOPulse Desktop'))
+  fs.mkdirSync(here('BrandCiteLab Desktop'))
   const old = openPackage(previous)
   const updated = openPackage(next)
   publish('init', path.join(keys, 'desktop-update-public.pem'))
@@ -97,7 +98,8 @@ async function test() {
           "process.on('uncaughtException',err=>{fs.appendFileSync(failure,err.stack);app.exit(1)})",
           'const resources=' + JSON.stringify(resources),
           "const bundle=resources+'/app.asar'",
-          "app.setPath('userData'," + JSON.stringify(here('profile')) + ')',
+          "app.setPath('appData'," + JSON.stringify(scratch) + ')',
+          "app.setPath('userData'," + JSON.stringify(here('BrandCiteLab Desktop')) + ')',
           "app.setPath('sessionData',app.getPath('userData'))",
           "app.commandLine.appendSwitch('host-resolver-rules','MAP * ~NOTFOUND, EXCLUDE 127.0.0.1')",
           "Object.defineProperty(app,'isPackaged',{value:true})",
@@ -118,14 +120,18 @@ async function test() {
       )
       instance = await _electron.launch({
         executablePath: require('../desktop/node_modules/electron'),
-        args: ['--use-mock-keychain', '--user-data-dir=' + here('profile'), script],
+        args: ['--use-mock-keychain', script],
         cwd: scratch,
         env,
         timeout: 18000
       })
+      // The renamed application must open the existing vault and browser sessions.
+      for (const key of ['userData', 'sessionData']) {
+        assert.equal(await instance.evaluate(({ app }, k) => app.getPath(k), key), here('GEOPulse Desktop'))
+      }
       web = await instance.firstWindow({ timeout: 12000 })
       web.setDefaultTimeout(12000)
-      await web.getByText('创建您的第一个品牌监测项目', { exact: false }).first().waitFor()
+      await web.getByRole('heading', { name: '创建第一个品牌监测项目' }).first().waitFor()
     }
     const stats = () => instance.evaluate(() => globalThis.stats)
     async function expectPhase(phase) {
@@ -149,7 +155,7 @@ async function test() {
     assert.equal(s.version, next)
     assert.equal(s.mode, 'dmg')
     assert.deepEqual(await stats(), { checks: 1, downloads: 1, opened: 0 })
-    const cache = here('profile/desktop-updates')
+    const cache = here('GEOPulse Desktop/desktop-updates')
     const installer = fs.readdirSync(cache).find((f) => f.endsWith('.dmg'))
     const bytes = fs.readFileSync(path.join(cache, installer))
     assert.equal(bytes.length, s.size)
@@ -179,7 +185,7 @@ async function test() {
     await web.getByText('系统与数据', { exact: true }).first().click()
     await web.getByRole('region', { name: '桌面应用更新' }).getByRole('button', { name: '打开安装包' }).waitFor()
     await web.getByText('概览', { exact: true }).first().click()
-    await web.getByText('创建您的第一个品牌监测项目', { exact: false }).first().waitFor()
+    await web.getByRole('heading', { name: '创建第一个品牌监测项目' }).first().waitFor()
     assert.equal(await web.getByRole('button', { name: '查看详情', exact: true }).count(), 0)
     await start(updated)
     assert.equal((await expectPhase('current')).currentVersion, next)

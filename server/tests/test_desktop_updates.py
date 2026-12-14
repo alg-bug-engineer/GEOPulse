@@ -335,6 +335,20 @@ shift 2
 echo "ssh" >> "$TRACE"
 exec /bin/bash -c "$2"
 """)
+    stub(tools / "rsync", r"""
+[[ "$*" == *"--inplace --partial --checksum"* && "$*" == *"StrictHostKeyChecking=yes"* ]]
+shift 6
+stage="${!#}"
+[[ "$stage" == test@local.invalid:/tmp/geopulse-team.*/ ]]
+stage="${stage#*:}"
+if [[ "$1" == *.zip && ! -e "$TRACE.partial" ]]; then
+    echo "partial" > "$stage/${1##*/}"
+    echo "$stage" > "$TRACE.partial"
+    exit 12
+fi
+[[ "${BREAK_RSYNC:-}" != 1 ]] || exit 12
+while [[ $# -gt 1 ]]; do cp "$1" "$stage/"; shift; done
+""")
     stub(tools / "scp", checks + r"""
 [[ "$#" == 5 && "$5" == test@local.invalid:/tmp/geopulse-team.*/ ]]
 stage="${5#*:}"
@@ -435,7 +449,7 @@ def test_publisher_fake_transfer_interruption_cleans_staging(publisher):
 
 
 def test_public_download_center(ctx, monkeypatch):
-    url = "/downloads/geopulse-mac.dmg"
+    url = "/downloads/brandcitelab-mac.dmg"
     assert ctx.client.get(url).status_code == 404
     assert url not in ctx.client.get("/downloads").text
     folder, body = candidate(ctx)
@@ -444,6 +458,7 @@ def test_public_download_center(ctx, monkeypatch):
     data = (folder / package_name(body)).read_bytes()
     for page in ("/downloads", "/en/downloads"):
         html = ctx.client.get(page).text
+        assert "BrandCiteLab Desktop" in html and "geopulse" not in html.lower()
         assert url + "?version=1.5.5" in html
         assert "Windows" in html and 'class="btn" disabled' in html
         assert '/downloads/brandcitelab-chrome.zip' in html
@@ -451,6 +466,9 @@ def test_public_download_center(ctx, monkeypatch):
         assert digest(data) in html
     assert ctx.client.get(url + "?version=1.5.4").status_code == 404
     assert ctx.client.get(url + "?version=1.5.5").content == data
+    legacy = ctx.client.get("/downloads/geopulse-mac.dmg")
+    assert legacy.content == data
+    assert "BrandCiteLab-Desktop-1.5.5-arm64.dmg" in legacy.headers["content-disposition"]
     assert int(ctx.client.head(url).headers["content-length"]) == len(data)
     part = ctx.client.get(url, headers={"Range": "bytes=1-3"})
     assert part.status_code == 206 and part.content == data[1:4]
@@ -468,3 +486,13 @@ def test_public_download_center(ctx, monkeypatch):
     (ctx.root / "current.json").write_text("{}")
     assert ctx.client.get(url).status_code == 404
     assert url not in ctx.client.get("/downloads").text
+
+
+@pytest.mark.parametrize("broken", ["0", "1"])
+def test_resumable_publisher_retries_only_staging(publisher, broken):
+    p = publisher
+    result = p.run("1.5.5", BCL_DESKTOP_RSYNC="1", BREAK_RSYNC=broken)
+    assert (result.returncode == 0) == (broken == "0"), result.stderr
+    assert "attempt 1/3" in result.stderr
+    assert not Path(Path(str(p.trace) + ".partial").read_text().strip()).exists()
+    assert p.trace.read_text().splitlines().count("publish") == (1 if broken == "0" else 0)
