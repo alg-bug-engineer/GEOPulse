@@ -45,3 +45,6 @@ brandcitelab.com {
 
 	reverse_proxy 127.0.0.1:8000
 }
+
+# Preserve independent sites on this host across BrandCiteLab deployments.
+import /etc/caddy/sites-enabled/*.caddy
