@@ -23,12 +23,31 @@
   {% if jsonld %}
   <script type="application/ld+json">{{ jsonld | safe }}</script>
   {% endif %}
+  <style>
+    .compact-download{display:none}
+    .site-nav{gap:clamp(14px,1.8vw,28px)}
+    @media(max-width:1120px){
+      .site-header .site-nav{display:none}
+      .compact-download{display:inline-block;font-size:14px;font-weight:600}
+    }
+    @media(max-width:650px){
+      .site-header-inner{padding:0 14px;gap:8px}
+      .site-header .brand-sub-badge,#public-account{display:none}
+      .site-header .brand-lockup{gap:6px;font-size:15px}
+      .header-actions{gap:9px}
+      .header-actions .btn{padding:7px}
+      .header-actions .btn,.compact-download{font-size:12px}
+    }
+    @media(max-width:435px){html[lang="en"] .site-header .brand-lockup span:nth-child(2){display:none}}
+    @media(max-width:380px){.site-header .brand-lockup span:nth-child(2){display:none}}
+    @media(max-width:355px){.site-header-inner{padding:0 8px}.header-actions{gap:6px}}
+  </style>
   {% block head_extra %}{% endblock %}
 </head>
 <body>
   <header class="site-header" id="site-header">
     <div class="site-header-inner">
-      <a class="brand-lockup" href="{{ '/en/' if lang == 'en' else '/' }}">
+      <a class="brand-lockup" aria-label="BrandCiteLab" href="{{ '/en/' if lang == 'en' else '/' }}">
         <span class="brand-icon">B</span>
         <span>BrandCiteLab</span>
         <span class="brand-sub-badge">GEO</span>
@@ -46,11 +65,13 @@
         <a href="{{ '/en/faq' if lang == 'en' else '/faq' }}" class="{{ 'active' if nav_active == 'faq' else '' }}">
           {{ 'FAQ' if lang == 'en' else '常见问题' }}
         </a>
+        <a href="{{ '/en/downloads' if lang == 'en' else '/downloads' }}" class="{{ 'active' if nav_active == 'downloads' else '' }}">{{ 'Downloads' if lang == 'en' else '下载中心' }}</a>
         <a href="{{ '/en/#pricing' if lang == 'en' else '/#pricing' }}">
           {{ 'Pricing' if lang == 'en' else '定价' }}
         </a>
       </nav>
       <div class="header-actions">
+        <a class="compact-download" href="{{ '/en/downloads' if lang == 'en' else '/downloads' }}">{{ 'Downloads' if lang == 'en' else '下载' }}</a>
         <a href="{{ switch_url }}" class="btn btn-outline btn-sm">{{ '中文' if lang == 'en' else 'EN' }}</a>
         <a id="public-account" href="/login" class="btn btn-ghost btn-sm">{{ 'Sign In' if lang == 'en' else '登录' }}</a>
         <a id="public-workspace" href="/app" class="btn btn-dark btn-sm">{{ 'Cloud Workspace' if lang == 'en' else '免费进入云空间' }}</a>
@@ -98,6 +119,7 @@
         <div>
           <strong style="display:block;margin-bottom:10px;color:var(--ink);">{{ 'Product, Protocols & Legal' if lang == 'en' else '产品、协议与合规' }}</strong>
           <div style="display:flex;flex-direction:column;gap:7px;">
+            <a href="{{ '/en/downloads' if lang == 'en' else '/downloads' }}">{{ 'Downloads · Extension & Mac' if lang == 'en' else '下载中心 · 插件与桌面版' }}</a>
             <a href="{{ '/en/docs' if lang == 'en' else '/docs' }}" class="muted">{{ 'Chrome Extension' if lang == 'en' else 'Chrome 插件' }}{{ extension_suffix }} {{ 'Guide' if lang == 'en' else '安装指南' }}</a>
             <a href="/downloads/brandcitelab-chrome.zip" class="muted">{{ 'Download Extension' if lang == 'en' else '下载 Chrome 插件包' }}{{ extension_suffix }}</a>
             <a href="{{ '/en/privacy' if lang == 'en' else '/privacy' }}" class="muted">{{ 'Privacy Policy (Two-Track Isolation)' if lang == 'en' else '隐私政策（双轨隔离声明）' }}</a>

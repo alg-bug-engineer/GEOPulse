@@ -432,3 +432,39 @@ def test_publisher_fake_transfer_interruption_cleans_staging(publisher):
     calls = p.trace.read_text().splitlines()
     assert calls[-1] == "ssh" and "init" not in calls
     assert not Path(calls[1]).exists() and not p.root.exists()
+
+
+def test_public_download_center(ctx, monkeypatch):
+    url = "/downloads/geopulse-mac.dmg"
+    assert ctx.client.get(url).status_code == 404
+    assert url not in ctx.client.get("/downloads").text
+    folder, body = candidate(ctx)
+    cli.run("init", ctx.root, ctx.pem)
+    cli.run("publish", ctx.root, folder)
+    data = (folder / package_name(body)).read_bytes()
+    for page in ("/downloads", "/en/downloads"):
+        html = ctx.client.get(page).text
+        assert url + "?version=1.5.5" in html
+        assert "Windows" in html and 'class="btn" disabled' in html
+        assert '/downloads/brandcitelab-chrome.zip' in html
+        assert ctx.key_id not in html and package_name(body, "zip") not in html
+        assert digest(data) in html
+    assert ctx.client.get(url + "?version=1.5.4").status_code == 404
+    assert ctx.client.get(url + "?version=1.5.5").content == data
+    assert int(ctx.client.head(url).headers["content-length"]) == len(data)
+    part = ctx.client.get(url, headers={"Range": "bytes=1-3"})
+    assert part.status_code == 206 and part.content == data[1:4]
+    assert ctx.client.get(LATEST).status_code == 401
+    assert ctx.client.get(PACKAGES + package_name(body)).status_code == 401
+    cli.run("pause", ctx.root)
+    assert ctx.client.get(url).status_code == 404
+    assert url not in ctx.client.get("/en/downloads").text
+    cli.run("resume", ctx.root)
+    installed = ctx.root / "artifacts" / package_name(body)
+    installed.write_bytes(b"x" * len(data))
+    assert ctx.client.get(url).status_code == 404
+    installed.write_bytes(data)
+    assert ctx.client.get(url).content == data
+    (ctx.root / "current.json").write_text("{}")
+    assert ctx.client.get(url).status_code == 404
+    assert url not in ctx.client.get("/downloads").text

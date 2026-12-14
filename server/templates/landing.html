@@ -5,7 +5,7 @@
   <div class="wrap hero-editorial-grid">
     <div>
       <span class="tag tag-primary" style="margin-bottom:14px;">
-        {{ 'WHITE-HAT GEO INTELLIGENCE' if lang == 'en' else 'AI 搜索品牌监测' }}{% if extension_version %} · {{ 'Extension' if lang == 'en' else '插件' }} v{{ extension_version }}{% endif %}
+        {{ 'AI search monitoring · Browser & Mac' if lang == 'en' else 'AI 搜索品牌监测 · 浏览器插件与 Mac 桌面版' }}
       </span>
       <h1 style="font-size:40px;line-height:1.18;letter-spacing:-0.025em;color:var(--ink);margin:0 0 14px;">
         {% if lang == 'en' %}
@@ -16,22 +16,17 @@
       </h1>
       <p class="muted" style="font-size:15.5px;line-height:1.7;margin:0 0 22px;max-width:540px;">
         {% if lang == 'en' %}
-      Use the Chrome extension to ask the same questions on six AI platforms. Compare answers in your cloud workspace, see which brands come up unprompted and check the sources behind each recommendation.
+      Run the same buyer questions with the browser extension or the Mac app. See which brands AI recommends and check the pages it cites.
         {% else %}
-        BrandCiteLab 是一款 AI 搜索品牌监测工具。用 Chrome 插件记录豆包、DeepSeek、腾讯元宝、Kimi、ChatGPT Search 和 Perplexity 的回答，在云端工作台核对原文与引用，分清顾客没说品牌名时 AI 是否主动提到你。
+        BrandCiteLab 是一款 AI 搜索品牌监测工具。用浏览器插件或 Mac 桌面版提出顾客常问的问题，看看 AI 主动推荐了谁，再打开引用页核实依据。
         {% endif %}
       </p>
 
       <p style="margin:0 0 18px;"><a href="{{ '/en/insights/brandcitelab-audit' if lang == 'en' else '/insights/brandcitelab-audit' }}">{{ 'Our field test in 20 questions: why only 17 usable answers? →' if lang == 'en' else '查看我们的实测：20 次提问，为什么只有 17 条有效回答？ →' }}</a></p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;">
+        <a href="{{ '/en/downloads' if lang == 'en' else '/downloads' }}" class="btn btn-primary btn-lg">{{ 'Download · Browser & Mac' if lang == 'en' else '下载插件与桌面版' }}</a>
         <a href="/login" class="btn btn-dark btn-lg">
           {{ 'Start Free in Cloud' if lang == 'en' else '免费进入云空间' }}
-        </a>
-        <a href="{{ '/en/benchmark' if lang == 'en' else '/benchmark' }}" class="btn btn-outline btn-lg">
-          {{ 'Read Public Research →' if lang == 'en' else '阅读《AI 引用行业观察》 →' }}
-        </a>
-        <a href="/downloads/brandcitelab-chrome.zip" class="btn btn-ghost btn-lg">
-          {{ 'Download Extension' if lang == 'en' else '下载 Chrome 插件' }}{{ extension_suffix }}
         </a>
       </div>
 
@@ -114,7 +109,7 @@
         {{ 'From a brand mention to the original answer' if lang == 'en' else '从品牌提及回到原始回答' }}
       </h2>
       <p class="block-subtitle" style="margin:0;max-width:740px;">
-        {{ 'Use the Chrome extension to collect answers and the cloud workspace to check citations, compare trends and share reports. Invited teams can use GEOPulse Desktop on Macs with Apple silicon to schedule checks, retry missing questions, review answers and export reports locally.' if lang == 'en' else 'Chrome 插件在浏览器中记录回答，云端工作台用于核对引用、比较趋势和分享报告。受邀团队可在 Apple 芯片 Mac 上使用 GEOPulse Desktop，预约巡检、补采缺项、复核回答并在本机导出报告。' }}
+        {{ 'Use the Chrome extension to collect answers and the cloud workspace to check citations, compare trends and share reports. You can use GEOPulse Desktop on Macs with Apple silicon to schedule checks, retry missing questions, review answers and export reports locally.' if lang == 'en' else 'Chrome 插件在浏览器中记录回答，云端工作台用于核对引用、比较趋势和分享报告。配备 Apple 芯片的 Mac 可使用 GEOPulse Desktop，预约巡检、补采缺项、复核回答并在本机导出报告。' }}
       </p>
     </div>
 
@@ -154,6 +149,7 @@
             </tr>
           </tbody>
         </table>
+        <a class="btn btn-outline btn-sm" style="margin-top:14px" href="/downloads/brandcitelab-chrome.zip">{{ 'Download Extension' if lang == 'en' else '下载 Chrome 插件' }}{{ extension_suffix }}</a>
       </div>
 
       <!-- Bento 2: Line-by-Line Attribution & Playbook -->

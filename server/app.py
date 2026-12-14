@@ -11,6 +11,7 @@ from snapshot_access import (
 )
 from trends import router as trends_router
 from adapter_updates import router as adapter_router
+from desktop_updates import public_installer
 from desktop_updates import router as desktop_updates_router
 from workspaces import router as workspaces_router
 from cloud_runs import router as runs_router
@@ -1473,6 +1474,35 @@ def serve_benchmark_sector(request: Request, sector_id: str) -> HTMLResponse:
 @app.get("/en/benchmark/{sector_id}")
 def serve_benchmark_sector_en(request: Request, sector_id: str) -> HTMLResponse:
     return _render_benchmark_sector(request, sector_id, "en")
+
+
+@app.get("/downloads")
+@app.get("/en/downloads")
+def downloads_page(request: Request) -> HTMLResponse:
+    en = request.url.path.endswith("/en/downloads")
+    ctx = _geo_ctx(
+        request, lang="en" if en else "zh", zh_path="/downloads", en_path="/en/downloads",
+        title="Download the Chrome extension or Mac app · BrandCiteLab" if en else "下载 Chrome 插件与 Mac 桌面版 · BrandCiteLab",
+        desc=("Compare the Chrome extension and GEOPulse Desktop for Apple silicon. Download and install without signing in."
+              if en else "比较浏览器插件和 Mac 桌面版的巡检、复核与导出方式。免登录下载，附安装步骤和系统要求。"),
+        nav_active="downloads",
+    )
+    installer = public_installer()
+    ctx["mac"] = installer[0] if installer else None
+    return templates.TemplateResponse(request, "downloads.html", ctx, headers={"Cache-Control": "no-store"})
+
+
+@app.api_route("/downloads/geopulse-mac.dmg", methods=["GET", "HEAD"])
+def download_mac(version: str | None = None) -> FileResponse:
+    installer = public_installer()
+    headers = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff"}
+    if not installer or (version is not None and installer[0].version != version):
+        raise HTTPException(404, "Installer unavailable. Refresh the downloads page.", headers=headers)
+    release, path, info = installer
+    headers["ETag"] = f'"{release.files.dmg.sha256}"'
+    headers["Content-Encoding"] = "identity"
+    return FileResponse(path, stat_result=info, filename=f"GEOPulse-Desktop-{release.version}-arm64.dmg",
+                        media_type="application/x-apple-diskimage", headers=headers)
 
 
 def _render_docs(request: Request, lang: str) -> HTMLResponse:

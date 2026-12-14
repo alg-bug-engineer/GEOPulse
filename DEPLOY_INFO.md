@@ -1,5 +1,9 @@
 # 服务器与域名信息
 
+**2026-12-14 下载中心上线**　[官网下载中心](https://brandcitelab.com/downloads)及[英文版](https://brandcitelab.com/en/downloads)提供 Chrome 4.8.9 和 Apple 芯片 Mac 1.5.8 匿名下载，Windows 按钮禁用。Mac 安装包跟随团队通道，云端绑定仍需邀请。已核验完整 DMG 摘要、分段下载、更新接口匿名 401 和中英文页面在五种宽度下的显示。
+
+网站备份位于服务器 `backups/downloads-qumEov7a/`。如需撤回，先核对线上文件与本次部署清单，恢复 `previous.tgz` 中的原文件，移除本次新增的 `templates/downloads.html` 和 `static/assets/downloads.css`，重启网站服务并复查健康检查和更新接口。此次无数据库结构变动，桌面包未重发。
+
 **2026-12-14 官网内容下架**　将 `chrome-extension-geo-walkthrough` 中英文分镜稿标记为草稿。公网详情均返回 404，首页、洞察、视频列表、sitemap.xml 和 llms.txt 均已核对。仅变更两份内容文件，桌面与扩展版本未变。 服务器原稿备份位于 `backups/unlist-walkthrough-UbJv9iLQ/`。
 
 **2026-12-14 第二次网站更新**　[文案与团队版 1.5.8 上线记录](evaluations/2026-12-14/desktop-1.5.8-production.md)。更新了中英文展示文案，未更改数据库结构、计费、邀请范围或扩展下载包。

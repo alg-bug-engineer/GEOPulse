@@ -1,6 +1,7 @@
 """Read the current signed desktop release. No private keys, user sessions or database access."""
 import base64
 from datetime import datetime
+from functools import lru_cache
 import hashlib
 import hmac
 import json
@@ -133,6 +134,33 @@ def artifact_stat(root, filename, package):
     if not stat.S_ISREG(info.st_mode) or info.st_size != package.size:
         raise ValueError("Invalid package or length")
     return path, info
+
+
+@lru_cache(maxsize=2)
+def _installer_digest(path, identity):
+    # Invalidate the cached digest whenever the artifact changes on disk.
+    with path.open("rb") as stream:
+        digest = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+        return digest.hexdigest()
+
+
+def public_installer():
+    """Only expose the active Mac DMG. Keep the update feed and ZIP private."""
+    root = update_root()
+    try:
+        if paused(root):
+            return None
+        _, release = verified_release(root / "current.json", public_key(root / "public-key.pem"))
+        dmg = release.files.dmg
+        path, info = artifact_stat(root, dmg.sha256 + ".dmg", dmg)
+        identity = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+        if _installer_digest(path, identity) != dmg.sha256:
+            return None
+        return release, path, info
+    except (OSError, ValueError):
+        return None
 
 
 def _current(request):

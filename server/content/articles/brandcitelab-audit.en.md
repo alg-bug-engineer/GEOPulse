@@ -10,7 +10,7 @@ tags: [GEO, Brand monitoring, Field test]
 
 ## Can a buyer discover us without knowing our name?
 
-[BrandCiteLab](/en/) monitors brand visibility in AI search. The public product uses a [Chrome extension and cloud workspace](/en/docs). We ran the December 13 test on a desktop prototype. As of December 14, invited teams can use GEOPulse Desktop on Macs with Apple silicon to schedule checks, retry missing questions, review answers and export reports locally. We treat BrandCited as a distinct name.
+[BrandCiteLab](/en/) monitors brand visibility in AI search. The public product uses a [Chrome extension and cloud workspace](/en/docs). We ran the December 13 test on a desktop prototype. As of December 14, you can use GEOPulse Desktop on Macs with Apple silicon to schedule checks, retry missing questions, review answers and export reports locally. We treat BrandCited as a distinct name.
 
 On December 13, 2026, we sent the same five Chinese questions to Doubao, DeepSeek, Tencent Yuanbao and Kimi once each. Kimi timed out twice and returned only a progress message once. We reviewed 17 usable answers.
 

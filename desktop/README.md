@@ -1,6 +1,8 @@
 # GEOPulse Desktop（macOS Apple Silicon 团队版）
 
-桌面项目默认保存在本机。受邀账号可绑定 BrandCiteLab，项目同步和托管任务分别授权。云端权益跟随账号，按免费版或 Pro 套餐管理。订阅、限期卡与增购额度以结账页实际开放的商品为准。安装桌面版不会自动开通 Pro，购买 Pro 也不等于获得桌面邀请。
+[官网下载中心](https://brandcitelab.com/downloads)提供 Chrome 插件和 Apple 芯片 Mac 安装包，无需登录。Windows 桌面版尚未开放。
+
+桌面项目默认保存在本机。受邀账号可绑定 BrandCiteLab，项目同步和托管任务分别授权。云端权益跟随账号，按免费版或 Pro 套餐管理。订阅、限期卡与增购额度以结账页实际开放的商品为准。安装桌面版不会自动开通 Pro，购买 Pro 也不等于获得桌面云功能邀请。
 
 [1.5.8 团队版核验](../evaluations/2026-12-14/desktop-1.5.8-production.md) · [剩余验收](../PROGRESS_DESKTOP_V1.5.csv)。历史 Pilot 需手动安装团队版。
 

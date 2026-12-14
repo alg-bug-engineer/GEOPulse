@@ -1,0 +1,101 @@
+{% extends "base_public.html" %}
+{% set en = lang == 'en' %}
+{% set prefix = '/en' if en else '' %}
+{% block head_extra %}
+<link rel="stylesheet" href="/static/assets/downloads.css">
+{% endblock %}
+{% block content %}
+{% macro icon(kind) -%}
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if kind == 'download' %}<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>
+{% elif kind == 'windows' %}<path fill="currentColor" stroke="none" d="M2 3h9v8H2zm11 0h9v8h-9zM2 13h9v8H2zm11 0h9v8h-9z"/>
+{% elif kind == 'browser' %}<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20m-6 0v11M6 6.5h.1m3 0h.1"/>
+{% else %}<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/>
+{% endif %}
+</svg>
+{%- endmacro %}
+<main class="wrap downloads">
+  <div class="dl-heading">
+    <h1>{{ 'Download BrandCiteLab' if en else '下载 BrandCiteLab' }}</h1>
+    <p>{{ 'Check answers in your browser or manage recurring projects on your Mac. No sign-in needed to download.' if en else '在浏览器里核对回答，或在 Mac 上管理多轮巡检。两款工具均可免登录下载。' }}</p>
+  </div>
+  <div class="dl-pair">
+    <section class="dl-card" id="extension">
+      <div class="dl-copy">
+        <div class="dl-platform">{{ icon('browser') }} Chrome · Edge {% if extension_version %}<span>v{{ extension_version }}</span>{% endif %}</div>
+        <h2>{{ 'Browser extension' if en else '浏览器插件' }}</h2>
+        <p>{{ 'Use your existing AI logins to compare answers to the same question, open cited pages and export a CSV.' if en else '沿用浏览器里已登录的 AI 账号，同题对比多平台回答，打开引用原文，导出 CSV。' }}</p>
+        <div class="dl-actions">
+          {% if extension_version %}<a class="btn btn-primary" href="/downloads/brandcitelab-chrome.zip">{{ icon('download') }}{{ 'Download extension' if en else '下载插件' }} · ZIP</a>
+          {% else %}<button disabled class="btn">{{ 'Download unavailable' if en else '暂不可下载' }}</button>{% endif %}
+          <a href="{{ prefix }}/docs">{{ 'Installation guide' if en else '安装指南' }} ↗</a>
+        </div>
+      </div>
+      <div aria-hidden="true" class="dl-art browser-art">
+        <div class="dl-window">
+          <div class="dl-bar"><i></i><i></i><i></i><span></span></div>
+          <div class="browser-body">
+            <div><small>{{ 'AI answer' if en else 'AI 回答' }}</small><b>{{ 'Which coffee grinder fits a small kitchen?' if en else '小厨房适合哪款咖啡磨豆机？' }}</b><div class="dl-lines"></div><em>Northmill</em> <sup>1</sup></div>
+            <div><strong>BrandCiteLab</strong><small>{{ 'Mentioned' if en else '提及品牌' }}</small><b>Northmill</b><small>{{ 'Sources' if en else '引用来源' }} · 3 ↗</small></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="dl-card mac-card" id="mac">
+      <div class="dl-copy">
+        <div class="dl-platform">{{ icon('mac') }} macOS · Apple Silicon {% if mac %}<span>v{{ mac.version }} · {{ (mac.files.dmg.size/1000000)|round(1) }} MB</span>{% endif %}</div>
+        <h2>GEOPulse Desktop</h2>
+        <p>{{ 'Schedule checks by brand, retry missed questions and compare runs before exporting a local report.' if en else '按品牌预约巡检，补采未回答的问题。对照不同轮次的结果，人工复核后导出本地报告。' }}</p>
+        <div class="dl-actions">
+          {% if mac %}<a class="btn btn-dark" href="/downloads/geopulse-mac.dmg?version={{ mac.version }}">{{ icon('download') }}{{ 'Download for Mac' if en else '下载 Mac 版' }} · DMG</a>
+          {% else %}<button class="btn" disabled>{{ 'Mac download unavailable' if en else 'Mac 版暂不可下载' }}</button>{% endif %}
+          <button class="btn" disabled>{{ icon('windows') }} Windows · {{ 'Unavailable' if en else '暂未开放' }}</button>
+        </div>
+      </div>
+      <div aria-hidden="true" class="dl-art desktop-art">
+        <div class="dl-window">
+          <div class="dl-bar"><i></i><i></i><i></i>GEOPulse Desktop</div>
+          <div class="desktop-body">
+            <div><strong>Northmill</strong><b>{{ 'Overview' if en else '项目概览' }}</b>{{ 'Questions' if en else '测试问题库' }}<br>{{ 'Reports' if en else '巡检报告' }}</div>
+            <div><strong>{{ 'Brand mentions' if en else '品牌提及趋势' }}</strong>
+              <svg viewBox="0 0 240 66" fill="none"><path stroke="#e2e8f0" d="M0 10H240M0 35H240M0 60H240"/><path stroke="#9cb6d6" stroke-width="2" d="M0 57L40 50 80 53 120 34 160 41 200 33 240 29"/><path stroke="#2563eb" stroke-width="3" d="M0 46L40 27 80 39 120 18 160 29 200 12 240 4"/></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <p class="dl-note"><span class="dl-preview-label">{{ 'Illustrative previews. ' if en else '上图为功能示意。' }}</span>{{ 'On Windows or an Intel Mac, use the extension. Desktop cloud features require an invitation.' if en else 'Windows 和 Intel 芯片 Mac 用户可使用浏览器插件。桌面端云功能需另行邀请。' }}</p>
+  <section class="dl-compare" id="compare">
+    <h2>{{ 'Which tool fits your workflow?' if en else '插件和桌面版怎么选？' }}</h2>
+    <table>
+      <thead><tr><th scope="col">{{ 'Task' if en else '使用场景' }}</th><th scope="col">{{ 'Extension' if en else '浏览器插件' }}</th><th scope="col">{{ 'Mac app' if en else 'Mac 桌面版' }}</th></tr></thead>
+      <tbody>
+      {% for zh, english in [
+        (('适合谁','想快速验证几个顾客问题的个人或运营人员','需要定期复测、交付品牌报告的运营团队'),('Best for','Quick checks of customer questions','Recurring brand reviews and client reports')),
+        (('平台登录','沿用 Chrome 或 Edge 中的登录状态','在应用内分别登录，独立保存各账号的会话'),('AI accounts','Reuse your Chrome or Edge sign-ins','Sign in inside the app with separate sessions per account')),
+        (('定时巡检','浏览器运行时可按间隔自动巡检','按项目预约，支持在原批次补采缺项'),('Scheduling','Run at intervals while the browser is open','Schedule by project and retry missing answers in the same run')),
+        (('复核与导出','回看回答、检查引用，导出 CSV','人工复核、跨轮对照，导出 HTML 报告和 CSV'),('Review and export','Review answers and citations, export CSV','Review across runs, export HTML reports and CSV')),
+        (('数据与同步','本地可用，绑定云空间后可同步巡检快照','项目默认保存在本机，受邀账号可按项目选择同步范围'),('Storage','Work locally or connect a cloud workspace to sync snapshots','Local by default. Invited users choose which project data to sync'))
+      ] %}
+      {% set row = english if en else zh %}
+      <tr><th scope="row">{{ row[0] }}</th><td>{{ row[1] }}</td><td>{{ row[2] }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="dl-help" id="install">
+    <h2>{{ 'After downloading' if en else '下载后怎么安装？' }}</h2>
+    <details open><summary>{{ 'Install the extension in Chrome or Edge' if en else '在 Chrome 或 Edge 中安装插件' }}</summary>
+      <p>{{ 'Unzip the file. Open chrome://extensions or edge://extensions, enable Developer mode, choose Load unpacked and select the unzipped folder.' if en else '先解压 ZIP。在地址栏打开 chrome://extensions 或 edge://extensions，开启「开发者模式」，点击「加载已解压的扩展程序」，选择解压后的文件夹。' }} <a href="{{ prefix }}/docs">{{ 'View guide' if en else '查看完整指南' }} →</a></p>
+    </details>
+    <details open><summary>{{ 'Install or update on Mac' if en else '在 Mac 上安装或更新桌面版' }}</summary>
+      <p>{{ 'Check Apple menu → About This Mac for an Apple M-series chip. Open the DMG, drag GEOPulse Desktop to Applications and launch it there. The app checks for updates on startup. To install an update, save your work and quit the app first.' if en else '在苹果菜单 →「关于本机」确认芯片为 Apple M 系列。打开 DMG，将 GEOPulse Desktop 拖入「应用程序」，再从那里启动。每次启动时应用会检查更新。替换旧版前请先保存工作并退出应用。' }}</p>
+    </details>
+    {% if mac %}<details><summary>{{ 'Verify the Mac installer' if en else '核对 Mac 安装包' }} · SHA-256</summary><p><code>{{ mac.files.dmg.sha256 }}</code></p></details>{% endif %}
+    <details><summary>{{ 'Do I need both tools?' if en else '必须同时安装两个工具吗？' }}</summary>
+      <p>{{ 'No. Each can run checks independently. To review synced results online, open your' if en else '不用。两者都能独立巡检。已有同步记录可直接进入' }} <a href="/app">{{ 'cloud workspace' if en else '云端工作台' }}</a>{{ '.' if en else '查看。' }}</p>
+    </details>
+  </section>
+</main>
+{% endblock %}
