@@ -38,6 +38,8 @@ interface AppState {
   projects: Project[]
   currentProjectId: string
   currentView: ViewId
+  hostedFeature: 'matrix' | 'review' | 'search'
+  openHosted: (feature: 'matrix' | 'review' | 'search') => void
 
   overview: OverviewData | null
   sourceGaps: SourceGapsData | null
@@ -102,7 +104,7 @@ interface AppState {
   setDrawerTab: (tab: 'answer' | 'sources' | 'raw') => void
   saveHumanAudit: (
     convId: string,
-    patch: { mode?: 'recommended' | 'mentioned' | 'misidentified' | 'missed'; auditNote?: string }
+    patch: { mode?: 'recommended' | 'mentioned' | 'misidentified' | 'missed' | 'revoke'; auditNote?: string; evidenceId?: number }
   ) => Promise<void>
   reEvaluateConv: (convId: string) => Promise<void>
   deleteConv: (convId: string) => Promise<void>
@@ -127,6 +129,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   projects: [],
   currentProjectId: '',
   currentView: 'overview',
+  hostedFeature: 'matrix',
+  openHosted: (hostedFeature) => set({ hostedFeature, currentView: 'hosted', mobileMenuOpen: false }),
 
   overview: null,
   sourceGaps: null,
@@ -328,7 +332,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setDrawerTab: (tab) => set({ activeDrawerTab: tab }),
 
   saveHumanAudit: async (convId, patch) => {
-    const updated = await window.geopulse.vault.saveHumanAudit(convId, patch)
+    const updated = await window.geopulse.vault.saveHumanAudit(convId, {...patch,evidenceId:get().activeConvDetail?.evidenceId})
     if (updated) {
       set({ activeConvDetail: updated })
       await get().refreshProjectData()
@@ -344,7 +348,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         await get().refreshProjectData()
         await get().refreshGlobalMeta()
         get().showToast(
-          res.evaluatedBy === 'llm' ? '已完成商业模型重新判读' : '未配置商业 API Key，已使用本地规则重算',
+          res.conversation.humanAudited ? '已更新自动判读，人工结论仍然生效' : res.evaluatedBy === 'llm' ? '已完成模型重新判读' : '已使用本地规则重算，请查看判读说明',
           'success'
         )
       }

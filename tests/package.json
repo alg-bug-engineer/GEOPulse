@@ -2,7 +2,9 @@
   "name": "brandcitelab-extension-tests",
   "private": true,
   "scripts": {
-    "test": "node stream-signals.cjs && node patrol-windows.cjs && node extension-updates.cjs && node extension-resilience.cjs"
+    "test": "node stream-signals.cjs && node patrol-windows.cjs && node extension-updates.cjs && node extension-resilience.cjs",
+    "test:pilot": "node desktop-pilot.cjs && ../server/.venv/bin/python -B ../server/tests/desktop_browser.py",
+    "test:updates": "node desktop-updates.cjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Pilot operations · BrandCiteLab</title>
+  <link rel="stylesheet" href="/static/assets/theme.css">
+  <link rel="stylesheet" href="/static/assets/console.css?v=7">
+  <link rel="stylesheet" href="/static/assets/pilot.css?v=2">
+</head>
+<body class="adm-body adm-shell">
+<header class="adm-topbar">
+  <a href="/admin/telemetry" class="adm-logo"><span class="adm-logo-mark">B</span> BrandCiteLab</a>
+  <div class="adm-top-right"><a href="/admin/telemetry" class="adm-top-link">Platform admin</a>
+    <a id="lang" class="adm-top-link" href="?lang=en">EN</a></div>
+</header>
+<main class="adm-main pilot">
+  <div class="adm-head">
+    <div><h1>Pilot operations</h1><p id="summary" role="status">Checking access…</p></div>
+    <button id="refresh" type="button" class="btn btn-outline" disabled>Refresh</button>
+  </div>
+  <section hidden id="operations">
+    <div id="controls"></div>
+    <div id="alerts"></div>
+    <form id="filter" role="search">
+      <input id="query" type="search" maxlength="180" placeholder="Email, workspace ID or user ID" aria-label="Find a workspace">
+      <button class="btn btn-primary">Search</button>
+      <button class="btn btn-outline" id="prev" type="button">Previous</button>
+      <button class="btn btn-outline" id="next" type="button">Next</button>
+    </form>
+    <div id="rows"></div>
+    <p class="muted">A retest is the second run for the same brand. Estimates cover recorded desktop jobs. Unpriced jobs are counted separately. Payments are shown in the original currency.</p>
+  </section>
+  <dialog id="support">
+    <div class="adm-head"><h2 id="subject"></h2><form method="dialog"><button class="btn btn-outline">Close</button></form></div>
+    <div id="details"></div>
+  </dialog>
+</main>
+<script src="/static/en/assets/api.js?v=487"></script>
+<script src="/static/assets/pilot.js?v=2"></script>
+</body>
+</html>

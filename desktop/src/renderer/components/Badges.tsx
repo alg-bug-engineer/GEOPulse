@@ -22,7 +22,7 @@ export const StatusBadge: React.FC<{
   if (conv.recommended) {
     return (
       <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10.5px] font-medium">
-        已推荐 · #{conv.recommendRank || 1}
+        已推荐{conv.recommendRank ? ' · #'+conv.recommendRank : ''}
       </span>
     )
   }

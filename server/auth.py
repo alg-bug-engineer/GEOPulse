@@ -8,8 +8,10 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import Depends, Header, HTTPException
 
+import credit_ledger
 from billing import sync_user_plan_state
 from db import get_conn
+from workspace_schema import ensure_workspace
 
 DISPOSABLE_DOMAINS = {
     "mailinator.com",
@@ -178,7 +180,7 @@ def _issue_session_for_user(conn, user_row, now: int) -> dict:
             "id": user_row["id"],
             "email": user_row["email"],
             "plan": plan,
-            "credits": user_row["credits"],
+            "credits": credit_ledger.balance(conn, user_row["id"], now)["available"],
             "planExpiresAt": expires_at,
             "isAdmin": is_admin_email(user_row["email"]),
             "authProvider": user_row["auth_provider"] or "email",
@@ -196,15 +198,13 @@ def _create_new_user(conn, email: str, client_ip: str, now: int, auth_provider: 
 
     conn.execute(
         "INSERT INTO users (email, plan, credits, created_at, signup_ip, google_sub, auth_provider) "
-        "VALUES (?, 'free', 5, ?, ?, ?, ?)",
+        "VALUES (?, 'free', 0, ?, ?, ?, ?)",
         (email, now, client_ip, google_sub, auth_provider),
     )
     user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-    conn.execute(
-        "INSERT INTO credit_logs (user_id, delta, reason, created_at) VALUES (?, ?, ?, ?)",
-        (user["id"], 5, "Welcome bonus (5 free cloud AI credits)", now),
-    )
-    return user
+    credit_ledger.grant(conn, user["id"], "trial", "welcome", 5, "Welcome bonus (5 free cloud AI credits)", now)
+    ensure_workspace(conn, user["id"], now)
+    return conn.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
 
 
 def verify_code_and_login(email: str, code: str, client_ip: str) -> dict:
@@ -378,6 +378,8 @@ def require_user(authorization: str | None = Header(default=None)) -> dict:
             raise HTTPException(status_code=401, detail="Session expired or invalid")
         plan, expires_at = sync_user_plan_state(conn, row["id"], now=now)
         user_dict = dict(row)
+        user_dict["balance"] = credit_ledger.balance(conn, row["id"], now)
+        user_dict["credits"] = user_dict["balance"]["available"]
         user_dict["plan"] = plan
         user_dict["plan_expires_at"] = expires_at
         user_dict["is_admin"] = is_admin_email(row["email"])

@@ -8,7 +8,10 @@ import { Archive } from './archive'
 import Database from 'better-sqlite3'
 import fs from 'fs'
 import path from 'path'
-import { DB_SCHEMA_SQL } from './schema'
+import { DB_SCHEMA_SQL, PATROL_SCHEMA_SQL } from './schema'
+import { PatrolStore } from './patrol'
+import { CLOUD_SCHEMA_SQL } from '../cloud/store'
+import { backupBeforeUpgrade, digestOf, EvidenceStore } from './evidence'
 import { computeOverviewMetrics, isProgressOnly, identityConflict, heuristicEvaluateAnswer } from '../../../../shared/metrics/four-dim-scorer.js'
 import {
   aggregateSourceChannels,
@@ -58,13 +61,46 @@ const sampleIds = "SELECT id FROM conversations WHERE (project_id='brandcitelab'
 export class VaultDatabase {
   public readonly db: Database.Database
   readonly archive: Archive
+  readonly patrol: PatrolStore
+  private readonly evidence: EvidenceStore
   public readonly dbPath: string
 
   constructor(dbPath: string) {
     this.dbPath = dbPath
     fs.mkdirSync(path.dirname(dbPath), { recursive: true })
     this.db = new Database(dbPath)
-    this.db.exec(DB_SCHEMA_SQL)
+    this.db.function('valid_answer',{deterministic:true},(answer:unknown)=>
+      Number(typeof answer==='string' && answer.trim()!=='' && !isProgressOnly(answer)))
+    this.patrol = new PatrolStore(this)
+    this.evidence = new EvidenceStore(this.db, c => this.assessmentProject(c))
+    try {
+      const version = Number(this.db.pragma('user_version',{simple:true}))
+      if (version>2) throw Error('请使用较新版桌面应用打开此数据库')
+      if (version<2) backupBeforeUpgrade(this.db,dbPath,version)
+      this.db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE')
+      this.db.exec(DB_SCHEMA_SQL)
+      this.db.exec(PATROL_SCHEMA_SQL)
+      this.prepareLegacySchema()
+      this.archive = new Archive(this.db)
+      this.db.exec(CLOUD_SCHEMA_SQL)
+      this.restoreHistory()
+      if (!version) {
+        for (const row of this.db.prepare('SELECT id FROM conversations').all() as {id:string}[]) {
+          const c=this.getConversationDetail(row.id)!
+          if (!c.evidenceId) this.evidence.record(c,c,true)
+        }
+      }
+      this.patrol.recover()
+      if (version<2) this.db.pragma('user_version = 2')
+      this.db.exec('COMMIT')
+    } catch (error) {
+      if (this.db.inTransaction) this.db.exec('ROLLBACK')
+      this.db.close()
+      throw error
+    }
+  }
+
+  private prepareLegacySchema() {
     this.db.exec(`CREATE TABLE IF NOT EXISTS draft_history(
       id INTEGER PRIMARY KEY, work TEXT NOT NULL REFERENCES work_items(id) ON DELETE CASCADE,
       field TEXT NOT NULL, body TEXT NOT NULL, label TEXT NOT NULL, created TEXT NOT NULL, basis TEXT NOT NULL);
@@ -77,7 +113,9 @@ export class VaultDatabase {
     if (!(this.db.pragma('table_info(conversations)') as {name:string}[]).some(c=>c.name==='search_summary')) {
       this.db.exec("ALTER TABLE conversations ADD COLUMN search_summary TEXT NOT NULL DEFAULT ''")
     }
-    this.archive = new Archive(this.db)
+  }
+
+  private restoreHistory() {
     if (!this.getKv('archive_v1', false)) {
       this.db.transaction(() => {
         for (const project of this.listProjects()) {
@@ -136,46 +174,42 @@ export class VaultDatabase {
   }
 
   private migrateFtsIfNeeded(): void {
-    try {
-      const row = this.db
-        .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='conversations_fts'")
-        .get() as { sql?: string } | undefined
-      if (row?.sql && !row.sql.toLowerCase().includes('trigram')) {
-        this.db.exec(`
-          DROP TABLE IF EXISTS conversations_fts;
-          CREATE VIRTUAL TABLE conversations_fts USING fts5(
-            conversation_id UNINDEXED,
-            project_id UNINDEXED,
-            platform,
-            prompt_text,
-            answer_markdown,
-            domains_text,
-            tokenize = 'trigram'
-          );
-        `)
-        const convs = this.db
-          .prepare('SELECT id, project_id, platform, prompt_text, answer_markdown FROM conversations')
-          .all() as Array<{
-          id: string
-          project_id: string
-          platform: string
-          prompt_text: string
-          answer_markdown: string
-        }>
-        const ins = this.db.prepare(
-          'INSERT INTO conversations_fts (conversation_id, project_id, platform, prompt_text, answer_markdown, domains_text) VALUES (?, ?, ?, ?, ?, ?)'
-        )
-        const getDomains = this.db.prepare('SELECT domain FROM citations WHERE conversation_id = ?')
-        const tx = this.db.transaction(() => {
-          for (const c of convs) {
-            const doms = (getDomains.all(c.id) as Array<{ domain: string }>).map((d) => d.domain).join(' ')
-            ins.run(c.id, c.project_id, c.platform, c.prompt_text, c.answer_markdown, doms)
-          }
-        })
-        tx()
-      }
-    } catch {
-      // ignore migration edge errors on brand new DB
+    const row = this.db
+      .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='conversations_fts'")
+      .get() as { sql?: string } | undefined
+    if (row?.sql && !row.sql.toLowerCase().includes('trigram')) {
+      this.db.exec(`
+        DROP TABLE IF EXISTS conversations_fts;
+        CREATE VIRTUAL TABLE conversations_fts USING fts5(
+          conversation_id UNINDEXED,
+          project_id UNINDEXED,
+          platform,
+          prompt_text,
+          answer_markdown,
+          domains_text,
+          tokenize = 'trigram'
+        );
+      `)
+      const convs = this.db
+        .prepare('SELECT id, project_id, platform, prompt_text, answer_markdown FROM conversations')
+        .all() as Array<{
+        id: string
+        project_id: string
+        platform: string
+        prompt_text: string
+        answer_markdown: string
+      }>
+      const ins = this.db.prepare(
+        'INSERT INTO conversations_fts (conversation_id, project_id, platform, prompt_text, answer_markdown, domains_text) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      const getDomains = this.db.prepare('SELECT domain FROM citations WHERE conversation_id = ?')
+      const tx = this.db.transaction(() => {
+        for (const c of convs) {
+          const doms = (getDomains.all(c.id) as Array<{ domain: string }>).map((d) => d.domain).join(' ')
+          ins.run(c.id, c.project_id, c.platform, c.prompt_text, c.answer_markdown, doms)
+        }
+      })
+      tx()
     }
   }
 
@@ -313,7 +347,7 @@ export class VaultDatabase {
 
   upsertProject(proj: Partial<Project> & { name: string }): Project {
     const now = new Date().toISOString()
-    const id = proj.id || `proj_${Date.now()}`
+    const id = proj.id || 'proj_'+randomUUID()
     const existing = this.getProject(id)
     const merged: Project = {
       id,
@@ -385,6 +419,7 @@ export class VaultDatabase {
     const tx = this.db.transaction(() => {
       this.db.prepare('DELETE FROM conversations_fts WHERE project_id = ?').run(projectId)
       this.db.prepare('DELETE FROM citations WHERE project_id = ?').run(projectId)
+      this.db.prepare('DELETE FROM hosted_requests WHERE project = ?').run(projectId)
       this.db.prepare('DELETE FROM activity WHERE project = ?').run(projectId)
       this.db.prepare('DELETE FROM conversations WHERE project_id = ?').run(projectId)
       this.db.prepare('DELETE FROM batches WHERE project_id = ?').run(projectId)
@@ -430,17 +465,24 @@ export class VaultDatabase {
       project,
       prompts: this.listPrompts(id),
       batches: this.listBatches(id),
-      conversations: this.queryConversations({ projectId: id }),
-      workItems: this.listWorkItems(id)
+      conversations: this.queryConversations({ projectId: id }).map(c => ({
+        ...c, evidenceHistory: this.evidence.history(c.id)
+      })),
+      workItems: this.listWorkItems(id),
+      draftHistory: this.db.prepare('SELECT * FROM draft_history WHERE work IN (SELECT id FROM work_items WHERE project_id=?) ORDER BY id').all(id)
     }
   }
 
   importProjectBundle(bundle: Record<string, unknown>): Project {
+    return this.db.transaction(()=>this.importCopy(bundle))()
+  }
+
+  private importCopy(bundle: Record<string, unknown>): Project {
     const projRaw = bundle.project as Project
     if (!projRaw || !projRaw.name) {
       throw new Error('无效的项目包格式')
     }
-    const newProjId = this.getProject(projRaw.id) ? `${projRaw.id}_${Date.now()}` : projRaw.id
+    const newProjId = 'proj_'+randomUUID()
     const saved = this.upsertProject({ ...projRaw, id: newProjId })
 
     const promptIdMap = new Map<string, string>()
@@ -468,7 +510,7 @@ export class VaultDatabase {
           nbid,
           saved.id,
           b.cycleNumber || idx + 1,
-          b.status || 'completed',
+          ['running','paused','queued'].includes(b.status) ? 'partial' : b.status || 'completed',
           b.totalTasks || 0,
           b.completedTasks || 0,
           b.failedTasks || 0,
@@ -478,28 +520,16 @@ export class VaultDatabase {
         )
       })
 
-      const convs = Array.isArray(bundle.conversations) ? (bundle.conversations as Conversation[]) : []
+      const convs = Array.isArray(bundle.conversations)
+        ? bundle.conversations as (Conversation & { evidenceHistory?: unknown })[] : []
       for (let i = 0; i < convs.length; i++) {
-        const c = convs[i]
+        const { evidenceHistory, ...c } = convs[i]
         const ncid = `${saved.id}_c_${i}_${Date.now()}`
         const mappedBatchId =
           (c.batchId && batchIdMap.get(c.batchId)) ||
           [...batchIdMap.values()][0] ||
           this.createBatch(saved.id, 1, false).id
         const mappedPromptId = c.promptId ? promptIdMap.get(c.promptId) || null : null
-        const citeItems = (c.citations || []).map((ct) => ({
-          conversationId: ncid,
-          projectId: saved.id,
-          platform: c.platform,
-          citeType: ct.citeType,
-          title: ct.title,
-          url: ct.url,
-          domain: ct.domain,
-          channelCategory: ct.channelCategory,
-          contentFormat: ct.contentFormat,
-          mentionsBrand: ct.mentionsBrand,
-          mentionsComp: ct.mentionsComp || []
-        }))
         this.saveConversationResult(
           {
             ...c,
@@ -509,18 +539,25 @@ export class VaultDatabase {
             promptId: mappedPromptId,
             accountId: null
           },
-          citeItems
+          c.citations || [],
+          undefined,
+          evidenceHistory
         )
       }
 
       const workItems = Array.isArray(bundle.workItems) ? (bundle.workItems as WorkItem[]) : []
+      const history=Array.isArray(bundle.draftHistory) ? bundle.draftHistory : []
       for (const w of workItems) {
-        this.upsertWorkItem({
+        const copy=this.upsertWorkItem({
           ...w,
           id: `${saved.id}_w_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           projectId: saved.id,
           batchId: w.batchId ? batchIdMap.get(w.batchId) || null : null
         })
+        for (const row of history.filter(row=>row.work===w.id)) {
+          this.db.prepare('INSERT INTO draft_history(work,field,body,label,created,basis) VALUES (?,?,?,?,?,?)')
+            .run(copy.id,row.field,row.body,row.label,row.created,row.basis)
+        }
       }
     })
     tx()
@@ -592,8 +629,8 @@ export class VaultDatabase {
         `SELECT account_id,
                 COUNT(*) AS total,
                 SUM(CASE WHEN capture_method IN ('sse+dom_merged', 'cdp_sse') THEN 1 ELSE 0 END) AS sse_cnt
-         FROM conversations
-         WHERE account_id IS NOT NULL AND status = 'success'
+         FROM effective_conversations
+         WHERE account_id IS NOT NULL AND status = 'success' AND valid_answer(answer_markdown)
          GROUP BY account_id`
       )
       .all() as Array<{ account_id: string; total: number; sse_cnt: number }>
@@ -685,21 +722,26 @@ export class VaultDatabase {
 
     const statStmt = this.db.prepare(`
       SELECT platform, platform_key,
-             COUNT(*) AS total,
-             SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success_cnt,
-             SUM(CASE WHEN status != 'success' THEN 1 ELSE 0 END) AS fail_cnt
-      FROM conversations
+             COUNT(*) AS total, SUM(ambiguous_legacy) AS ambiguous,
+             SUM(CASE WHEN status = 'success' AND valid_answer(answer_markdown) THEN 1 ELSE 0 END) AS success_cnt,
+             SUM(CASE WHEN status != 'success' OR NOT valid_answer(answer_markdown) THEN 1 ELSE 0 END) AS fail_cnt
+      FROM effective_conversations
       WHERE batch_id = ?
       GROUP BY platform, platform_key
     `)
 
+    const planned=this.db.prepare(`SELECT platform,platform_key, COUNT(*) total,
+      SUM(status='done') success_cnt, SUM(status='failed') fail_cnt, SUM(status='uncertain') uncertain
+      FROM patrol_tasks WHERE batch_id=? GROUP BY platform,platform_key`)
     return rows.map((r) => {
-      const pRows = statStmt.all(String(r.id)) as Array<{
+      const tasks=planned.all(r.id) as {uncertain:number}[]
+      const pRows = (tasks.length ? tasks : statStmt.all(String(r.id))) as Array<{
         platform: string
         platform_key: string
         total: number
         success_cnt: number
         fail_cnt: number
+        ambiguous?: number
       }>
       const platformStats: BatchPlatformStat[] = pRows.map((pr) => ({
         platform: pr.platform,
@@ -715,8 +757,12 @@ export class VaultDatabase {
         cycleNumber: Number(r.cycle_number),
         status: String(r.status) as Batch['status'],
         totalTasks: Number(r.total_tasks),
-        completedTasks: Number(r.completed_tasks),
-        failedTasks: Number(r.failed_tasks),
+        completedTasks: platformStats.reduce((sum,p)=>sum+p.success,0),
+        failedTasks: platformStats.reduce((sum,p)=>sum+p.failed,0),
+        recoverable: tasks.length>0 && r.status!=='aborted' && platformStats.some(p=>p.success<p.total),
+        legacy: !tasks.length,
+        ambiguousLegacy: pRows.some(pr => Boolean(pr.ambiguous)),
+        uncertainTasks: tasks.reduce((sum,t)=>sum+t.uncertain,0),
         autoAnalyze: Boolean(r.auto_analyze),
         startedAt: String(r.started_at),
         finishedAt: r.finished_at ? String(r.finished_at) : null,
@@ -728,7 +774,7 @@ export class VaultDatabase {
   createBatch(projectId: string, totalTasks: number, autoAnalyze: boolean): Batch {
     const existing = this.listBatches(projectId)
     const cycleNumber = existing.length ? Math.max(...existing.map((b) => b.cycleNumber)) + 1 : 1
-    const id = `batch_${projectId}_${Date.now()}`
+    const id = `batch_${projectId}_${randomUUID()}`
     const now = new Date().toISOString()
     this.db
       .prepare(
@@ -743,17 +789,19 @@ export class VaultDatabase {
     batchId: string,
     patch: Partial<Pick<Batch, 'status' | 'completedTasks' | 'failedTasks' | 'finishedAt'>>
   ): void {
-    const row = this.db.prepare('SELECT * FROM batches WHERE id = ?').get(batchId) as Record<string, unknown> | undefined
-    if (!row) return
-    this.db
-      .prepare('UPDATE batches SET status = ?, completed_tasks = ?, failed_tasks = ?, finished_at = ? WHERE id = ?')
-      .run(
-        patch.status ?? row.status,
-        patch.completedTasks ?? row.completed_tasks,
-        patch.failedTasks ?? row.failed_tasks,
-        patch.finishedAt !== undefined ? patch.finishedAt : row.finished_at,
-        batchId
-      )
+    this.db.transaction(()=>{
+      const row=this.db.prepare('SELECT * FROM batches WHERE id=?').get(batchId) as Record<string,unknown> | undefined
+      if (!row || row.status==='aborted') return
+      if (patch.status==='aborted') this.patrol.cancel(batchId)
+      this.db.prepare('UPDATE batches SET status=?, completed_tasks=?, failed_tasks=?, finished_at=? WHERE id=?')
+        .run(
+          patch.status ?? row.status,
+          patch.completedTasks ?? row.completed_tasks,
+          patch.failedTasks ?? row.failed_tasks,
+          patch.finishedAt !== undefined ? patch.finishedAt : row.finished_at,
+          batchId
+        )
+    })()
   }
 
   // ==================== Conversations & Citations ====================
@@ -793,13 +841,21 @@ export class VaultDatabase {
     if (includeCitations) {
       conv.citations = this.listCitationsByConversation(conv.id)
     }
+    const brand=safeJsonParse<Project|null>(r.frozen_brand,null) || this.getProject(conv.projectId)
+    if (r.task_slot!=null) conv.taskSlot=Number(r.task_slot)
+    conv.historicalAttempt=!!r.historical_attempt
+    this.evidence.decorate(conv,brand)
+    if (r.ambiguous_legacy) {
+      conv.ambiguousLegacy=true
+      if (!conv.humanAudited) conv.needsReview=true
+    }
     // Apply evidence checks on read, preserving the stored answer and manual reviews.
-    if (conv.status === 'success' && !conv.humanAudited) {
-      if (isProgressOnly(conv.answerMarkdown)) {
+    if (conv.status === 'success') {
+      if (!conv.answerMarkdown.trim() || isProgressOnly(conv.answerMarkdown)) {
         conv.status = 'failed'
         conv.errorCode = 'INCOMPLETE_ANSWER'
         conv.lossReason = '只收到搜索进度，未收到最终回答，请重新检测'
-      } else if (conv.mentioned && identityConflict(conv.answerMarkdown, this.getProject(conv.projectId))) {
+      } else if (!conv.humanAudited && conv.mentioned && identityConflict(conv.answerMarkdown, brand)) {
         conv.misidentified = true
         conv.recommended = false
         conv.recommendRank = 0
@@ -832,7 +888,7 @@ export class VaultDatabase {
 
   listCitationsByProject(projectId: string): CitationItem[] {
     const rows = this.db
-      .prepare(`SELECT * FROM citations WHERE project_id = ? AND conversation_id NOT IN (${sampleIds}) ORDER BY id ASC`)
+      .prepare(`SELECT * FROM citations WHERE project_id = ? AND conversation_id IN (SELECT id FROM effective_conversations WHERE status='success' AND valid_answer(answer_markdown)) AND conversation_id NOT IN (${sampleIds}) ORDER BY id ASC`)
       .all(projectId) as Record<string, unknown>[]
     return rows.map((r) => ({
       id: Number(r.id),
@@ -856,16 +912,17 @@ export class VaultDatabase {
     platform?: string
     status?: string
     search?: string
+    includeHistory?: boolean
   }): Conversation[] {
     const rows = this.db
       .prepare(
         `SELECT c.*, a.display_name AS account_name
-         FROM conversations c
+         FROM ${filter.includeHistory ? '(SELECT raw.*,e.task_slot,e.frozen_brand,e.ambiguous_legacy,e.id IS NULL historical_attempt FROM conversations raw LEFT JOIN effective_conversations e ON e.id=raw.id)' : 'effective_conversations'} c
          LEFT JOIN accounts a ON c.account_id = a.id
-         WHERE c.project_id = ? AND c.id NOT IN (${sampleIds})
+         WHERE c.project_id = ? AND c.id NOT IN (${sampleIds}) AND (? IS NULL OR c.batch_id=?)
          ORDER BY c.captured_at DESC`
       )
-      .all(filter.projectId) as Record<string, unknown>[]
+      .all(filter.projectId,filter.batchId || null,filter.batchId || null) as Record<string, unknown>[]
 
     const convs = rows.map((r) => this.mapConversation(r, true))
     const kw = (filter.search || '').trim().toLowerCase()
@@ -875,6 +932,11 @@ export class VaultDatabase {
       if (filter.platform && filter.platform.toLowerCase() !== 'all' && c.platform !== filter.platform) return false
       const st = (filter.status || '').toLowerCase()
       if (st && st !== 'all') {
+        if (st === 'pending' && (!c.needsReview || c.status!=='success')) return false
+        if (st === 'legacy' && !c.ambiguousLegacy) return false
+        if (st === 'natural' && (c.status!=='success' || c.namedPrompt || c.stage==='视频' || !c.mentioned || c.misidentified)) return false
+        if (st === 'blind_recommended' && (c.status!=='success' || c.namedPrompt || c.stage==='视频' || !c.recommended || c.misidentified)) return false
+        if (st === 'confused' && (c.status!=='success' || !c.namedPrompt || !c.misidentified)) return false
         if (st === 'failed' && c.status === 'success') return false
         if (st === 'recommended' && (c.status !== 'success' || !c.recommended || c.misidentified)) return false
         if (st === 'mentioned' && (c.status !== 'success' || !c.mentioned || c.misidentified)) return false
@@ -909,39 +971,74 @@ export class VaultDatabase {
             .all(projectId, tokens.join(' ')) as Array<{ conversation_id: string }>
           if (ids.length > 0) {
             const idSet = new Set(ids.map((r) => r.conversation_id))
-            return this.queryConversations({ projectId }).filter((c) => idSet.has(c.id))
+            return this.queryConversations({ projectId, includeHistory:true }).filter((c) => idSet.has(c.id))
           }
         }
       } catch {
         // Fallback to substring search
       }
     }
-    return this.queryConversations({ projectId, search: kw }).slice(0, 25)
+    return this.queryConversations({ projectId, search: kw, includeHistory:true }).slice(0, 25)
   }
 
   getConversationDetail(convId: string): Conversation | null {
     const row = this.db
       .prepare(
-        `SELECT c.*, a.display_name AS account_name
-         FROM conversations c
+        `SELECT c.*,e.task_slot,e.frozen_brand,e.ambiguous_legacy,e.id IS NULL historical_attempt,a.display_name AS account_name
+         FROM conversations c LEFT JOIN effective_conversations e ON e.id=c.id
          LEFT JOIN accounts a ON c.account_id = a.id
          WHERE c.id = ?`
       )
       .get(convId) as Record<string, unknown> | undefined
-    return row ? this.mapConversation(row, true) : null
+    if (!row) return null
+    const c=this.mapConversation(row,true)
+    if ((c.evidenceRevision || 0)>1) c.pastNotes=this.evidence.pastNotes(convId,c.evidenceId!)
+    return c
   }
 
   saveConversationResult(
     conv: Omit<Conversation, 'accountName' | 'citations'>,
-    citations: Omit<CitationItem, 'id'>[]
+    citations: Omit<CitationItem, 'id'>[],
+    attemptId?: string,
+    importedHistory?: unknown
   ): Conversation {
     const tx = this.db.transaction(() => {
+      const prior=this.getConversationDetail(conv.id)
+      if (importedHistory !== undefined && (prior || attemptId)) throw Error('只能向新副本导入证据历史')
+      if (prior && (attemptId || prior.batchId!==conv.batchId || prior.projectId!==conv.projectId || prior.historicalAttempt))
+        throw Error('回答不属于当前任务')
+      if (prior && this.evidence.latest(conv.id)?.digest===digestOf(conv,citations)) {
+        this.saveMachineAssessment(conv.id,conv,prior.evidenceId)
+        return
+      }
+      if (prior) {
+        // An existing effective answer may gain a new evidence revision. A late
+        // failure must never be able to replace a successful attempt.
+        if (prior.status==='success' && (conv.status!=='success' || !conv.answerMarkdown.trim() || isProgressOnly(conv.answerMarkdown)))
+          throw Error('不能以失败记录替换有效回答')
+        if (conv.humanAudited) {
+          // A full row copied from the drawer still carries the old human verdict.
+          const fresh = heuristicEvaluateAnswer(conv.answerMarkdown, this.assessmentProject(prior), citations)
+          conv = { ...conv, ...fresh, assessmentSource: 'rule', assessmentVersion: 'rule-v1', fallbackReason: '' }
+        }
+        conv={...conv,humanAudited:false,auditNote:''}
+      } else if (!attemptId && this.db.prepare('SELECT 1 FROM patrol_plans WHERE batch_id=?').get(conv.batchId)) {
+        throw Error('未关联巡检尝试，无法保存回答')
+      }
+      if (conv.status==='success' && (!conv.answerMarkdown.trim() || isProgressOnly(conv.answerMarkdown)))
+        conv={...conv,status:'failed',errorCode:'INCOMPLETE_ANSWER'}
+      if (attemptId) {
+        if (!this.db.prepare('SELECT 1 FROM prompts WHERE id=? AND project_id=?').get(conv.promptId,conv.projectId)) conv.promptId=null
+        if (!this.db.prepare('SELECT 1 FROM accounts WHERE id=?').get(conv.accountId)) conv.accountId=null
+      }
       this.db
         .prepare(
           `INSERT INTO conversations (id, project_id, batch_id, prompt_id, account_id, platform, platform_key, stage, prompt_text, status, error_code, capture_method, conversation_url, answer_markdown, thinking_text, fanout_queries_json, search_summary, raw_sse_excerpt, mentioned, recommended, misidentified, cited_brand, recommend_rank, competitors_json, loss_reason, entity_tags_json, human_audited, audit_note, captured_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              search_summary = excluded.search_summary,
+             prompt_text = excluded.prompt_text,
+             human_audited = 0, audit_note = '',
              status = excluded.status,
              error_code = excluded.error_code,
              capture_method = excluded.capture_method,
@@ -991,27 +1088,29 @@ export class VaultDatabase {
           conv.capturedAt
         )
 
-      this.db.prepare('DELETE FROM citations WHERE conversation_id = ?').run(conv.id)
+      const clearCites = this.db.prepare('DELETE FROM citations WHERE conversation_id = ?')
       const insCite = this.db.prepare(`
         INSERT INTO citations (conversation_id, project_id, platform, cite_type, title, url, domain, channel_category, content_format, mentions_brand, mentions_comp_json)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
-      const domains: string[] = []
-      for (const ct of citations) {
-        insCite.run(
-          conv.id,
-          conv.projectId,
-          conv.platform,
-          ct.citeType,
-          ct.title,
-          ct.url,
-          ct.domain,
-          ct.channelCategory,
-          ct.contentFormat,
-          ct.mentionsBrand ? 1 : 0,
-          JSON.stringify(ct.mentionsComp || [])
-        )
-        domains.push(ct.domain)
+      const replaceSources = (sources: Omit<CitationItem,'id'>[]) => {
+        clearCites.run(conv.id)
+        for (const ct of sources) {
+          insCite.run(
+            conv.id,
+            conv.projectId,
+            conv.platform,
+            ct.citeType,
+            ct.title,
+            ct.url,
+            ct.domain,
+            ct.channelCategory,
+            ct.contentFormat,
+            ct.mentionsBrand ? 1 : 0,
+            JSON.stringify(ct.mentionsComp || [])
+          )
+        }
+        return this.listCitationsByConversation(conv.id)
       }
 
       this.db.prepare('DELETE FROM conversations_fts WHERE conversation_id = ?').run(conv.id)
@@ -1020,66 +1119,97 @@ export class VaultDatabase {
           `INSERT INTO conversations_fts (conversation_id, project_id, platform, prompt_text, answer_markdown, domains_text)
            VALUES (?, ?, ?, ?, ?, ?)`
         )
-        .run(conv.id, conv.projectId, conv.platform, conv.promptText, conv.answerMarkdown, domains.join(' '))
+        .run(conv.id, conv.projectId, conv.platform, conv.promptText, conv.answerMarkdown, citations.map(c=>c.domain).join(' '))
+      if (attemptId) this.patrol.finish(attemptId,conv)
+      // Read the new raw row, never project the previous evidence's decision onto it.
+      const raw={...conv,accountName:'',citations}
+      if (importedHistory !== undefined) this.evidence.restore(raw,importedHistory,replaceSources)
+      else this.evidence.record({...raw,citations:replaceSources(citations)},conv)
     })
     tx()
     return this.getConversationDetail(conv.id)!
   }
 
+  assessmentProject(c:Conversation) {
+    const frozen=this.db.prepare('SELECT project_json FROM patrol_plans WHERE batch_id=?').pluck().get(c.batchId)
+    return safeJsonParse<Project|null>(frozen,null) || this.getProject(c.projectId)
+  }
+
+  saveMachineAssessment(convId:string,result:Partial<Conversation>,evidenceId?:number):Conversation {
+    return this.db.transaction(()=>{
+      const c=this.getConversationDetail(convId)
+      if (!c?.evidenceId || (evidenceId!==undefined && evidenceId!==c.evidenceId) || c.historicalAttempt)
+        throw Error('证据已变化或删除，请重新打开问答')
+      this.evidence.machine(c,c.evidenceId,result)
+      return this.getConversationDetail(convId)!
+    })()
+  }
+
   saveHumanAudit(
     convId: string,
-    patch: { mode?: 'recommended' | 'mentioned' | 'misidentified' | 'missed'; auditNote?: string }
+    patch: { mode?: 'recommended' | 'mentioned' | 'misidentified' | 'missed' | 'revoke'; auditNote?: string; evidenceId?:number }
   ): Conversation | null {
-    const existing = this.getConversationDetail(convId)
-    if (!existing) return null
-    let mentioned = existing.mentioned
-    let recommended = existing.recommended
-    let misidentified = existing.misidentified
-    let recommendRank = existing.recommendRank
+    return this.db.transaction(()=>{
+      const existing = this.getConversationDetail(convId)
+      if (!existing?.evidenceId) return null
+      if (existing.status!=='success' && patch.mode) throw Error('请先补采有效回答')
+      if (existing.historicalAttempt || (patch.evidenceId!==undefined && existing.evidenceId!==patch.evidenceId))
+        throw Error('证据已变化，请重新打开问答')
+      if (!patch.mode) {
+        const auditNote=patch.auditNote ?? existing.auditNote
+        this.db.prepare('UPDATE conversations SET audit_note=? WHERE id=?').run(auditNote,convId)
+        this.evidence.append(existing.evidenceId,'note',{auditNote})
+        return this.getConversationDetail(convId)
+      }
+      if (patch.mode==='revoke') {
+        if (!existing.humanAudited) return existing
+        if (!existing.machineAssessment) {
+          const fallback=heuristicEvaluateAnswer(existing.answerMarkdown,this.assessmentProject(existing),existing.citations)
+          this.evidence.machine(existing,existing.evidenceId,{...fallback,assessmentSource:'rule'})
+        }
+        this.evidence.append(existing.evidenceId,'revoke',{humanAudited:false})
+        this.db.prepare("UPDATE conversations SET human_audited=0, audit_note='' WHERE id=?").run(convId)
+        return this.getConversationDetail(convId)
+      }
+      if (!['recommended','mentioned','misidentified','missed'].includes(patch.mode)) throw Error('无效的复核结果')
+      const mentioned=patch.mode!=='missed'
+      const recommended=patch.mode==='recommended'
+      const misidentified=patch.mode==='misidentified'
+      const recommendRank=recommended ? existing.recommendRank : 0
 
-    if (patch.mode === 'recommended') {
-      mentioned = true
-      recommended = true
-      misidentified = false
-      recommendRank = recommendRank || 1
-    } else if (patch.mode === 'mentioned') {
-      mentioned = true
-      recommended = false
-      misidentified = false
-    } else if (patch.mode === 'misidentified') {
-      mentioned = true
-      recommended = false
-      misidentified = true
-      recommendRank = 0
-    } else if (patch.mode === 'missed') {
-      mentioned = false
-      recommended = false
-      misidentified = false
-      recommendRank = 0
-    }
-
-    this.db
-      .prepare(
-        `UPDATE conversations
-         SET mentioned = ?, recommended = ?, misidentified = ?, recommend_rank = ?, human_audited = 1, audit_note = ?
-         WHERE id = ?`
-      )
-      .run(
-        mentioned ? 1 : 0,
-        recommended ? 1 : 0,
-        misidentified ? 1 : 0,
-        recommendRank,
-        patch.auditNote !== undefined ? patch.auditNote : existing.auditNote,
-        convId
-      )
-    return this.getConversationDetail(convId)
+      this.db
+        .prepare(
+          `UPDATE conversations
+           SET mentioned = ?, recommended = ?, misidentified = ?, recommend_rank = ?, human_audited = 1, audit_note = ?
+           WHERE id = ?`
+        )
+        .run(
+          mentioned ? 1 : 0,
+          recommended ? 1 : 0,
+          misidentified ? 1 : 0,
+          recommendRank,
+          patch.auditNote !== undefined ? patch.auditNote : existing.auditNote,
+          convId
+        )
+      this.evidence.append(existing.evidenceId,'human',this.evidence.human({...existing,mentioned,recommended,misidentified,
+        recommendRank,auditNote:patch.auditNote ?? existing.auditNote}))
+      return this.getConversationDetail(convId)
+    })()
   }
 
   deleteConversation(convId: string): { ok: boolean } {
     const tx = this.db.transaction(() => {
       this.db.prepare('DELETE FROM conversations_fts WHERE conversation_id = ?').run(convId)
       this.db.prepare('DELETE FROM activity WHERE conversation = ?').run(convId)
+      const c=this.getConversationDetail(convId)
+      this.db.prepare(`UPDATE patrol_tasks SET active_attempt_id=NULL,status='failed',error_code='DELETED'
+        WHERE active_attempt_id IN (SELECT id FROM patrol_attempts WHERE conversation_id=?)`).run(convId)
       this.db.prepare('DELETE FROM conversations WHERE id = ?').run(convId)
+      if (c) {
+        this.patrol.refresh(c.batchId)
+        this.db.prepare(`UPDATE batches SET status='partial' WHERE id=? AND status='completed'
+          AND completed_tasks<total_tasks`).run(c.batchId)
+      }
     })
     tx()
     return { ok: true }
@@ -1258,7 +1388,8 @@ export class VaultDatabase {
     }
     const low = topComp.toLowerCase()
     const total = valid.length
-    const compMentionConvs = valid.filter((c) =>
+    const blind=valid.filter(c=>!c.namedPrompt && c.stage!=='视频')
+    const compMentionConvs = blind.filter((c) =>
       (c.competitorsFound || []).some((x) => String(x).toLowerCase() === low)
     )
     const compLeadConvs = compMentionConvs.filter(c =>
@@ -1276,8 +1407,8 @@ export class VaultDatabase {
     )
 
     return {
-      mentionNum: Number(((compMentionConvs.length / total) * 100).toFixed(1)),
-      recommendNum: Number(((compLeadConvs.length / total) * 100).toFixed(1)),
+      mentionNum: blind.length ? Number(((compMentionConvs.length / blind.length) * 100).toFixed(1)) : null,
+      recommendNum: blind.length ? Number(((compLeadConvs.length / blind.length) * 100).toFixed(1)) : null,
       citeNum: Number(((compCiteConvs.size / total) * 100).toFixed(1))
     }
   }
@@ -1285,8 +1416,18 @@ export class VaultDatabase {
   getOverview(projectId: string, batchId?: string): OverviewData {
     const project = this.getProject(projectId)
     const allConvs = this.queryConversations({ projectId, batchId })
-    const allCites = this.listCitationsByProject(projectId)
-    const metrics = computeOverviewMetrics(allConvs)
+    const allCites = allConvs.flatMap(c=>c.status==='success' ? c.citations || [] : [])
+    const batches = this.listBatches(projectId).slice().reverse()
+    const planned=batches.filter(b=>!batchId || batchId===b.id).reduce((sum,b)=>sum+b.totalTasks,0)
+    const metrics = computeOverviewMetrics(allConvs,project,planned)
+    const held=this.db.prepare(`SELECT t.status, count(*) n FROM patrol_tasks t JOIN batches b ON b.id=t.batch_id
+      WHERE b.project_id=? AND (? IS NULL OR t.batch_id=?) AND t.status IN ('captcha','uncertain') GROUP BY t.status`)
+      .all(projectId,batchId || null,batchId || null) as {status:string;n:number}[]
+    for (const {status,n} of held) {
+      if (status==='captcha') metrics.monitoring.blocked+=n
+      else metrics.monitoring.uncertain+=n
+      metrics.monitoring.unexecuted=Math.max(0,metrics.monitoring.unexecuted-n)
+    }
     const validConvs = allConvs.filter((c) => c.status === 'success')
 
     const platforms = [...new Set(validConvs.map((c) => c.platform))]
@@ -1320,7 +1461,6 @@ export class VaultDatabase {
     })
 
     // 真实多周期趋势：仅按实际存在的 batches 聚合
-    const batches = this.listBatches(projectId).slice().reverse()
     const labels: string[] = []
     const mBrand: number[] = []
     const rBrand: number[] = []
@@ -1329,32 +1469,32 @@ export class VaultDatabase {
     for (const b of batches) {
       const bConvs = allConvs.filter((c) => c.batchId === b.id && c.status === 'success')
       if (bConvs.length === 0) continue
-      const bMetrics = computeOverviewMetrics(bConvs)
+      const bMetrics = computeOverviewMetrics(bConvs,project,b.totalTasks)
       for (const item of comparisons) {
         const r = this.computeCompetitorRates(bConvs, allCites, item.name)
-        item.series.mention.push(r.mentionNum ?? 0)
-        item.series.recommend.push(r.recommendNum ?? 0)
+        item.series.mention.push(r.mentionNum ?? NaN)
+        item.series.recommend.push(r.recommendNum ?? NaN)
         item.series.cite.push(r.citeNum ?? 0)
       }
       labels.push(`第${b.cycleNumber}轮`)
-      mBrand.push(Math.round(parseFloat(bMetrics.mentionRate) || 0))
-      rBrand.push(Math.round(parseFloat(bMetrics.recommendRate) || 0))
+      mBrand.push(Math.round(parseFloat(bMetrics.mentionRate)))
+      rBrand.push(Math.round(parseFloat(bMetrics.recommendRate)))
       cBrand.push(Math.round(parseFloat(bMetrics.citeRate) || 0))
     }
 
     const latest = batchId ? batches.find(b => b.id === batchId) : batches.at(-1)
     const current = validConvs.filter(c => c.batchId === latest?.id)
-    const terms = [project?.name, ...(project?.aliases || []), ...(project?.ownedDomains || [])]
-      .map(t => t?.trim().toLowerCase()).filter(Boolean)
-    const natural = current.filter(c => c.stage!=='视频' && !terms.some(t => c.promptText.toLowerCase().includes(t!)))
-    const named = current.filter(c => terms.some(t=>c.promptText.toLowerCase().includes(t!)))
+    const natural = current.filter(c => c.stage!=='视频' && !c.namedPrompt)
+    const named = current.filter(c => c.namedPrompt)
     const latestSummary = latest ? [
-      `第 ${latest.cycleNumber} 轮 · ${current.length}/${latest.totalTasks} 条有效回答`,
+      latest.ambiguousLegacy
+        ? `第 ${latest.cycleNumber} 轮 · ${current.length} 条有效回答，旧题位待核对`
+        : `第 ${latest.cycleNumber} 轮 · ${current.length}/${latest.totalTasks} 条有效回答`,
       natural.length ? `未点名时，${natural.filter(c => c.mentioned && !c.misidentified).length}/${natural.length} 条提及，${natural.filter(c => c.recommended && !c.misidentified).length}/${natural.length} 条推荐` : '暂无未点名问题',
       named.length ? `主动点名时，${named.filter(c => c.misidentified).length}/${named.length} 条疑似混淆` : '暂无点名问题'
     ].join(' · ') : ''
     const calcDelta = (series: number[]) =>
-      series.length >= 2 ? Number((series[series.length - 1] - series[series.length - 2]).toFixed(1)) : null
+      series.length >= 2 && series.slice(-2).every(Number.isFinite) ? Number((series[series.length - 1] - series[series.length - 2]).toFixed(1)) : null
 
     const deltas = {
       mentionPp: calcDelta(mBrand),
@@ -1367,7 +1507,7 @@ export class VaultDatabase {
         ? `项目「${project?.name || ''}」暂无有效采集记录。请先在「测试问题库」添加问题并在「平台账号」完成登录后启动检测。`
         : `历史汇总基于 ${metrics.total} 条有效问答（覆盖 ${platforms.length} 个平台）：${
             project?.name || '本品牌'
-          } 提及率（含点名） ${metrics.mentionRate}，实际推荐率 ${metrics.recommendRate}，信源引用率 ${metrics.citeRate}。${
+          } 未点名提及率 ${metrics.mentionRate}，未点名推荐率 ${metrics.recommendRate}，信源引用率 ${metrics.citeRate}。${
             metrics.misidCount > 0
               ? `检测到 ${metrics.misidCount} 条存在品牌实体混淆，建议优先处理消歧。`
               : metrics.lossCount > 0

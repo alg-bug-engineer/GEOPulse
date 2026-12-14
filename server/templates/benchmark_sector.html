@@ -1,35 +1,57 @@
 {% extends "base_public.html" %}
+{% block head_extra %}
+<style>
+  .sector-report.wrap { width: min(1040px, 100% - 32px); padding: clamp(24px, 5vw, 56px) 0; }
+  .sector-intro { margin-bottom: 20px; }
+  .sector-meta, .sector-sample { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 12.5px; }
+  .sector-meta { justify-content: space-between; }
+  .sector-meta .tag { white-space: normal; overflow-wrap: anywhere; }
+  .sector-intro h1 { font-size: clamp(22px, 3vw, 30px); margin: 16px 0 10px; line-height: 1.25; text-wrap: balance; }
+  .sector-intro p { margin: 0; max-width: 85ch; font-size: 14.5px; line-height: 1.65; }
+  .sector-sample { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
+  .sector-sample strong { color: var(--ink); }
+  .sector-results { align-items: start; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .sector-results .card { min-width: 0; overflow-wrap: anywhere; }
+  .sector-table { overflow-x: auto; }
+  .sector-table table { min-width: 350px; }
+  @media (max-width: 900px) {
+    .sector-results { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 540px) {
+    .sector-report .card { padding: 16px; }
+    .sector-meta, .sector-sample { flex-direction: column; align-items: flex-start; gap: 6px; }
+    .sector-table :is(th, td) { padding: 9px 5px; }
+    .sector-table table { min-width: 290px; }
+  }
+</style>
+{% endblock %}
 {% block content %}
-<main class="wrap section" style="max-width:1040px;">
+<main class="wrap section sector-report">
   <div style="margin-bottom:18px;">
     <a href="{{ '/en/benchmark' if lang == 'en' else '/benchmark' }}" class="muted" style="font-size:13px;">
       ← {{ 'Back to Public Benchmark Index' if lang == 'en' else '返回公开行业赛道观察总览' }}
     </a>
   </div>
 
-  <div class="card" style="margin-bottom:22px;">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
-      <div>
-        <span class="tag tag-primary">PUBLIC BENCHMARK · {{ sector.id | upper }}</span>
-        <h1 style="font-size:30px;margin:10px 0 8px;color:var(--ink);">
-          {{ sector.nameEn + ' · AI Search Citation Report' if lang == 'en' else sector.nameZh + ' · AI 搜索引用表现报告' }}
-        </h1>
-        <p class="muted" style="margin:0;max-width:760px;font-size:14.5px;">
-          {{ sector.summaryEn if lang == 'en' else sector.summaryZh }}
-        </p>
-      </div>
-      <div style="text-align:right;">
-        <div class="tag tag-muted mono">{{ "Updated:" if lang == "en" else "更新时间：" }} {{ sector.updatedAt }}</div>
-        <div class="muted" style="font-size:12px;margin-top:6px;">{{ sector.sampleSize }} {{ "prompts" if lang == "en" else "条提问" }} · {{ sector.engines | map('public_name', lang) | join(' / ') }}</div>
-      </div>
+  <header class="card sector-intro">
+    <div class="sector-meta">
+      <span class="tag tag-primary">{{ 'BENCHMARK EXAMPLE' if lang == 'en' else '行业数据示例' }} · {{ sector.id | upper }}</span>
+      <span class="muted">{{ 'Updated' if lang == 'en' else '更新于' }} <time datetime="{{ sector.updatedAt }}">{{ sector.updatedAt }}</time></span>
     </div>
-  </div>
+    <h1>{{ sector.nameEn + ' · AI Search Citation Report' if lang == 'en' else sector.nameZh + ' · AI 搜索引用表现报告' }}</h1>
+    <p class="muted">{{ sector.summaryEn if lang == 'en' else sector.summaryZh }}</p>
+    <div class="sector-sample muted">
+      <strong>{{ sector.sampleSize }} {{ 'prompts' if lang == 'en' else '条提问' }}</strong>
+      <span>{{ sector.engines | map('public_name', lang) | join(' / ') }}</span>
+    </div>
+  </header>
 
-  <div class="grid-2" style="grid-template-columns:1.3fr 1fr;align-items:start;">
+  <div class="grid-2 sector-results">
     <div class="card">
       <h2 style="margin:0 0 12px;font-size:18px;color:var(--ink);">
         {{ 'Brand Mention & Top-1 Recommendation Leaderboard' if lang == 'en' else '品牌 AI 提及率与首位推荐榜' }}
       </h2>
+      <div class="sector-table">
       <table class="data-table">
         <thead>
           <tr>
@@ -50,6 +72,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     </div>
 
     <div class="card">

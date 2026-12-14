@@ -5,15 +5,16 @@ directories:
   output: release
 files:
   - out/**/*
-  - resources/**/*
-extraResources:
-  - from: "."
-    to: "."
-    filter:
-      - ".env.local"
+  - resources/icon.png
+  - resources/adapter-public.pem
+  - "!{out,node_modules}/**/*.pem"
+  - "!**/.env*"
+  - "!**/*.{p12,pfx,p8,key,sqlite,sqlite3,db,log,map}"
+  - "!**/{.npmrc,.netrc,.git,credentials.json,service-account.json}"
 asarUnpack:
   - node_modules/better-sqlite3/**/*
 mac:
+  icon: resources/icon.png
   target:
     - target: dmg
       arch:

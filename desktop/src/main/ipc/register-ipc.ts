@@ -3,7 +3,11 @@ import {editorial} from '../../../../shared/metrics/editorial.js'
 import { tracedRequest } from '../traced-request'
 import { registerDiscovery } from './discovery'
 import { createScheduler } from '../capture/schedule'
-import { app, dialog, ipcMain, shell } from 'electron'
+import { DesktopCloud } from '../cloud/client'
+import { HostedJobs } from '../system/hosted'
+import type { HostedCommand } from '../../hosted-types'
+import type { CloudCommand } from '../../cloud-types'
+import { app, dialog, ipcMain, powerMonitor, shell } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import type { VaultDatabase } from '../db/database'
@@ -27,13 +31,35 @@ export function registerIpcHandlers(deps: {
   llmRouter: LlmRouter
   patrolEngine: PatrolEngine
   reportExporter: ReportExporter
-}): void {
+}): () => boolean {
   const { db, systemService, llmRouter, patrolEngine, reportExporter } = deps
+  const cloud = new DesktopCloud(db)
+  const hosted = new HostedJobs(db, cloud)
+  let requests = 0
+  async function track<T>(job: Promise<T>) {
+    requests++
+    try { return await job } finally { requests-- }
+  }
+  ipcMain.handle('hosted:invoke', (_e, cmd: HostedCommand) => track(hosted.invoke(cmd)))
+  app.prependOnceListener('before-quit', () => cloud.close())
+  const allowed = new Set<CloudCommand['type']>([
+    'state','refresh','code','login','browser','exchange','logout','bind','unbind',
+    'upload','retry','discard','resolve','deleteRun','workspace','exportFrozen'
+  ])
+  ipcMain.handle('cloud:invoke', (_e, cmd: CloudCommand) => {
+    if (!allowed.has(cmd?.type)) throw Error('未知的云空间操作')
+    return track(cloud.invoke(cmd))
+  })
 
   registerDiscovery(db)
   registerArticleReader(db)
   const scheduler = createScheduler(db, patrolEngine)
-  app.once('before-quit', scheduler.stop)
+  powerMonitor.on('resume', scheduler.wake)
+  app.once('before-quit', () => {
+    powerMonitor.off('resume', scheduler.wake)
+    scheduler.stop()
+  })
+  ipcMain.handle('schedule:resolve', (_, id, dueAt, run) => scheduler.resolve(id, dueAt, run === true))
   ipcMain.handle('schedule:get', (_, id) => scheduler.get(id))
   ipcMain.handle('schedule:set', (_, id, plan) => scheduler.set(id, plan))
   ipcMain.handle('prompts:guides', async () => {
@@ -62,7 +88,7 @@ export function registerIpcHandlers(deps: {
   ipcMain.handle('projects:list', () => db.listProjects())
   ipcMain.handle('projects:upsert', (_e, proj: Partial<Project> & { name: string }) => db.upsertProject(proj))
   ipcMain.handle('projects:delete', (_e, id: string) => patrolEngine.deleteProject(id))
-  ipcMain.handle('projects:clearHistory', (_e, id: string) => db.clearProjectHistory(id))
+  ipcMain.handle('projects:clearHistory', (_e, id: string) => scheduler.clearHistory(id))
   ipcMain.handle('projects:exportBundle', async (_e, id: string) => {
     const bundle = db.exportProjectBundle(id)
     if (!bundle) throw new Error('未找到项目')
@@ -98,12 +124,12 @@ export function registerIpcHandlers(deps: {
     async (_e, ctx: { projectId: string; industry: string; persona: string; sellingPoints: string }) => {
       const project = db.getProject(ctx.projectId)
       if (!project) throw new Error('未找到项目')
-      return llmRouter.generatePromptMatrix({
+      return track(llmRouter.generatePromptMatrix({
         project,
         industry: ctx.industry,
         persona: ctx.persona,
         sellingPoints: ctx.sellingPoints
-      })
+      }))
     }
   )
 
@@ -122,14 +148,16 @@ export function registerIpcHandlers(deps: {
     (_e, id: string, cfg: { displayName?: string; proxyUrl?: string; minDelayMs?: number; maxDelayMs?: number }) =>
       db.updateAccountProxy(id, cfg)
   )
-  ipcMain.handle('accounts:delete', (_e, id: string) => db.deleteAccount(id))
+  ipcMain.handle('accounts:delete', (_e, id: string) => patrolEngine.removeAccount(id))
 
   // ==================== patrol ====================
   ipcMain.handle('patrol:startBatch', (_e, opts: StartBatchOptions) => patrolEngine.startBatch(opts))
   ipcMain.handle('patrol:pause', () => patrolEngine.pause())
   ipcMain.handle('patrol:resume', () => patrolEngine.resume())
   ipcMain.handle('patrol:stop', () => patrolEngine.stop())
-  ipcMain.handle('patrol:retryMissing', () => patrolEngine.retryMissing())
+  ipcMain.handle('patrol:retryMissing', (_, batchId?: string, confirm?: boolean) => patrolEngine.retryMissing(batchId, confirm))
+  ipcMain.handle('patrol:interruptions', (_, batchId: string) => patrolEngine.interruptions(batchId))
+  ipcMain.handle('patrol:inspect', (_, batchId: string, taskId: string) => patrolEngine.inspect(batchId, taskId))
   ipcMain.handle('patrol:openCaptchaWindow', (_e, accountId: string) => patrolEngine.openCaptchaWindow(accountId))
   ipcMain.handle('patrol:confirmCaptchaSolved', (_e, accountId: string) => patrolEngine.confirmCaptchaSolved(accountId))
   ipcMain.handle('patrol:getProgress', () => patrolEngine.getLatestProgress())
@@ -139,33 +167,20 @@ export function registerIpcHandlers(deps: {
   ipcMain.handle('vault:searchFts', (_e, projectId: string, kw: string) => db.searchFts(projectId, kw))
   ipcMain.handle('vault:getDetail', (_e, convId: string) => db.getConversationDetail(convId))
   ipcMain.handle('vault:saveHumanAudit', (_e, convId: string, patch) => db.saveHumanAudit(convId, patch))
-  ipcMain.handle('vault:delete', (_e, convId: string) => db.deleteConversation(convId))
+  ipcMain.handle('vault:delete', (_e, convId: string) => patrolEngine.deleteConversation(convId))
   ipcMain.handle('vault:reEvaluate', async (_e, convId: string) => {
     const conv = db.getConversationDetail(convId)
     if (!conv) throw new Error('未找到问答记录')
-    const project = db.getProject(conv.projectId)
+    if (conv.status!=='success' || conv.historicalAttempt) throw Error('请选择生效的有效回答')
+    const project = db.assessmentProject(conv)
     if (!project) throw new Error('未找到项目')
-    const res = await llmRouter.evaluateConversation(
+    const res = await track(llmRouter.evaluateConversation(
       conv.answerMarkdown,
       conv.promptText,
       project,
       conv.citations || [], conv.id
-    )
-    const updated = db.saveConversationResult(
-      {
-        ...conv,
-        mentioned: res.mentioned,
-        recommended: res.recommended,
-        misidentified: res.misidentified,
-        citedBrand: res.citedBrand,
-        recommendRank: res.recommendRank,
-        competitorsFound: res.competitorsFound,
-        lossReason: res.lossReason,
-        entityTags: res.entityTags,
-        humanAudited: false
-      },
-      (conv.citations || []).map(({ id: _ignored, ...rest }) => rest)
-    )
+    ))
+    const updated = db.saveMachineAssessment(convId,res,conv.evidenceId)
     return { conversation: updated, evaluatedBy: res.evaluatedBy }
   })
 
@@ -185,7 +200,7 @@ export function registerIpcHandlers(deps: {
     const ids = new Set(request.ids)
     const rows = db.getSourceGaps(project.id,'ALL',request.batchId).evidence.filter(a=>ids.has(a.id))
     if (!rows.length || rows.length!==ids.size) throw new Error('检测记录已变化，请刷新后重试')
-    return llmRouter.advice(project,rows,request)
+    return track(llmRouter.advice(project,rows,request))
   })
   ipcMain.handle('studio:listWorkItems', (_e, projectId: string) => db.listWorkItems(projectId))
   ipcMain.handle(
@@ -289,6 +304,16 @@ export function registerIpcHandlers(deps: {
   )
 
   // ==================== system ====================
+  const checkRules=()=>systemService.adapters.check(cloud.authenticated.bind(cloud))
+  void cloud.invoke({type:'state'}).then(state=>state.account?.canSync ? checkRules() : undefined).catch(()=>{})
+  ipcMain.handle('system:checkRules',checkRules)
+  ipcMain.handle('system:rollbackRules',()=>systemService.adapters.rollback())
+  ipcMain.handle('system:diagnostics', async ()=>{
+    const dest=await dialog.showSaveDialog({title:'保存脱敏诊断',defaultPath:'GEOPulse-diagnostics.json'})
+    if(!dest.filePath||dest.canceled)return false
+    fs.writeFileSync(dest.filePath,JSON.stringify(systemService.diagnostics(),null,2),{mode:0o600})
+    return true
+  })
   ipcMain.handle('system:getStatus', () => systemService.getStatus())
   ipcMain.handle('system:saveReportSettings', (_e, patch: Partial<ReportSettings>) =>
     systemService.saveReportSettings(patch)
@@ -300,6 +325,7 @@ export function registerIpcHandlers(deps: {
       filters: [{ name: 'JSON 规则文件', extensions: ['json'] }]
     })
     if (openRes.canceled || !openRes.filePaths[0]) return { ok: false, canceled: true }
+    if(fs.statSync(openRes.filePaths[0]).size>131072)throw Error('规则包过大')
     const raw = fs.readFileSync(openRes.filePaths[0], 'utf8')
     const meta = systemService.importAdapterRules(raw)
     return { ok: true, meta }
@@ -317,7 +343,7 @@ export function registerIpcHandlers(deps: {
   )
   ipcMain.handle('export:exportCsv', (_e, projectId: string) => reportExporter.exportCsv(projectId))
   ipcMain.handle('export:backupDb', async () => {
-    const res = await db.backupDb()
+    const res = await track(db.backupDb())
     shell.showItemInFolder(res.backupPath)
     return res
   })
@@ -327,4 +353,5 @@ export function registerIpcHandlers(deps: {
     }
     return false
   })
+  return () => patrolEngine.busy || writing.size > 0 || requests > 0 || cloud.syncing
 }

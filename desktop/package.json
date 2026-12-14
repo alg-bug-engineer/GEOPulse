@@ -3,18 +3,23 @@
   "productName": "GEOPulse Desktop",
   "version": "1.0.0",
   "private": true,
-  "description": "GEOPulse Desktop — 本地优先的 AI 搜索品牌监测与优化工作台（买断版 · macOS Apple Silicon）",
+  "description": "GEOPulse Desktop — 本地优先的 AI 搜索品牌监测与优化工作台（macOS Apple Silicon）",
   "author": "BrandCiteLab",
   "main": "out/main/index.js",
   "scripts": {
     "postinstall": "electron-builder install-app-deps",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "skill:sync": "node scripts/export-writing-skill.mjs",
-    "test": "node scripts/export-writing-skill.mjs --check && node --test test/shared.test.mjs test/diagram.test.mjs test/manuscript.test.mjs test/writing-insights.test.mjs test/writing-flow.test.mjs test/copy-quality.test.mjs test/article-reader.test.mjs test/normalize-draft.test.mjs test/writing-standard.test.mjs && ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron --test test/database.test.mjs",
+    "test": "node scripts/export-writing-skill.mjs --check && ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron --test test/*.test.mjs",
     "start": "electron-vite preview",
     "dist": "electron-vite build && electron-builder --mac --arm64 --publish never",
+    "dist:signed": "node scripts/release-mac.mjs",
+    "team:init": "node scripts/team-release.mjs init",
+    "adapter:init": "node scripts/team-release.mjs adapter-init",
+    "team:build": "node scripts/team-release.mjs build",
+    "verify:mac": "node scripts/verify-mac.mjs",
     "dist:dir": "electron-vite build && electron-builder --mac --arm64 --dir --publish never"
   },
   "dependencies": {
@@ -23,6 +28,7 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@electron/asar": "3.4.1",
     "@tailwindcss/vite": "^4.1.0",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.10.0",

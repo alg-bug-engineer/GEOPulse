@@ -13,7 +13,7 @@ export const PromptsView: React.FC = () => {
     llmConfig,
     setGeneratedPrompts,
     setModalOpen,
-    setView,
+    openHosted, setView,
     refreshProjectData,
     showToast
   } = useAppStore()
@@ -108,7 +108,7 @@ export const PromptsView: React.FC = () => {
       let list = [...examples, ...queries.map(q => `关于「${q}」，选择${topic}时应该关注什么？`)]
         .map((text, i) => ({text, persona: audience, stage: i<6?STAGES[i]:'场景', intent: '高'}))
       let mode = '免费模板'
-      if (useAI && llmConfig?.hasAnyKey) {
+      if (useAI && llmConfig?.selectedHasKey) {
         try {
           const ai = await window.geopulse.prompts.generateMatrix({
             projectId: currentProjectId, industry: topic, persona: audience,
@@ -158,7 +158,7 @@ export const PromptsView: React.FC = () => {
     )
     setGeneratedPrompts([])
     await refreshProjectData(currentProjectId)
-    showToast(`已成功导入 ${selected.length} 条测试提问`, 'success')
+    showToast(`已成功导入 ${selected.length} 条问题`, 'success')
   }
 
   const handleQuickAdd = async (e: React.FormEvent) => {
@@ -210,7 +210,7 @@ export const PromptsView: React.FC = () => {
         <div>
           <h1 className="text-[17px] font-semibold tracking-tight">测试问题库与智能问题生成</h1>
           <p className="text-[12px] text-zinc-500 mt-0.5">
-            <button className="text-blue-600 hover:underline" onClick={()=>setView('brand')}>编辑品牌与竞品</button> · 已带入品牌资料，本页修改仅用于本次出题。预览顾客可能会问的问题。加入题库后，点击「运行已启用问题」开始检测。
+            <button className="text-blue-600 hover:underline" onClick={()=>setView('brand')}>编辑品牌与竞品</button> · <button className="text-accent hover:underline" onClick={()=>openHosted('matrix')}>使用平台额度出题</button> · 已带入品牌资料，本页修改仅用于本次出题。预览顾客可能会问的问题。加入题库后，点击「运行已启用问题」开始检测。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -235,7 +235,7 @@ export const PromptsView: React.FC = () => {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <h2 className="text-[13px] font-semibold">顾客会怎么问？</h2>
           <span className="text-[11px] text-zinc-500">
-            {llmConfig?.hasAnyKey ? '仅 AI 出题会调用已配置的模型，可能产生费用' : '免费生成 6 类问题，无需配置模型'}
+            {llmConfig?.selectedHasKey ? '仅 AI 出题会调用已配置的模型，可能产生费用' : '免费生成 6 类问题，无需配置模型'}
           </span>
         </div>
 
@@ -285,7 +285,7 @@ export const PromptsView: React.FC = () => {
                     </section>
           <button disabled={generating} className="text-xs text-accent" onClick={()=>handleGenerateMatrix(false,true)}>抖音与视频专项 · 预览 4 题</button>
           <div className="flex gap-3 items-center">
-          {llmConfig?.hasAnyKey && <button disabled={generating} onClick={() => handleGenerateMatrix(true)}
+          {llmConfig?.selectedHasKey && <button disabled={generating} onClick={() => handleGenerateMatrix(true)}
             className="text-xs px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700">AI 出题</button>}
           <button
             disabled={generating}
@@ -352,7 +352,7 @@ export const PromptsView: React.FC = () => {
                   onClick={handleImportGenerated}
                   className="px-2.5 py-0.5 rounded bg-accent text-white font-medium cursor-pointer"
                 >
-                  确认入库 ({generatedPrompts.filter((x) => x.checked).length})
+                  加入题库 ({generatedPrompts.filter((x) => x.checked).length})
                 </button>
               </div>
             </div>
@@ -440,7 +440,7 @@ export const PromptsView: React.FC = () => {
           <input
             value={quickText}
             onChange={(e) => setQuickText(e.target.value)}
-            placeholder="快速添加单条测试问题，按回车入库..."
+            placeholder="输入问题，按回车键加入题库"
             className="flex-1 min-w-[240px] h-8 px-2.5 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 outline-none focus:border-accent"
           />
           <button
@@ -454,7 +454,7 @@ export const PromptsView: React.FC = () => {
 
         {filteredPrompts.length === 0 ? (
           <div className="py-10 text-center text-[12px] text-zinc-400">
-            暂无匹配的测试提示词，请使用上方「快速添加」「批量粘贴导入」或「顾客会怎么问？」构建词库
+            没有匹配的问题。可以在上方添加问题、批量导入，或点击「顾客会怎么问？」生成问题。
           </div>
         ) : (
           <table className="w-full text-left border-collapse text-[12px]">
@@ -463,7 +463,7 @@ export const PromptsView: React.FC = () => {
                 <th className="py-2 pr-2 w-10 font-medium">启用</th>
                 <th className="py-2 px-2 w-16 font-medium">阶段</th>
                 <th className="py-2 px-2 w-28 font-medium">场景画像</th>
-                <th className="py-2 px-2 font-medium">测试提问内容（双击可修改）</th>
+                <th className="py-2 px-2 font-medium">问题（双击可修改）</th>
                 <th className="py-2 px-2 w-16 text-center font-medium">意图</th>
                 <th className="py-2 pl-2 w-24 text-right font-medium">操作</th>
               </tr>

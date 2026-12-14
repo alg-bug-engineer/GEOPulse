@@ -6,11 +6,9 @@ import {buildWritingInsights} from '../../../../shared/metrics/writing-insights.
 import {draftSources} from '../../../../shared/metrics/draft-sources.js'
 import { tracedRequest } from '../traced-request'
 import type { Trace } from '../db/archive'
-import { app, safeStorage } from 'electron'
-import fs from 'fs'
-import path from 'path'
+import { safeStorage } from 'electron'
 import type { VaultDatabase } from '../db/database'
-import { heuristicEvaluateAnswer, identityConflict } from '../../../../shared/metrics/four-dim-scorer.js'
+import { citationEvidence, heuristicEvaluateAnswer, identityConflict } from '../../../../shared/metrics/four-dim-scorer.js'
 import { buildEvalPrompt, buildMatrixPrompt } from '../../../../shared/prompts/prompts.js'
 import type { CitationItem, LlmConfigView, Project, WorkItem } from '../../shared-types'
 
@@ -35,7 +33,6 @@ interface StoredProvider {
 interface StoredLlmConfig {
   selectedProviderId: string
   providers: StoredProvider[]
-  envBootstrapped?: boolean
 }
 
 const DEFAULT_PROVIDERS: StoredProvider[] = [
@@ -136,48 +133,9 @@ function isReasoningModel(model: string): boolean {
   return /^(gpt-[56]|o1|o3|o4)/i.test(String(model || '').trim())
 }
 
-function readLocalEnvKey(varName: string): string {
-  const fromProc = process.env[varName]?.trim()
-  if (fromProc) return fromProc
-
-  const candidates: string[] = []
-  try {
-    candidates.push(path.join(app.getPath('userData'), '.env.local'))
-  } catch {
-    // Headless unit test without Electron app ready
-  }
-  if (process.resourcesPath) {
-    candidates.push(path.join(process.resourcesPath, '.env.local'))
-  }
-  if (typeof __dirname !== 'undefined') {
-    candidates.push(path.resolve(__dirname, '../../.env.local'))
-  }
-  candidates.push(path.join(process.cwd(), '.env.local'))
-
-  for (const file of candidates) {
-    try {
-      if (!file || !fs.existsSync(file)) continue
-      const content = fs.readFileSync(file, 'utf8')
-      for (const rawLine of content.split(/\r?\n/)) {
-        const line = rawLine.trim()
-        if (!line || line.startsWith('#')) continue
-        const eqIdx = line.indexOf('=')
-        if (eqIdx <= 0) continue
-        const k = line.slice(0, eqIdx).trim()
-        if (k !== varName) continue
-        const v = line.slice(eqIdx + 1).trim().replace(/^['"]|['"]$/g, '')
-        if (v) return v
-      }
-    } catch {
-      // ignore unreadable candidate path
-    }
-  }
-  return ''
-}
-
 // Reading configuration for display must not prompt for Keychain access.
 function hasStoredKey(p: StoredProvider): boolean {
-  return Boolean(p.encryptedKeyB64 || p.plainFallbackKey)
+  return Boolean(p.encryptedKeyB64 && !p.plainFallbackKey)
 }
 
 function safeParseJson<T>(raw: string): T | null {
@@ -253,21 +211,19 @@ export class LlmRouter {
       }
     }
 
-    if (!cfg.envBootstrapped) {
-      const openaiProv = cfg.providers.find((p) => p.id === 'openai')
-      const localOpenAiKey = readLocalEnvKey('OPENAI_API_KEY')
-      if (openaiProv && localOpenAiKey && !hasStoredKey(openaiProv)) {
-        const enc = this.encryptSecret(localOpenAiKey)
-        openaiProv.encryptedKeyB64 = enc.encryptedKeyB64
-        openaiProv.plainFallbackKey = enc.plainFallbackKey
-        openaiProv.connected = false
-        const hasOtherKey = cfg.providers.some((p) => p.id !== 'openai' && hasStoredKey(p))
-        if (!hasOtherKey) {
-          cfg.selectedProviderId = 'openai'
+    // Do not use or discard legacy plaintext until the encrypted value has
+    // been read back successfully. A locked keychain must not block startup.
+    for (const p of cfg.providers) {
+      if (!p.plainFallbackKey) continue
+      try {
+        if (p.encryptedKeyB64) {
+          if (this.decryptSecret(p) !== p.plainFallbackKey) continue
+        } else {
+          p.encryptedKeyB64 = this.encryptSecret(p.plainFallbackKey)
         }
-      }
-      cfg.envBootstrapped = true
-      dirty = true
+        p.plainFallbackKey = ''
+        dirty = true
+      } catch { /* Show the migration warning and retry after unlock. */ }
     }
 
     if (dirty) {
@@ -276,18 +232,14 @@ export class LlmRouter {
     return cfg
   }
 
-  private encryptSecret(raw: string): { encryptedKeyB64: string; plainFallbackKey: string } {
-    const trimmed = raw.trim()
-    if (!trimmed) return { encryptedKeyB64: '', plainFallbackKey: '' }
+  private encryptSecret(raw: string): string {
     try {
       if (safeStorage.isEncryptionAvailable()) {
-        const buf = safeStorage.encryptString(trimmed)
-        return { encryptedKeyB64: buf.toString('base64'), plainFallbackKey: '' }
+        const buf = safeStorage.encryptString(raw)
+        if (buf.length && safeStorage.decryptString(buf) === raw) return buf.toString('base64')
       }
-    } catch {
-      // Headless unit test environment without Keychain
-    }
-    return { encryptedKeyB64: '', plainFallbackKey: trimmed }
+    } catch { /* Never include provider or key material in this error. */ }
+    throw Error('无法验证安全存储，未保存密钥。请解锁 macOS 钥匙串后重试。')
   }
 
   private decryptSecret(p: StoredProvider): string {
@@ -300,7 +252,7 @@ export class LlmRouter {
         return ''
       }
     }
-    return p.plainFallbackKey || ''
+    return ''
   }
 
   getConfig(): LlmConfigView {
@@ -316,6 +268,7 @@ export class LlmRouter {
         selectedModel: p.selectedModel,
         maskedKey: hasKey ? '••••••••' : '',
         hasKey,
+        migrationPending: Boolean(p.plainFallbackKey),
         priceHint: p.priceHint,
         connected: p.connected,
         listedAt: p.listedAt,
@@ -325,6 +278,7 @@ export class LlmRouter {
     return {
       selectedProviderId: cfg.selectedProviderId,
       hasAnyKey: providers.some((p) => p.hasKey),
+      selectedHasKey: providers.some(p => p.id === cfg.selectedProviderId && p.hasKey),
       providers,
       usageSummary: this.db.getLlmUsageSummary(),
       recentLogs: this.db.listLlmUsageLogs(20)
@@ -353,9 +307,8 @@ export class LlmRouter {
       prov.connected = false
     }
     if (typeof rawKey === 'string' && rawKey.trim().length > 0 && !rawKey.includes('••••')) {
-      const enc = this.encryptSecret(rawKey)
-      prov.encryptedKeyB64 = enc.encryptedKeyB64
-      prov.plainFallbackKey = enc.plainFallbackKey
+      prov.encryptedKeyB64 = this.encryptSecret(rawKey.trim())
+      prov.plainFallbackKey = ''
       prov.connected = false
     }
     if (model && model.trim()) {
@@ -628,13 +581,9 @@ export class LlmRouter {
   private getUsableKeyedProvider(): { provider: StoredProvider; apiKey: string } | null {
     const cfg = this.ensureConfig()
     const preferred = cfg.providers.find((p) => p.id === cfg.selectedProviderId)
-    if (preferred) {
+    if (preferred && hasStoredKey(preferred)) {
       const k = this.decryptSecret(preferred)
       if (k) return { provider: preferred, apiKey: k }
-    }
-    for (const p of cfg.providers) {
-      const k = this.decryptSecret(p)
-      if (k) return { provider: p, apiKey: k }
     }
     return null
   }
@@ -654,7 +603,7 @@ export class LlmRouter {
       throw new Error('默认模型已变化或密钥不可用，请检查模型与 API')
     }
     if (!active) {
-      throw new Error('请先在「模型与 API」中填写并保存至少一个商业云端 API Key')
+      throw new Error('默认模型密钥不可用，请在「模型与 API」检查密钥或选择其他服务商')
     }
 
     const url = `${active.provider.baseUrl.replace(/\/+$/, '')}/chat/completions`
@@ -721,20 +670,29 @@ export class LlmRouter {
     conversation?: string
   ) {
     const base = heuristicEvaluateAnswer(answerMarkdown, project, citations)
+    base.citedBrand = citationEvidence(project, citations).citedBrand
     const active = this.getUsableKeyedProvider()
-    if (!active || identityConflict(answerMarkdown, project)) {
-      return base
-    }
+    const fallback = (fallbackReason:string,needsReview=false) => ({
+      ...base,assessmentSource:'rule' as const,assessmentVersion:'rule-v1',fallbackReason,needsReview
+    })
+    if (!active) return fallback('默认模型密钥不可用，已使用本地规则')
+    if (identityConflict(answerMarkdown, project)) return fallback('回答存在身份冲突，请核对品牌',true)
     try {
       const { system, user } = buildEvalPrompt(answerMarkdown, promptText, project, citations)
       const raw = await this.callChatCompletion('eval_answer', system, user, true, project.id, conversation)
       const parsed = safeParseJson<Record<string, unknown>>(raw)
-      if (!parsed) return base
+      if (!parsed || !['mentioned','recommended','misidentified','cited_brand'].every(k=>typeof parsed[k]==='boolean'))
+        return fallback('模型结果格式无效，已使用本地规则',true)
+      const mentioned = Boolean(parsed.mentioned && base.mentioned)
+      const misidentified = Boolean(parsed.misidentified)
+      const recommended = Boolean(parsed.recommended && mentioned && !misidentified && base.recommended)
+      const citedBrand = Boolean(parsed.cited_brand && base.citedBrand)
+      const needsReview = mentioned!==parsed.mentioned || recommended!==parsed.recommended || citedBrand!==parsed.cited_brand
       return {
-        mentioned: typeof parsed.mentioned === 'boolean' ? parsed.mentioned : base.mentioned,
-        recommended: typeof parsed.recommended === 'boolean' ? parsed.recommended : base.recommended,
-        misidentified: typeof parsed.misidentified === 'boolean' ? parsed.misidentified : base.misidentified,
-        citedBrand: typeof parsed.cited_brand === 'boolean' ? parsed.cited_brand : base.citedBrand,
+        mentioned,recommended,misidentified,citedBrand,needsReview,
+        fallbackReason: needsReview ? '模型结论与原文或直接引用不符，请复核' : '',
+        assessmentSource:'model' as const,
+        assessmentVersion: active.provider.id + '/' + active.provider.selectedModel,
         recommendRank: typeof parsed.recommend_rank === 'number' ? parsed.recommend_rank : base.recommendRank,
         competitorsFound: Array.isArray(parsed.competitors_found)
           ? (parsed.competitors_found as string[])
@@ -750,8 +708,9 @@ export class LlmRouter {
         },
         evaluatedBy: 'llm'
       }
-    } catch {
-      return base
+    } catch (error) {
+      return fallback(error instanceof Error && error.message.includes('超时')
+        ? '模型超时，已使用本地规则' : '模型请求失败，已使用本地规则')
     }
   }
 

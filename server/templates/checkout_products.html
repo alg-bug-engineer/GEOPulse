@@ -1,0 +1,24 @@
+{% set en = lang == "en" %}
+{% set names = {"pro_monthly":"Pro monthly" if en else "Pro 月付", "pro_annual":"Pro annual" if en else "Pro 年付",
+  "pro_pass_30d":"30-day pass" if en else "30 天卡","pro_pass_90d":"90-day pass" if en else "90 天卡",
+  "credit_pack_100":"Credit pack" if en else "增购额度"} %}
+<div style="margin:14px 0;display:grid;gap:10px;">
+  {% for p in products %}
+  <div data-plan="{{ p.planCode }}">
+    <strong style="font-size:18px;">{{ names[p.planCode] }} · {{ p.currency }} {{ "%.2f"|format(p.amountCents / 100) }}</strong>
+    <div class="muted" style="font-size:13px;">
+      {{ p.provider }} · {{ p.creditsPerPeriod }} {{ 'credits' if en else '点' }}
+      {% if p.periods == 12 %}{{ 'per month for 12 months' if en else '每月发放，共 12 期' }}
+      {% elif p.planCode == 'pro_monthly' %}{{ 'per paid month' if en else '每个已付月发放' }}
+      {% else %}{{ 'once, no renewal' if en else '一次发放，不续费' }}{% endif %}
+    </div>
+  </div>
+  {% else %}
+  <strong>{{ 'New purchases are closed. Existing passes and codes are still valid.' if en else '暂未开放新购。已有时长卡与兑换码仍可使用。' }}</strong>
+  {% endfor %}
+  {% if products and pilot_only %}<strong>{{ 'Purchases by invitation only' if en else '仅受邀账号可购买' }}</strong>{% endif %}
+  <div style="font-size:13px;">
+    <a href="{{ '/en/privacy' if en else '/privacy' }}">{{ 'Data use' if en else '数据使用' }}</a> ·
+    <a href="{{ '/en/refund' if en else '/refund' }}">{{ 'Cancellation and refunds' if en else '取消续费与退款' }}</a>
+  </div>
+</div>

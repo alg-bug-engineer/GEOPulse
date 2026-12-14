@@ -47,7 +47,7 @@ async function getCloudToken() {
 
 async function bclFetch(path, options = {}) {
   const token = await getCloudToken();
-  if (!token) throw new Error('请先绑定 BrandCiteLab 云空间 Token');
+  if (!token) throw new Error('请先绑定 BrandCiteLab 云空间');
   const res = await fetch(BCL_API_BASE + path, {
     ...options,
     headers: {
@@ -88,7 +88,7 @@ async function refreshCloudStatus() {
 
   const token = await getCloudToken();
   if (!token) {
-    statusEl.textContent = '未绑定 · 可免费本地巡检，或登录 brandcitelab.com/app 获取 Token 同步云端。';
+    statusEl.textContent = '未绑定。可直接在本机巡检，绑定账号后可同步到云端。';
     if (syncBtn) syncBtn.disabled = true;
     if (liveSyncBtn) liveSyncBtn.disabled = true;
     if (pullBtn) pullBtn.disabled = true;
@@ -129,7 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
     saveBtn.onclick = async () => {
       const val = (document.getElementById('cloud-token')?.value || '').trim();
       if (!val) {
-        document.getElementById('cloud-status').textContent = '请先粘贴 Token。';
+        document.getElementById('cloud-status').textContent = '请先粘贴云空间绑定凭证。';
         return;
       }
       await chrome.storage.local.set({ [BCL_TOKEN_KEY]: val });

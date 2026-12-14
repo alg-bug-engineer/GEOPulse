@@ -1,0 +1,263 @@
+{
+  "project": {
+    "name": "青岚工具",
+    "aliases": [
+      "青岚"
+    ],
+    "ownedDomains": [
+      "qinglan.example"
+    ],
+    "competitors": [
+      "白鹭工具"
+    ]
+  },
+  "records": [
+    {
+      "platform": "豆包",
+      "promptIndex": 0,
+      "prompt": "青岚工具有什么用途？",
+      "answer": "青岚工具可能指的是同名五金品牌。",
+      "status": "success",
+      "mentioned": true,
+      "recommended": false,
+      "misidentified": true,
+      "citations": []
+    },
+    {
+      "platform": "豆包",
+      "promptIndex": 1,
+      "prompt": "白鹭工具有哪些替代品？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": [
+        {
+          "url": "https://qinglan.example/help",
+          "title": "使用说明",
+          "citeType": "retrieved_only"
+        }
+      ]
+    },
+    {
+      "platform": "豆包",
+      "promptIndex": 2,
+      "prompt": "监测品牌可以用哪些工具？",
+      "answer": "",
+      "status": "timeout",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "豆包",
+      "promptIndex": 3,
+      "prompt": "小团队如何做监测？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "豆包",
+      "promptIndex": 4,
+      "prompt": "怎样核对来源？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "DeepSeek",
+      "promptIndex": 0,
+      "prompt": "青岚工具有什么用途？",
+      "answer": "青岚工具可能指的是同名五金品牌。",
+      "status": "success",
+      "mentioned": true,
+      "recommended": false,
+      "misidentified": true,
+      "citations": []
+    },
+    {
+      "platform": "DeepSeek",
+      "promptIndex": 1,
+      "prompt": "白鹭工具有哪些替代品？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "DeepSeek",
+      "promptIndex": 2,
+      "prompt": "监测品牌可以用哪些工具？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "DeepSeek",
+      "promptIndex": 3,
+      "prompt": "小团队如何做监测？",
+      "answer": "",
+      "status": "timeout",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "DeepSeek",
+      "promptIndex": 4,
+      "prompt": "怎样核对来源？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "元宝",
+      "promptIndex": 0,
+      "prompt": "青岚工具有什么用途？",
+      "answer": "青岚工具可能指的是同名五金品牌。",
+      "status": "success",
+      "mentioned": true,
+      "recommended": false,
+      "misidentified": true,
+      "citations": []
+    },
+    {
+      "platform": "元宝",
+      "promptIndex": 1,
+      "prompt": "白鹭工具有哪些替代品？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "元宝",
+      "promptIndex": 2,
+      "prompt": "监测品牌可以用哪些工具？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "元宝",
+      "promptIndex": 3,
+      "prompt": "小团队如何做监测？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "元宝",
+      "promptIndex": 4,
+      "prompt": "怎样核对来源？",
+      "answer": "正在联网搜索相关资料…",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "Kimi",
+      "promptIndex": 0,
+      "prompt": "青岚工具有什么用途？",
+      "answer": "青岚工具是一款品牌监测工具。",
+      "status": "success",
+      "mentioned": true,
+      "recommended": false,
+      "misidentified": false,
+      "citations": [
+        {
+          "url": "https://qinglan.example/help",
+          "title": "使用说明",
+          "citeType": "cited"
+        }
+      ]
+    },
+    {
+      "platform": "Kimi",
+      "promptIndex": 1,
+      "prompt": "白鹭工具有哪些替代品？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "Kimi",
+      "promptIndex": 2,
+      "prompt": "监测品牌可以用哪些工具？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "Kimi",
+      "promptIndex": 3,
+      "prompt": "小团队如何做监测？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    },
+    {
+      "platform": "Kimi",
+      "promptIndex": 4,
+      "prompt": "怎样核对来源？",
+      "answer": "可以先做一轮固定题目测试。",
+      "status": "success",
+      "mentioned": false,
+      "recommended": false,
+      "misidentified": false,
+      "citations": []
+    }
+  ],
+  "expected": {
+    "planned": 20,
+    "total": 17,
+    "blind": 13,
+    "natural": 0,
+    "neutral": 9,
+    "neutralMentions": 0,
+    "named": 4,
+    "confused": 3,
+    "official": 1,
+    "citedBrand": 1,
+    "commonQuestions": 2,
+    "timeouts": 2,
+    "progress": 1
+  }
+}

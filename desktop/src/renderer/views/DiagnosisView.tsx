@@ -136,7 +136,7 @@ export const DiagnosisView: React.FC = () => {
           gap.competitorsPresent.join('、') || '未识别'
         }），我方当前状态为「${gap.brandStatus}」。`,
         targetChannels: gap.domain,
-        impactDesc: '补齐高引用信源占位',
+        impactDesc: '补充常被引用的来源信息',
         effortDesc: '1–2 天成稿发布',
         winningPattern: `对标页面 ${gap.url}`,
       })

@@ -11,7 +11,11 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from fastapi import HTTPException
 
+import credit_ledger
+import subscription_grants
+from release_controls import check_enabled, is_enabled, check_pilot, pilot_allowed
 from db import get_conn
+from payment_events import Notice, creem_notice, lemon_notice, products, waffo_notice
 
 PRO_MONTHLY_CREDITS = 200
 CREDIT_PACK_100 = 100
@@ -70,61 +74,27 @@ def verify_waffo_rsa_signature(
         return False
 
 
-def _parse_amount_cents(obj: dict) -> int:
-    if obj.get("amount_cents") is not None:
-        try:
-            return int(obj["amount_cents"])
-        except (TypeError, ValueError):
-            pass
-    for key in ("chargedAmount", "total", "amount"):
-        val = obj.get(key)
-        if val is None or val == "":
-            continue
-        try:
-            if isinstance(val, int) and key == "amount" and val >= 1000:
-                return val
-            return int(round(float(str(val)) * 100))
-        except (TypeError, ValueError):
-            continue
-    return 0
-
-
-def _infer_waffo_plan_code(meta: dict, product_id: str) -> str:
-    explicit = str((meta or {}).get("plan_code") or "").strip()
-    if explicit:
-        return explicit
-    pid = (product_id or "").strip()
-    if pid:
-        if pid == os.getenv("WAFFO_CREDIT_PACK_ID", "").strip():
-            return "credit_pack_100"
-        if pid == os.getenv("WAFFO_PASS_90D_ID", "").strip():
-            return "pro_pass_90d"
-        if pid == os.getenv("WAFFO_PASS_30D_ID", "").strip():
-            return "pro_pass_30d"
-        if pid == os.getenv("WAFFO_PRO_MONTHLY_ID", "").strip():
-            return "pro_monthly"
-    return "pro_monthly"
-
-
 def get_payment_provider_status() -> dict:
-    waffo_creds = bool(
-        (os.getenv("WAFFO_MERCHANT_ID", "").strip() and os.getenv("WAFFO_PRIVATE_KEY", "").strip())
-        or os.getenv("WAFFO_API_KEY", "").strip()
+    waffo_ready = bool(
+        os.getenv("WAFFO_MERCHANT_ID", "").strip()
+        and os.getenv("WAFFO_PRIVATE_KEY", "").strip()
+        and (os.getenv("WAFFO_WEBHOOK_PUBLIC_KEY", "").strip() or os.getenv("WAFFO_WEBHOOK_SECRET", "").strip())
+        and products("waffo")
     )
-    waffo_products = bool(
-        os.getenv("WAFFO_PRO_MONTHLY_ID", "").strip()
-        or os.getenv("WAFFO_PASS_30D_ID", "").strip()
-        or os.getenv("WAFFO_PASS_90D_ID", "").strip()
-        or os.getenv("WAFFO_CREDIT_PACK_ID", "").strip()
+    creem_ready = bool(
+        os.getenv("CREEM_API_KEY", "").strip()
+        and os.getenv("CREEM_WEBHOOK_SECRET", "").strip()
+        and products("creem")
     )
-    waffo_ready = waffo_creds and waffo_products
-    creem_ready = bool(os.getenv("CREEM_API_KEY", "").strip() and os.getenv("CREEM_PRO_PRODUCT_ID", "").strip())
     ls_ready = bool(
         os.getenv("LEMONSQUEEZY_API_KEY", "").strip()
         and os.getenv("LEMONSQUEEZY_STORE_ID", "").strip()
-        and os.getenv("LEMONSQUEEZY_PRO_VARIANT_ID", "").strip()
+        and os.getenv("LEMONSQUEEZY_WEBHOOK_SECRET", "").strip()
+        and products("lemonsqueezy")
     )
     preferred = os.getenv("PAYMENT_PROVIDER", "waffo").strip().lower()
+    if not is_enabled("checkout"):
+        waffo_ready = creem_ready = ls_ready = False
     return {
         "preferred": preferred,
         "waffo": waffo_ready,
@@ -134,19 +104,29 @@ def get_payment_provider_status() -> dict:
     }
 
 
+def available_products():
+    status = get_payment_provider_status()
+    items = [dict(provider=provider,planCode=p.plan,currency=p.currency,amountCents=p.cents,
+                  creditsPerPeriod={"credit_pack_100":100,"pro_pass_90d":600}.get(p.plan,PRO_MONTHLY_CREDITS),
+                  periods=12 if p.plan=="pro_annual" else 1)
+             for provider in ("waffo","creem","lemonsqueezy") if status[provider] for p in products(provider)]
+    return {"preferred":status["preferred"],"items":items}
+
+
 def sync_user_plan_state(conn, user_id: int, now: int | None = None) -> tuple[str, int | None]:
     now = now or int(time.time())
     conn.execute(
         "UPDATE subscriptions SET status = 'expired', updated_at = ? "
-        "WHERE user_id = ? AND status = 'active' AND current_period_end < ?",
+        "WHERE user_id = ? AND status IN ('active','trialing','canceled') AND current_period_end <= ?",
         (now, user_id, now),
     )
+    subscription_grants.post_due(conn, now, user_id)
     active = conn.execute(
         """
         SELECT MAX(current_period_end) AS max_end
         FROM subscriptions
         WHERE user_id = ?
-          AND current_period_end >= ?
+          AND current_period_end > ?
           AND (status IN ('active', 'trialing') OR (status = 'canceled' AND cancel_at_period_end = 1))
         """,
         (user_id, now),
@@ -168,7 +148,7 @@ def sync_user_plan_state(conn, user_id: int, now: int | None = None) -> tuple[st
     # otherwise honor manual future plan_expires_at if present.
     has_sub_record = conn.execute("SELECT 1 FROM subscriptions WHERE user_id = ? LIMIT 1", (user_id,)).fetchone()
     if user_row["plan"] == "pro":
-        if not has_sub_record and user_row["plan_expires_at"] and user_row["plan_expires_at"] >= now:
+        if not has_sub_record and user_row["plan_expires_at"] and user_row["plan_expires_at"] > now:
             return "pro", user_row["plan_expires_at"]
         conn.execute("UPDATE users SET plan = 'free', plan_expires_at = NULL WHERE id = ?", (user_id,))
     return "free", None
@@ -186,9 +166,24 @@ def activate_pro_subscription(
     amount_cents: int = 0,
     currency: str = "USD",
     reason: str = "Pro subscription activated",
+    order_type: str = "pro_monthly",
+    credit_source: str = "",
+    period_start: int | None = None,
+    period_end: int | None = None,
     now: int | None = None,
 ) -> dict:
     now = now or int(time.time())
+    # The first subscription switches a legacy account from users.plan_expires_at
+    # to the subscriptions ledger. Carry over only its unexpired fixed term,
+    # without generating a second order, credit grant or renewal.
+    conn.execute("""
+        INSERT INTO subscriptions (user_id, provider, plan, status, current_period_start,
+                                   current_period_end, cancel_at_period_end, created_at, updated_at)
+        SELECT u.id, 'legacy', 'pro', 'active', ?, u.plan_expires_at, 1, ?, ?
+        FROM users u
+        WHERE u.id=? AND u.plan='pro' AND typeof(u.plan_expires_at)='integer' AND u.plan_expires_at>?
+          AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id=u.id)
+    """, (now, now, now, user_id, now))
     existing_sub = None
     if subscription_id:
         existing_sub = conn.execute(
@@ -196,12 +191,16 @@ def activate_pro_subscription(
             (user_id, provider, subscription_id),
         ).fetchone()
 
-    current_row = conn.execute(
-        "SELECT MAX(current_period_end) AS max_end FROM subscriptions WHERE user_id = ? AND current_period_end > ?",
-        (user_id, now),
-    ).fetchone()
-    base_ts = current_row["max_end"] if current_row and current_row["max_end"] else now
-    period_end = base_ts + max(1, period_days) * 86400
+    # Only non-recurring grants extend the existing term. Subscriptions
+    # already have a paid period, independent of webhook delivery time.
+    if period_end is None:
+        current_row = conn.execute(
+            "SELECT MAX(current_period_end) AS max_end FROM subscriptions WHERE user_id = ? AND current_period_end > ? "
+            "AND (status IN ('active','trialing') OR (status='canceled' AND cancel_at_period_end=1))",
+            (user_id, now),
+        ).fetchone()
+        period_end = (current_row["max_end"] or now) + max(1, period_days) * 86400
+    period_start = period_start or now
 
     if existing_sub:
         conn.execute(
@@ -211,7 +210,7 @@ def activate_pro_subscription(
                 cancel_at_period_end = 0, updated_at = ?
             WHERE id = ?
             """,
-            (customer_id or existing_sub["customer_id"], now, period_end, now, existing_sub["id"]),
+            (customer_id or existing_sub["customer_id"], period_start, period_end, now, existing_sub["id"]),
         )
     else:
         conn.execute(
@@ -221,37 +220,28 @@ def activate_pro_subscription(
                 current_period_start, current_period_end, cancel_at_period_end, created_at, updated_at
             ) VALUES (?, ?, ?, ?, 'pro', 'active', ?, ?, 0, ?, ?)
             """,
-            (user_id, provider, customer_id, subscription_id, now, period_end, now, now),
+            (user_id, provider, customer_id, subscription_id, period_start, period_end, now, now),
         )
 
-    conn.execute(
-        """
-        UPDATE users
-        SET plan = 'pro',
-            plan_expires_at = ?,
-            monthly_credits_reset_at = ?,
-            credits = credits + ?
-        WHERE id = ?
-        """,
-        (period_end, now, credits, user_id),
-    )
+    conn.execute("UPDATE users SET monthly_credits_reset_at=? WHERE id=?", (now, user_id))
     if credits > 0:
-        conn.execute(
-            "INSERT INTO credit_logs (user_id, delta, reason, created_at) VALUES (?, ?, ?, ?)",
-            (user_id, credits, reason, now),
-        )
+        kind = provider if provider in ("admin", "redeem") else "subscription"
+        source = credit_source or f"{provider}:{external_order_id or secrets.token_hex(16)}"
+        if not credit_ledger.grant(conn, user_id, kind, source, credits, reason, now):
+            raise HTTPException(409, "Subscription grant already applied.")
     if external_order_id or amount_cents > 0 or provider != "redeem":
         conn.execute(
             """
             INSERT INTO orders (user_id, provider, external_order_id, order_type, amount_cents, currency, status, created_at)
-            VALUES (?, ?, ?, 'pro_monthly', ?, ?, 'paid', ?)
+            VALUES (?, ?, ?, ?, ?, ?, 'paid', ?)
             """,
-            (user_id, provider, external_order_id, amount_cents, currency, now),
+            (user_id, provider, external_order_id, order_type, amount_cents, currency, now),
         )
-    user = conn.execute("SELECT plan, credits, plan_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
+    sync_user_plan_state(conn, user_id, now=now)
+    user = conn.execute("SELECT plan, plan_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
     return {
         "plan": user["plan"],
-        "credits": user["credits"],
+        "credits": credit_ledger.balance(conn, user_id, now)["available"],
         "planExpiresAt": user["plan_expires_at"],
     }
 
@@ -268,11 +258,10 @@ def grant_credit_pack(
     now: int | None = None,
 ) -> int:
     now = now or int(time.time())
-    conn.execute("UPDATE users SET credits = credits + ? WHERE id = ?", (credits, user_id))
-    conn.execute(
-        "INSERT INTO credit_logs (user_id, delta, reason, created_at) VALUES (?, ?, ?, ?)",
-        (user_id, credits, reason, now),
-    )
+    kind = provider if provider in ("admin", "redeem") else "purchase"
+    source = f"{provider}:{external_order_id or secrets.token_hex(16)}"
+    if not credit_ledger.grant(conn, user_id, kind, source, credits, reason, now):
+        raise HTTPException(409, "Credit grant already applied.")
     if external_order_id or amount_cents > 0 or provider != "redeem":
         conn.execute(
             """
@@ -281,32 +270,31 @@ def grant_credit_pack(
             """,
             (user_id, provider, external_order_id, amount_cents, currency, now),
         )
-    row = conn.execute("SELECT credits FROM users WHERE id = ?", (user_id,)).fetchone()
-    return row["credits"] if row else 0
+    return credit_ledger.balance(conn, user_id, now)["available"]
 
 
 async def create_checkout_session(user: dict, provider: str | None = None, plan_code: str = "pro_monthly") -> dict:
+    check_enabled("checkout")
+    with get_conn() as conn:
+        check_pilot(conn, user["id"], desktop=False)
     status = get_payment_provider_status()
     chosen = (provider or status["preferred"] or "waffo").strip().lower()
     site_base = os.getenv("SITE_BASE_URL", "https://brandcitelab.com").rstrip("/")
+
+    if chosen not in ("waffo", "creem", "lemonsqueezy"):
+        raise HTTPException(status_code=400, detail="Unsupported payment provider")
+    product = next((p for p in products(chosen) if p.plan == plan_code), None)
+    if not product:
+        raise HTTPException(status_code=503, detail="Requested product is not configured for this provider")
+    if not status[chosen]:
+        raise HTTPException(status_code=503, detail="Checkout and payment verification must both be configured")
+    product_id = product.product_id
 
     if chosen == "waffo":
         merchant_id = os.getenv("WAFFO_MERCHANT_ID", "").strip()
         private_key = os.getenv("WAFFO_PRIVATE_KEY", "").strip()
         api_base = os.getenv("WAFFO_API_BASE", "https://api.waffo.ai").rstrip("/")
-        sku_map = {
-            "pro_pass_30d": (os.getenv("WAFFO_PASS_30D_ID", "").strip(), "CNY"),
-            "pro_pass_90d": (os.getenv("WAFFO_PASS_90D_ID", "").strip(), "CNY"),
-            "credit_pack_100": (os.getenv("WAFFO_CREDIT_PACK_ID", "").strip(), "CNY"),
-            "pro_monthly": (os.getenv("WAFFO_PRO_MONTHLY_ID", "").strip(), "USD"),
-        }
-        product_id, currency = sku_map.get(plan_code, ("", "USD"))
-        if not product_id:
-            for fallback_pid, fallback_cur in (sku_map["pro_pass_30d"], sku_map["pro_monthly"]):
-                if fallback_pid:
-                    product_id, currency = fallback_pid, fallback_cur
-                    break
-        if not merchant_id or not private_key or not product_id:
+        if not merchant_id or not private_key:
             raise HTTPException(
                 status_code=503,
                 detail="Waffo Pancake checkout is not configured yet. Please use a Redeem Code.",
@@ -314,17 +302,17 @@ async def create_checkout_session(user: dict, provider: str | None = None, plan_
         action_path = "/v1/actions/checkout/create-session"
         payload = {
             "productId": product_id,
-            "currency": currency,
-            "buyerEmail": user["email"].strip().lower()[:64],
+            "currency": product.currency,
+            "buyerEmail": user["email"].strip().lower(),
             "successUrl": f"{site_base}/app?billing=success",
             "metadata": {"user_id": str(user["id"]), "plan_code": plan_code},
-            "orderMerchantExternalId": f"bcl-{user['id']}-{int(time.time())}",
+            "orderMerchantExternalId": f"bcl-{user['id']}-{secrets.token_hex(12)}",
         }
         body_str = json.dumps(payload, separators=(",", ":"))
         try:
             ts, sig = _sign_waffo_request("POST", action_path, body_str, private_key)
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Waffo private key error: {exc}") from exc
+            raise HTTPException(status_code=500, detail="Waffo request signing failed") from exc
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(
                 f"{api_base}{action_path}",
@@ -337,7 +325,7 @@ async def create_checkout_session(user: dict, provider: str | None = None, plan_
                 content=body_str.encode("utf-8"),
             )
         if resp.status_code >= 400:
-            raise HTTPException(status_code=502, detail=f"Waffo checkout failed ({resp.status_code}): {resp.text[:240]}")
+            raise HTTPException(status_code=502, detail=f"Waffo checkout failed ({resp.status_code})")
         data = resp.json()
         nested = data.get("data") if isinstance(data.get("data"), dict) else {}
         checkout_url = data.get("checkoutUrl") or nested.get("checkoutUrl") or data.get("checkout_url") or data.get("url")
@@ -348,8 +336,7 @@ async def create_checkout_session(user: dict, provider: str | None = None, plan_
 
     if chosen == "creem":
         api_key = os.getenv("CREEM_API_KEY", "").strip()
-        product_id = os.getenv("CREEM_PRO_PRODUCT_ID", "").strip()
-        if not api_key or not product_id:
+        if not api_key:
             raise HTTPException(
                 status_code=503,
                 detail="Creem online checkout is not configured yet. Please use a Redeem Code or apply via waitlist.",
@@ -377,8 +364,7 @@ async def create_checkout_session(user: dict, provider: str | None = None, plan_
     if chosen == "lemonsqueezy":
         api_key = os.getenv("LEMONSQUEEZY_API_KEY", "").strip()
         store_id = os.getenv("LEMONSQUEEZY_STORE_ID", "").strip()
-        variant_id = os.getenv("LEMONSQUEEZY_PRO_VARIANT_ID", "").strip()
-        if not api_key or not store_id or not variant_id:
+        if not api_key or not store_id:
             raise HTTPException(
                 status_code=503,
                 detail="Lemon Squeezy checkout is not configured yet. Please use a Redeem Code.",
@@ -395,7 +381,7 @@ async def create_checkout_session(user: dict, provider: str | None = None, plan_
                 },
                 "relationships": {
                     "store": {"data": {"type": "stores", "id": store_id}},
-                    "variant": {"data": {"type": "variants", "id": variant_id}},
+                    "variant": {"data": {"type": "variants", "id": product_id}},
                 },
             }
         }
@@ -427,19 +413,208 @@ def verify_hmac_sha256(raw_body: bytes, signature: str | None, secret: str) -> b
     if provided.startswith("sha256="):
         provided = provided.removeprefix("sha256=")
     expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, provided.lower())
+    return provided.isascii() and hmac.compare_digest(expected, provided.lower())
 
 
-def _resolve_webhook_user_id(conn, custom_user_id, customer_email: str | None) -> int | None:
-    if custom_user_id is not None and str(custom_user_id).isdigit():
-        row = conn.execute("SELECT id FROM users WHERE id = ?", (int(custom_user_id),)).fetchone()
-        if row:
+def _webhook_payload(raw_body: bytes) -> dict:
+    try:
+        data = json.loads(raw_body.decode("utf-8"))
+    except (UnicodeError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=400, detail="Invalid payment payload")
+    return data
+
+
+def _resolve_webhook_user_id(conn, notice: Notice) -> int | None:
+    user_id = notice.meta.get("user_id")
+    email = notice.email.lower()
+    if user_id is not None:
+        value = str(user_id)
+        if not value.isascii() or not value.isdigit() or len(value) > 18:
+            return None
+        row = conn.execute("SELECT id, email FROM users WHERE id = ?", (int(value),)).fetchone()
+        if row and (not email or row["email"].lower() == email):
             return row["id"]
-    if customer_email:
-        row = conn.execute("SELECT id FROM users WHERE email = ?", (customer_email.strip().lower(),)).fetchone()
+    elif email:
+        row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
         if row:
             return row["id"]
     return None
+
+
+_CANCEL = {"subscription.canceled", "subscription.cancelled", "subscription_cancelled"}
+_EXPIRE = {"subscription.expired", "subscription_expired"}
+
+
+def _process_notice(provider: str, raw_body: bytes, notice: Notice) -> dict:
+    """Serialize receipt checks, order insertion and entitlement changes in one transaction."""
+    now = int(time.time())
+    raw_id = notice.event_id or hashlib.sha256(raw_body).hexdigest()
+    event_id = f"{provider}:{raw_id}"
+    legacy_id = f"{notice.kind}:{raw_id}" if provider == "waffo" else raw_id
+    response = {"ok": True, "eventId": raw_id, "eventType": notice.kind}
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        seen = conn.execute(
+            "SELECT outcome, reason FROM webhook_events WHERE provider = ? AND event_id IN (?, ?)",
+            (provider, event_id, legacy_id),
+        ).fetchone()
+        if seen:
+            return {**response, "duplicate": True, "outcome": seen["outcome"], "reason": seen["reason"]}
+
+        user_id = _resolve_webhook_user_id(conn, notice)
+        conn.execute("""
+            INSERT INTO webhook_events(event_id, provider, event_type, payload_json, processed_at, outcome,
+                user_id, subscription_id, period_end, customer_id, order_id, payment_id)
+            VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)
+        """, (event_id, provider, notice.kind, raw_body.decode("utf-8"), now, user_id, notice.subscription,
+              notice.end, notice.customer, notice.order, notice.payment))
+
+        def finish(outcome: str, reason: str = "", **extra) -> dict:
+            conn.execute("UPDATE webhook_events SET outcome = ?, reason = ? WHERE event_id = ?",
+                         (outcome, reason, event_id))
+            return {**response, "outcome": outcome, "reason": reason, **extra}
+
+        if notice.problem:
+            return finish("pending", notice.problem)
+        # Even if a reversal lacks an email, quarantine a matching payment that
+        # arrives later. A human must reconcile the two before any grant.
+        if any(word in notice.kind for word in ("refund", "chargeback", "dispute")):
+            if provider == "waffo":
+                outcome, reason = subscription_grants.reverse(conn,user_id,event_id,notice,now)
+                if reason in ("refund","chargeback","spent_or_held_credits"):
+                    sync_user_plan_state(conn,user_id,now)
+                return finish(outcome,reason)
+            return finish("pending", "reversal_requires_review")
+        if not user_id:
+            return finish("pending", "user_unverified")
+
+        sub = None
+        if notice.subscription:
+            rows = conn.execute(
+                "SELECT * FROM subscriptions WHERE provider = ? AND subscription_id = ?",
+                (provider, notice.subscription),
+            ).fetchall()
+            if len(rows) > 1 or (rows and rows[0]["user_id"] != user_id):
+                return finish("pending", "subscription_owner_mismatch")
+            if rows:
+                sub = rows[0]
+                if notice.customer and sub["customer_id"] and notice.customer != sub["customer_id"]:
+                    return finish("pending", "customer_mismatch")
+
+        if notice.kind in _CANCEL | _EXPIRE:
+            if not notice.end:
+                # An undated retry may belong to an older cycle. The local
+                # paid-through date still governs natural expiry.
+                if sub and now >= sub["current_period_end"]:
+                    sync_user_plan_state(conn, user_id, now=now)
+                return finish("pending", "missing_period")
+            if (notice.kind in _CANCEL and notice.subscription and notice.end > now
+                    and (not sub or notice.end > sub["current_period_end"])):
+                return finish("pending", "cancellation_before_payment")
+            if not sub:
+                return finish("pending", "unknown_subscription")
+            end = sub["current_period_end"]
+            if notice.end != end or (notice.start and notice.start != sub["current_period_start"]):
+                return finish("pending", "period_mismatch")
+            if notice.kind in _EXPIRE and now < end:
+                return finish("pending", "early_expiration")
+            if notice.kind in _CANCEL and now < end:
+                conn.execute("UPDATE subscriptions SET status='canceled', cancel_at_period_end=1, "
+                             "updated_at=? WHERE id=?", (now, sub["id"]))
+            sync_user_plan_state(conn, user_id, now=now)
+            return finish("applied")
+
+        # Check both references. Legacy orders held one ID (either payment
+        # or order), so check those in addition to the new receipt table.
+        for column, value in (("order_id", notice.order), ("payment_id", notice.payment)):
+            if not value:
+                continue
+            prior = conn.execute(
+                f"SELECT user_id FROM payment_receipts WHERE provider=? AND {column}=? "
+                "UNION ALL SELECT user_id FROM orders WHERE provider=? AND external_order_id=? AND status='paid'",
+                (provider, value, provider, value),
+            ).fetchall()
+            if prior:
+                if any(row["user_id"] != user_id for row in prior):
+                    return finish("pending", "transaction_owner_mismatch")
+                return finish("duplicate", "already_paid", alreadyGrantedForOrder=value)
+
+        if not notice.paid:
+            return finish("pending", "unverified_payment")
+        product = next((p for p in products(provider) if p.product_id == notice.product_id), None)
+        if not product or notice.meta.get("plan_code", product.plan) != product.plan:
+            return finish("pending", "product_mismatch")
+        if notice.cents != product.cents or notice.currency != product.currency:
+            return finish("pending", "price_mismatch")
+        if not notice.order and not notice.payment:
+            return finish("pending", "missing_transaction")
+        if conn.execute("""
+            SELECT 1 FROM webhook_events WHERE provider=? AND outcome='pending' AND reason='reversal_requires_review'
+            AND ((order_id<>'' AND order_id=?) OR (payment_id<>'' AND payment_id=?))
+        """, (provider, notice.order, notice.payment)).fetchone():
+            return finish("pending", "reversal_before_payment")
+
+        annual = product.plan == "pro_annual"
+        recurring = annual or product.plan == "pro_monthly"
+        if recurring:
+            if not notice.subscription or not notice.start or not notice.end:
+                return finish("pending", "missing_period")
+            duration = notice.end - notice.start
+            if not (notice.start <= now < notice.end and
+                    (364*86400 <= duration <= 367*86400 if annual else duration <= 32*86400)):
+                return finish("pending", "invalid_period")
+            if conn.execute(
+                "SELECT 1 FROM payment_receipts WHERE provider=? AND subscription_id=? "
+                "AND (period_start=? OR period_end=?)",
+                (provider, notice.subscription, notice.start, notice.end),
+            ).fetchone():
+                return finish("duplicate", "period_already_paid")
+            if sub and notice.start < sub["current_period_end"]:
+                return finish("pending", "overlapping_period")
+        elif not notice.order or notice.subscription:
+            # A pass or credit pack has no subscription period to match
+            # across event types. Use only the stable order as the anchor.
+            return finish("pending", "ambiguous_order")
+
+        conn.execute(
+            "INSERT INTO payment_receipts(event_id, provider, user_id, product_id, plan_code, order_id, "
+            "payment_id, subscription_id, period_start, period_end) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (event_id, provider, user_id, product.product_id, product.plan, notice.order, notice.payment,
+             notice.subscription, notice.start if recurring else None, notice.end if recurring else None),
+        )
+        payment = dict(provider=provider, external_order_id=notice.order or notice.payment,
+                       amount_cents=notice.cents, currency=notice.currency, now=now,
+                       reason=f"{provider} {product.plan} ({notice.kind})")
+        if product.plan == "credit_pack_100":
+            grant_credit_pack(conn, user_id, credits=CREDIT_PACK_100, **payment)
+        else:
+            long_pass = product.plan == "pro_pass_90d"
+            if recurring:
+                subscription_grants.schedule(conn,event_id,notice.start,12 if annual else 1,PRO_MONTHLY_CREDITS)
+            activate_pro_subscription(
+                conn, user_id, order_type=product.plan, customer_id=notice.customer,
+                subscription_id=notice.subscription, period_days=90 if long_pass else 30,
+                credits=0 if recurring else (600 if long_pass else PRO_MONTHLY_CREDITS),
+                period_start=notice.start if recurring else None, period_end=notice.end if recurring else None,
+                **payment,
+            )
+            if recurring:
+                # A cancellation can arrive before the paid notice. Carry it
+                # forward only for the exact customer, subscription and end.
+                canceled = conn.execute("""
+                    UPDATE webhook_events SET outcome='applied', reason='matched_payment'
+                    WHERE provider=? AND user_id=? AND subscription_id=? AND period_end=?
+                      AND (customer_id='' OR customer_id=?)
+                      AND outcome='pending' AND reason='cancellation_before_payment'
+                """, (provider, user_id, notice.subscription, notice.end, notice.customer))
+                if canceled.rowcount:
+                    conn.execute("""
+                        UPDATE subscriptions SET status='canceled', cancel_at_period_end=1
+                        WHERE provider=? AND user_id=? AND subscription_id=? AND current_period_end=?
+                    """, (provider, user_id, notice.subscription, notice.end))
+        return finish("applied")
 
 
 def process_waffo_webhook(raw_body: bytes, signature: str | None) -> dict:
@@ -454,124 +629,7 @@ def process_waffo_webhook(raw_body: bytes, signature: str | None) -> dict:
     else:
         raise HTTPException(status_code=503, detail="WAFFO_WEBHOOK_PUBLIC_KEY is not configured")
 
-    payload = json.loads(raw_body.decode("utf-8"))
-    expected_store = os.getenv("WAFFO_STORE_ID", "").strip()
-    if expected_store and payload.get("storeId") and payload.get("storeId") != expected_store:
-        return {"ok": True, "ignored": "store_mismatch"}
-    expected_mode = os.getenv("WAFFO_EXPECTED_MODE", "").strip().lower()
-    if expected_mode and payload.get("mode") and str(payload.get("mode")).lower() != expected_mode:
-        return {"ok": True, "ignored": "mode_mismatch"}
-
-    event_type = str(payload.get("eventType") or payload.get("event_type") or payload.get("type") or "")
-    raw_event_id = str(payload.get("eventId") or payload.get("id") or hashlib.sha256(raw_body).hexdigest())
-    dedup_id = f"{event_type}:{raw_event_id}" if event_type else raw_event_id
-
-    obj = payload.get("data") or payload.get("object") or {}
-    meta = obj.get("orderMetadata") or obj.get("metadata") or payload.get("metadata") or {}
-    customer = obj.get("customer") or {}
-    customer_email = obj.get("buyerEmail") or obj.get("customer_email") or (
-        customer.get("email") if isinstance(customer, dict) else None
-    )
-    customer_id = customer.get("id", "") if isinstance(customer, dict) else str(customer or "")
-    subscription_id = str(
-        obj.get("subscriptionId") or obj.get("subscription_id") or (obj.get("subscription") or {}).get("id") or ""
-    )
-    order_id = str(obj.get("orderId") or obj.get("order_id") or obj.get("id") or "")
-    payment_id = str(obj.get("paymentId") or "")
-    product_id = str(obj.get("productId") or "")
-    plan_code = _infer_waffo_plan_code(meta if isinstance(meta, dict) else {}, product_id)
-    amount_cents = _parse_amount_cents(obj)
-    currency = str(obj.get("currency") or "USD").upper()
-
-    activation_events = (
-        "order.completed",
-        "subscription.activated",
-        "subscription.payment_succeeded",
-        "payment.succeeded",
-        "checkout.completed",
-        "subscription.paid",
-        "subscription.active",
-        "order.paid",
-    )
-    revoke_events = (
-        "subscription.canceled",
-        "subscription.cancelled",
-        "subscription.expired",
-        "order.refunded",
-        "refund.completed",
-        "chargeback.filed",
-    )
-
-    now = int(time.time())
-    with get_conn() as conn:
-        seen = conn.execute("SELECT event_id FROM webhook_events WHERE event_id = ?", (dedup_id,)).fetchone()
-        if seen:
-            return {"ok": True, "duplicate": True, "eventId": dedup_id}
-
-        user_id = _resolve_webhook_user_id(
-            conn, meta.get("user_id") if isinstance(meta, dict) else None, customer_email
-        )
-        conn.execute(
-            "INSERT INTO webhook_events (event_id, provider, event_type, payload_json, processed_at) VALUES (?, 'waffo', ?, ?, ?)",
-            (dedup_id, event_type, raw_body.decode("utf-8"), now),
-        )
-        if not user_id:
-            return {"ok": True, "ignored": "user_not_found", "eventId": dedup_id}
-
-        if event_type in activation_events:
-            ext_order_id = payment_id if (event_type == "subscription.payment_succeeded" and payment_id) else order_id
-            if order_id and event_type != "subscription.payment_succeeded":
-                already_order = conn.execute(
-                    "SELECT 1 FROM orders WHERE provider = 'waffo' AND external_order_id = ? AND status = 'paid' LIMIT 1",
-                    (order_id,),
-                ).fetchone()
-                if already_order:
-                    return {"ok": True, "alreadyGrantedForOrder": order_id, "eventId": dedup_id}
-            if ext_order_id and event_type == "subscription.payment_succeeded":
-                already_pay = conn.execute(
-                    "SELECT 1 FROM orders WHERE provider = 'waffo' AND external_order_id = ? AND status = 'paid' LIMIT 1",
-                    (ext_order_id,),
-                ).fetchone()
-                if already_pay:
-                    return {"ok": True, "alreadyGrantedForOrder": ext_order_id, "eventId": dedup_id}
-
-            if plan_code == "credit_pack_100":
-                grant_credit_pack(
-                    conn,
-                    user_id=user_id,
-                    credits=CREDIT_PACK_100,
-                    provider="waffo",
-                    external_order_id=ext_order_id,
-                    amount_cents=amount_cents,
-                    currency=currency,
-                    reason="Waffo credit pack (+100 credits)",
-                    now=now,
-                )
-            else:
-                days, credits = (90, 600) if plan_code == "pro_pass_90d" else (30, PRO_MONTHLY_CREDITS)
-                activate_pro_subscription(
-                    conn,
-                    user_id=user_id,
-                    provider="waffo",
-                    period_days=days,
-                    credits=credits,
-                    customer_id=customer_id,
-                    subscription_id=subscription_id,
-                    external_order_id=ext_order_id,
-                    amount_cents=amount_cents,
-                    currency=currency,
-                    reason=f"Waffo {plan_code} ({event_type})",
-                    now=now,
-                )
-        elif event_type in revoke_events:
-            conn.execute(
-                "UPDATE subscriptions SET status = 'expired', current_period_end = ?, updated_at = ? "
-                "WHERE user_id = ? AND provider = 'waffo' AND (subscription_id = ? OR ? = '')",
-                (now - 1, now, user_id, subscription_id, subscription_id),
-            )
-            sync_user_plan_state(conn, user_id, now=now)
-
-    return {"ok": True, "eventId": dedup_id, "eventType": event_type}
+    return _process_notice("waffo", raw_body, waffo_notice(_webhook_payload(raw_body)))
 
 
 def process_creem_webhook(raw_body: bytes, signature: str | None) -> dict:
@@ -581,59 +639,7 @@ def process_creem_webhook(raw_body: bytes, signature: str | None) -> dict:
     if not verify_hmac_sha256(raw_body, signature, secret):
         raise HTTPException(status_code=401, detail="Invalid Creem webhook signature")
 
-    payload = json.loads(raw_body.decode("utf-8"))
-    event_id = str(payload.get("id") or hashlib.sha256(raw_body).hexdigest())
-    event_type = str(payload.get("eventType") or payload.get("type") or "")
-    obj = payload.get("object") or payload.get("data") or {}
-    meta = obj.get("metadata") or payload.get("metadata") or {}
-    customer = obj.get("customer") or {}
-    customer_email = customer.get("email") if isinstance(customer, dict) else None
-    customer_id = customer.get("id", "") if isinstance(customer, dict) else str(customer or "")
-    sub_obj = obj.get("subscription") or {}
-    subscription_id = sub_obj.get("id", "") if isinstance(sub_obj, dict) else str(obj.get("id") or "")
-    order_obj = obj.get("order") or {}
-    order_id = order_obj.get("id", "") if isinstance(order_obj, dict) else str(obj.get("id") or "")
-    amount_cents = int(order_obj.get("amount", 0) or obj.get("amount", 0) or 2900)
-    currency = str(order_obj.get("currency") or obj.get("currency") or "USD").upper()
-
-    now = int(time.time())
-    with get_conn() as conn:
-        seen = conn.execute("SELECT event_id FROM webhook_events WHERE event_id = ?", (event_id,)).fetchone()
-        if seen:
-            return {"ok": True, "duplicate": True, "eventId": event_id}
-
-        user_id = _resolve_webhook_user_id(conn, meta.get("user_id"), customer_email)
-        conn.execute(
-            "INSERT INTO webhook_events (event_id, provider, event_type, payload_json, processed_at) VALUES (?, 'creem', ?, ?, ?)",
-            (event_id, event_type, raw_body.decode("utf-8"), now),
-        )
-        if not user_id:
-            return {"ok": True, "ignored": "user_not_found", "eventId": event_id}
-
-        if event_type in ("checkout.completed", "subscription.paid", "subscription.active"):
-            activate_pro_subscription(
-                conn,
-                user_id=user_id,
-                provider="creem",
-                period_days=30,
-                credits=PRO_MONTHLY_CREDITS,
-                customer_id=customer_id,
-                subscription_id=subscription_id,
-                external_order_id=order_id,
-                amount_cents=amount_cents,
-                currency=currency,
-                reason=f"Creem Pro ({event_type})",
-                now=now,
-            )
-        elif event_type in ("subscription.canceled", "subscription.expired"):
-            conn.execute(
-                "UPDATE subscriptions SET status = 'expired', current_period_end = ?, updated_at = ? "
-                "WHERE user_id = ? AND provider = 'creem' AND (subscription_id = ? OR ? = '')",
-                (now - 1, now, user_id, subscription_id, subscription_id),
-            )
-            sync_user_plan_state(conn, user_id, now=now)
-
-    return {"ok": True, "eventId": event_id, "eventType": event_type}
+    return _process_notice("creem", raw_body, creem_notice(_webhook_payload(raw_body)))
 
 
 def process_lemonsqueezy_webhook(raw_body: bytes, signature: str | None) -> dict:
@@ -643,53 +649,7 @@ def process_lemonsqueezy_webhook(raw_body: bytes, signature: str | None) -> dict
     if not verify_hmac_sha256(raw_body, signature, secret):
         raise HTTPException(status_code=401, detail="Invalid Lemon Squeezy webhook signature")
 
-    payload = json.loads(raw_body.decode("utf-8"))
-    meta = payload.get("meta") or {}
-    event_type = str(meta.get("event_name") or "")
-    custom = meta.get("custom_data") or {}
-    data_obj = payload.get("data") or {}
-    attrs = data_obj.get("attributes") or {}
-    event_id = str(meta.get("webhook_id") or f"ls_{event_type}_{data_obj.get('id', '')}_{hashlib.sha256(raw_body).hexdigest()[:12]}")
-
-    now = int(time.time())
-    with get_conn() as conn:
-        seen = conn.execute("SELECT event_id FROM webhook_events WHERE event_id = ?", (event_id,)).fetchone()
-        if seen:
-            return {"ok": True, "duplicate": True, "eventId": event_id}
-
-        user_id = _resolve_webhook_user_id(conn, custom.get("user_id"), attrs.get("user_email"))
-        conn.execute(
-            "INSERT INTO webhook_events (event_id, provider, event_type, payload_json, processed_at) VALUES (?, 'lemonsqueezy', ?, ?, ?)",
-            (event_id, event_type, raw_body.decode("utf-8"), now),
-        )
-        if not user_id:
-            return {"ok": True, "ignored": "user_not_found", "eventId": event_id}
-
-        sub_id = str(attrs.get("subscription_id") or data_obj.get("id") or "")
-        if event_type in ("order_created", "subscription_created", "subscription_payment_success"):
-            activate_pro_subscription(
-                conn,
-                user_id=user_id,
-                provider="lemonsqueezy",
-                period_days=30,
-                credits=PRO_MONTHLY_CREDITS,
-                customer_id=str(attrs.get("customer_id") or ""),
-                subscription_id=sub_id,
-                external_order_id=str(attrs.get("order_id") or data_obj.get("id") or ""),
-                amount_cents=int(attrs.get("total") or attrs.get("subtotal") or 2900),
-                currency=str(attrs.get("currency") or "USD").upper(),
-                reason=f"Lemon Squeezy Pro ({event_type})",
-                now=now,
-            )
-        elif event_type in ("subscription_cancelled", "subscription_expired"):
-            conn.execute(
-                "UPDATE subscriptions SET status = 'expired', current_period_end = ?, updated_at = ? "
-                "WHERE user_id = ? AND provider = 'lemonsqueezy' AND (subscription_id = ? OR ? = '')",
-                (now - 1, now, user_id, sub_id, sub_id),
-            )
-            sync_user_plan_state(conn, user_id, now=now)
-
-    return {"ok": True, "eventId": event_id, "eventType": event_type}
+    return _process_notice("lemonsqueezy", raw_body, lemon_notice(_webhook_payload(raw_body)))
 
 
 def create_redeem_codes(
@@ -751,6 +711,7 @@ def redeem_code_for_user(user_id: int, raw_code: str) -> dict:
         raise HTTPException(status_code=400, detail="Redeem code is required")
     now = int(time.time())
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM redeem_codes WHERE code = ?", (code,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Invalid redeem code")
@@ -812,20 +773,28 @@ def get_billing_status(user_id: int) -> dict:
     now = int(time.time())
     with get_conn() as conn:
         plan, expires_at = sync_user_plan_state(conn, user_id, now=now)
-        user = conn.execute("SELECT credits FROM users WHERE id = ?", (user_id,)).fetchone()
         sub = conn.execute(
             "SELECT provider, status, current_period_start, current_period_end, cancel_at_period_end "
             "FROM subscriptions WHERE user_id = ? ORDER BY current_period_end DESC LIMIT 1",
             (user_id,),
         ).fetchone()
         orders = conn.execute(
-            "SELECT id, provider, external_order_id, order_type, amount_cents, currency, status, created_at "
-            "FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 20",
+            "SELECT id, provider, external_order_id, order_type, amount_cents, currency, status, created_at, "
+            "COALESCE((SELECT SUM(amount_cents) FROM payment_reversals WHERE order_row=o.id),0) AS reversed_cents "
+            "FROM orders o WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 20",
             (user_id,),
         ).fetchall()
+        allowed = pilot_allowed(conn, user_id, desktop=False)
+        buckets = credit_ledger.balance(conn, user_id, now)
+        next_grant = conn.execute("""SELECT g.grant_at,g.points FROM subscription_grants g
+            JOIN payment_receipts p ON p.event_id=g.receipt_id WHERE p.user_id=? AND g.posted_at IS NULL
+            AND g.stopped_at IS NULL ORDER BY g.grant_at LIMIT 1""",(user_id,)).fetchone()
     return {
         "plan": plan,
-        "credits": user["credits"] if user else 0,
+        "canPurchase":allowed,
+        "balance":buckets,
+        "nextGrant":dict(next_grant) if next_grant else None,
+        "credits": buckets["available"],
         "planExpiresAt": expires_at,
         "subscription": dict(sub) if sub else None,
         "orders": [dict(o) for o in orders],
@@ -843,7 +812,7 @@ def get_admin_users_overview(plan_filter: str = "all", query: str = "", limit: i
     with get_conn() as conn:
         total_users = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         pro_users = conn.execute(
-            "SELECT COUNT(*) FROM users WHERE plan = 'pro' AND (plan_expires_at IS NULL OR plan_expires_at >= ?)",
+            "SELECT COUNT(*) FROM users WHERE plan = 'pro' AND (plan_expires_at IS NULL OR plan_expires_at > ?)",
             (now,),
         ).fetchone()[0]
         free_users = max(0, total_users - pro_users)
@@ -856,18 +825,19 @@ def get_admin_users_overview(plan_filter: str = "all", query: str = "", limit: i
             "SELECT COUNT(*) FROM orders WHERE status = 'paid' AND amount_cents > 0"
         ).fetchone()[0]
         rev_rows = conn.execute(
-            "SELECT UPPER(currency) AS currency, COALESCE(SUM(amount_cents), 0) AS cents "
-            "FROM orders WHERE status = 'paid' AND amount_cents > 0 GROUP BY UPPER(currency)"
+            "SELECT UPPER(currency) AS currency, SUM(amount_cents - COALESCE((SELECT SUM(r.amount_cents) "
+            "FROM payment_reversals r WHERE r.order_row=o.id),0)) AS cents FROM orders o "
+            "WHERE status='paid' AND amount_cents>0 GROUP BY UPPER(currency)"
         ).fetchall()
         rev_by_currency = {r["currency"]: round((r["cents"] or 0) / 100.0, 2) for r in rev_rows}
 
         where_clauses = []
         params: list = []
         if pf == "pro":
-            where_clauses.append("(u.plan = 'pro' AND (u.plan_expires_at IS NULL OR u.plan_expires_at >= ?))")
+            where_clauses.append("(u.plan = 'pro' AND (u.plan_expires_at IS NULL OR u.plan_expires_at > ?))")
             params.append(now)
         elif pf == "free":
-            where_clauses.append("(u.plan != 'pro' OR (u.plan_expires_at IS NOT NULL AND u.plan_expires_at < ?))")
+            where_clauses.append("(u.plan != 'pro' OR (u.plan_expires_at IS NOT NULL AND u.plan_expires_at <= ?))")
             params.append(now)
         if q:
             where_clauses.append("LOWER(u.email) LIKE ?")
@@ -893,7 +863,7 @@ def get_admin_users_overview(plan_filter: str = "all", query: str = "", limit: i
 
         users = []
         for r in user_rows:
-            eff_plan = "pro" if (r["plan"] == "pro" and (r["plan_expires_at"] is None or r["plan_expires_at"] >= now)) else "free"
+            eff_plan = "pro" if (r["plan"] == "pro" and (r["plan_expires_at"] is None or r["plan_expires_at"] > now)) else "free"
             users.append(
                 {
                     "id": r["id"],
@@ -923,7 +893,7 @@ def get_admin_users_overview(plan_filter: str = "all", query: str = "", limit: i
 
         webhook_rows = conn.execute(
             """
-            SELECT event_id, provider, event_type, processed_at
+            SELECT event_id, provider, event_type, processed_at, outcome, reason
             FROM webhook_events
             ORDER BY processed_at DESC
             LIMIT 20
@@ -973,8 +943,8 @@ def admin_update_user_entitlement(
                 provider="admin",
                 period_days=d,
                 credits=c,
-                subscription_id=f"admin_{user_id}_{now}",
-                external_order_id=f"admin_pro_{now}",
+                subscription_id=f"admin_{user_id}_{secrets.token_hex(12)}",
+                external_order_id=f"admin_pro_{secrets.token_hex(12)}",
                 amount_cents=0,
                 currency="CNY",
                 reason=(note.strip() or f"Admin grant Pro ({d}d +{c} credits) by {actor or 'admin'}"),
@@ -994,6 +964,9 @@ def admin_update_user_entitlement(
                 now=now,
             )
         elif act == "set_free":
+            conn.execute("""UPDATE subscription_grants SET stopped_at=?
+                            WHERE posted_at IS NULL AND stopped_at IS NULL AND receipt_id IN
+                            (SELECT event_id FROM payment_receipts WHERE user_id=?)""", (now,user_id))
             conn.execute(
                 "UPDATE subscriptions SET status = 'expired', current_period_end = ?, updated_at = ? "
                 "WHERE user_id = ? AND (status IN ('active', 'trialing') OR current_period_end >= ?)",

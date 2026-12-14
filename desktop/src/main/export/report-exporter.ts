@@ -15,7 +15,7 @@ function esc(s: unknown): string {
 }
 
 function buildInlineTrendSvg(labels: string[], brandSeries: number[], compSeries: number[]): string {
-  if (labels.length < 2) return ''
+  if (labels.length < 2 || !brandSeries.every(Number.isFinite)) return ''
   const w = 680
   const h = 180
   const padL = 36
@@ -81,10 +81,11 @@ export class ReportExporter {
       fs.writeFileSync(saveRes.filePath, diagnosis(this.db,opts), {encoding:'utf8',mode:0o600})
       return {ok:true,filePath:saveRes.filePath}
     }
-    const overview = this.db.getOverview(project.id)
-    const sourceGaps = this.db.getSourceGaps(project.id, 'ALL')
-    const workItems = this.db.listWorkItems(project.id)
-    const convs = this.db.queryConversations({ projectId: project.id }).filter((c) => c.status === 'success')
+    const overview = this.db.getOverview(project.id, opts.batchId)
+    const sourceGaps = this.db.getSourceGaps(project.id, 'ALL', opts.batchId)
+    const workItems = this.db.listWorkItems(project.id).filter(w => !opts.batchId || w.batchId === opts.batchId)
+    const convs = this.db.queryConversations({ projectId: project.id, batchId: opts.batchId })
+      .filter((c) => c.status === 'success')
     const html = this.buildSingleFileHtml({
       opts,
       projectName: project.name,
@@ -129,7 +130,18 @@ export class ReportExporter {
       '引用品牌信源',
       '失分归因',
       '会话链接',
-      '采集时间'
+      '采集时间',
+      '批次 ID',
+      '题位',
+      '判读来源',
+      '证据版本',
+      '复核状态',
+      '判读说明',
+      '点名本品牌',
+      '点名竞品',
+      '官网正文引用',
+      '官网检索命中',
+      '指标版本'
     ]
     const rows = convs.map((c) =>
       [
@@ -139,14 +151,25 @@ export class ReportExporter {
         c.platform,
         c.stage,
         c.promptText,
-        c.mentioned ? '是' : '否',
+        c.mentioned && !c.misidentified ? '是' : '否',
         c.recommended ? '是' : '否',
-        c.recommendRank || 0,
+        c.recommended && c.recommendRank > 0 ? c.recommendRank : '',
         c.misidentified ? '是' : '否',
         c.citedBrand ? '是' : '否',
         c.lossReason,
         c.conversationUrl,
-        c.capturedAt
+        c.capturedAt,
+        c.batchId,
+        c.taskSlot===undefined ? '旧口径' : c.taskSlot+1,
+        c.assessmentSource,
+        c.evidenceRevision,
+        c.humanAudited ? '已人工复核' : c.needsReview ? '待复核' : '未复核',
+        c.fallbackReason,
+        c.namedPrompt ? '是' : '否',
+        c.competitorPrompt ? '是' : '否',
+        c.officialCitation ? '是' : '否',
+        c.retrievedOfficial ? '是' : '否',
+        'monitoring-v1'
       ]
         .map(csvCell)
         .join(',')
@@ -169,6 +192,7 @@ export class ReportExporter {
   }): string {
     const { opts, projectName, roleBadge, topCompetitor, overview, sourceGaps, workItems, convs } = data
     const m = overview.metrics
+    const counts = m.monitoring
     const generatedAt = new Date().toLocaleString('zh-CN', { hour12: false })
     const trendSvg = buildInlineTrendSvg(
       overview.trends.labels,
@@ -227,15 +251,17 @@ export class ReportExporter {
   ${
     opts.includeOverview
       ? `<div class="card"><h2>一、核心表现与多周期趋势</h2><p style="margin:0 0 14px; font-size:13.5px;">${esc(overview.latestSummary)}</p><p>${esc(overview.headlineSummary)}</p>
+         <p>${counts.metricVersion} · 有效回答 ${counts.ambiguous ? counts.total + ' 条，旧题位待核对' : counts.total + '/' + counts.planned} · 完全未点名时提及 ${counts.neutralMentions}/${counts.neutral} · 官网直接引用 ${counts.official}/${counts.total} · 待复核 ${counts.pending} 条</p>
+         <p>按已复核回答计算，人工确认推荐 ${counts.confirmedRecommendationRate}，人工确认错认 ${counts.confirmedConfusionRate}。超时 ${counts.timeouts} 条，进度句 ${counts.progress} 条，登录阻断 ${counts.blocked} 条，提交待确认 ${counts.uncertain} 条，未执行 ${counts.unexecuted} 条。</p>
          <div class="kpis">
-           <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">提及率（含点名）</div><div class="kpi-num">${esc(m.mentionRate)}</div><div style="font-size:12px;color:var(--muted);">${m.mentionedCount}/${m.total} 题 · 竞品 ${esc(overview.topCompetitorStats.mention)}</div></div>
-           <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">实际推荐率</div><div class="kpi-num" style="color:var(--accent);">${esc(m.recommendRate)}</div><div style="font-size:12px;color:var(--muted);">${m.recommendedCount}/${m.total} 题 · 竞品 ${esc(overview.topCompetitorStats.recommend)}</div></div>
-           <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">品牌误判率</div><div class="kpi-num" style="color:${m.misidCount ? 'var(--rose)' : 'var(--green)'};">${esc(m.misidRate)}</div><div style="font-size:12px;color:var(--muted);">${m.misidCount} 题出现混淆</div></div>
+           <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">未点名提及率</div><div class="kpi-num">${esc(m.mentionRate)}</div><div style="font-size:12px;color:var(--muted);">${counts.natural}/${counts.blind} 题 · 竞品 ${esc(overview.topCompetitorStats.mention)}</div></div>
+           <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">未点名推荐率</div><div class="kpi-num" style="color:var(--accent);">${esc(m.recommendRate)}</div><div style="font-size:12px;color:var(--muted);">${counts.recommended}/${counts.blind} 题 · 竞品 ${esc(overview.topCompetitorStats.recommend)}</div></div>
+           <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">点名后错认率</div><div class="kpi-num" style="color:${m.misidCount ? 'var(--rose)' : 'var(--green)'};">${esc(m.misidRate)}</div><div style="font-size:12px;color:var(--muted);">${counts.confused}/${counts.named} 题出现混淆</div></div>
            <div class="card" style="margin:0;"><div style="font-size:12px;color:var(--muted);">品牌信源引用率</div><div class="kpi-num">${esc(m.citeRate)}</div><div style="font-size:12px;color:var(--muted);">${m.citedCount}/${m.total} 题 · 竞品 ${esc(overview.topCompetitorStats.cite)}</div></div>
          </div>
          ${
            trendSvg
-             ? `<div style="margin-top:12px;"><div style="font-size:12.5px;font-weight:600;">实际推荐率多轮变化趋势（蓝线：本品牌 ｜ 灰虚线：头号竞品）</div>${trendSvg}</div>`
+             ? `<div style="margin-top:12px;"><div style="font-size:12.5px;font-weight:600;">未点名推荐率多轮变化趋势（蓝线：本品牌 ｜ 灰虚线：头号竞品）</div>${trendSvg}</div>`
              : ''
          }</div>`
       : ''
@@ -321,11 +347,11 @@ export class ReportExporter {
              const tag = c.misidentified
                ? '<span class="tag tag-rose">品牌误判</span>'
                : c.recommended
-               ? `<span class="tag tag-green">已推荐 #${c.recommendRank || 1}</span>`
+               ? `<span class="tag tag-green">已推荐${c.recommendRank ? ' #'+c.recommendRank : ''}</span>`
                : c.mentioned
                ? '<span class="tag tag-amber">仅提及</span>'
                : '<span class="tag tag-zinc">未提及</span>'
-             return `<tr data-plat="${esc(c.platform)}" data-st="${stKey}"><td><strong>${esc(c.platform)}</strong><br/><span style="font-size:11px;color:var(--muted);">${esc(c.stage)}</span></td><td><div><strong>${esc(c.promptText)}</strong></div><div style="font-size:12px;color:var(--muted);margin-top:4px;">${esc(c.answerMarkdown.slice(0, 360))}${c.answerMarkdown.length > 360 ? '…' : ''}</div><div style="font-size:11px;margin-top:4px;"><a href="${esc(c.conversationUrl)}" target="_blank">${esc(c.conversationUrl)}</a></div></td><td>${tag}</td></tr>`
+             return `<tr data-plat="${esc(c.platform)}" data-st="${stKey}"><td><strong>${esc(c.platform)}</strong><br/><span style="font-size:11px;color:var(--muted);">${esc(c.stage)}</span></td><td><div><strong>${esc(c.promptText)}</strong></div><div style="font-size:12px;color:var(--muted);margin-top:4px;">${esc(c.answerMarkdown.slice(0, 360))}${c.answerMarkdown.length > 360 ? '…' : ''}</div><div style="font-size:11px;margin-top:4px;"><a href="${esc(c.conversationUrl)}" target="_blank">${esc(c.conversationUrl)}</a></div></td><td>${tag}<br/>${c.humanAudited ? '人工复核' : c.needsReview ? '待复核' : c.assessmentSource==='model' ? '模型判读' : c.assessmentSource==='legacy' ? '历史判读' : '本地规则'}</td></tr>`
            })
            .join('')}</tbody></table></div>`
       : ''

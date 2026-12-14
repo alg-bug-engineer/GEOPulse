@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { execFileSync } from 'child_process'
 import crypto from 'crypto'
 import os from 'os'
-import defaultRules from '../../../../shared/adapters/default-rules.json'
+import { Adapters } from './adapters'
 import type { VaultDatabase } from '../db/database'
 import type { AdapterRuleMeta, ReportSettings, SystemStatusView } from '../../shared-types'
 
@@ -10,12 +10,14 @@ const SALT = 'GEOPulse-macOS-arm64-2026'
 
 export class SystemService {
   private readonly db: VaultDatabase
+  readonly adapters: Adapters
   private readonly machineId: string
   private readonly deviceName: string
   private readonly osDesc: string
 
   constructor(db: VaultDatabase) {
     this.db = db
+    this.adapters = new Adapters(db)
     this.machineId = this.computeMachineId()
     this.deviceName = os.hostname().replace(/\.local$/, '') || 'Mac Apple Silicon'
     this.osDesc = `macOS ${os.release()} (${os.arch()})`
@@ -58,50 +60,21 @@ export class SystemService {
     return next
   }
 
-  getAdapterRulesMeta(): AdapterRuleMeta {
-    const custom = this.db.getKv<{ version?: string; platforms?: Record<string, unknown> } | null>(
-      'adapter_rules',
-      null
-    )
-    if (custom?.platforms) {
-      return {
-        version: custom.version || '自定义规则',
-        isCustom: true,
-        platformCount: Object.keys(custom.platforms).length
-      }
-    }
-    return {
-      version: defaultRules.version,
-      isCustom: false,
-      platformCount: Object.keys(defaultRules.platforms).length
-    }
-  }
+  getAdapterRulesMeta(): AdapterRuleMeta { return this.adapters.meta() }
 
-  importAdapterRules(rawJson: string): AdapterRuleMeta {
-    const parsed = JSON.parse(rawJson) as { version?: string; platforms?: Record<string, unknown> }
-    if (!parsed || typeof parsed !== 'object' || !parsed.platforms || typeof parsed.platforms !== 'object') {
-      throw new Error('规则 JSON 缺少 platforms 对象字段')
-    }
-    const entries = Object.entries(parsed.platforms)
-    if (entries.length === 0) {
-      throw new Error('规则 JSON 中的 platforms 为空')
-    }
-    for (const [k, v] of entries) {
-      const rule = v as Record<string, unknown>
-      if (!rule?.url || !Array.isArray(rule?.inputSelectors)) {
-        throw new Error(`平台「${k}」规则缺少必要字段 (url / inputSelectors)`)
-      }
-    }
-    this.db.setKv('adapter_rules', {
-      version: parsed.version || `custom-${new Date().toISOString().slice(0, 10)}`,
-      platforms: parsed.platforms
-    })
-    return this.getAdapterRulesMeta()
-  }
+  importAdapterRules(rawJson: string): AdapterRuleMeta { return this.adapters.manual(rawJson) }
 
-  resetAdapterRules(): AdapterRuleMeta {
-    this.db.db.prepare('DELETE FROM app_kv WHERE key = ?').run('adapter_rules')
-    return this.getAdapterRulesMeta()
+  resetAdapterRules(): AdapterRuleMeta { return this.adapters.reset() }
+
+  diagnostics() {
+    const {appVersion,osDesc,arch,dbSizeMb,adapterRules} = this.getStatus()
+    // Aggregate only local enums. Never copy arbitrary error text, paths, IDs or page content.
+    const counts = this.db.db.prepare("SELECT status,COUNT(*) count FROM patrol_tasks GROUP BY status").all()
+    const failures = this.db.db.prepare(`SELECT CASE WHEN error_code IN
+      ('LOGIN_REQUIRED','CAPTCHA_REQUIRED','INTERRUPTED','INPUT_UNAVAILABLE','INCOMPLETE_ANSWER','RESPONSE_TIMEOUT','SUBMISSION_UNCONFIRMED')
+      THEN error_code ELSE 'OTHER' END code, COUNT(*) count FROM patrol_tasks WHERE error_code IS NOT NULL GROUP BY 1`).all()
+    return {appVersion,osDesc,arch,dbSizeMb,rules:adapterRules.platforms,source:adapterRules.source,
+      databaseVersion:this.db.db.pragma('user_version',{simple:true}),counts,failures}
   }
 
   getStatus(): SystemStatusView {

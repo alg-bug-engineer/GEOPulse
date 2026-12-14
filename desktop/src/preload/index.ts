@@ -1,8 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { AppUpdateStatus } from '../update-types'
+import type { HostedCommand, HostedResponse } from '../hosted-types'
+import type { CloudCommand, CloudState } from '../cloud-types'
 import type {
   ArchiveFilter, ArchiveRow, SearchEngine, SearchRun,
   ExportHtmlOptions,
   PatrolProgressEvent,
+  PatrolInterruption,
   PlatformKey,
   Project,
   PromptItem,
@@ -13,6 +17,22 @@ import type {
 } from '../shared-types'
 
 const api = {
+  updates: {
+    status: (): Promise<AppUpdateStatus> => ipcRenderer.invoke('updates:status'),
+    check: (): Promise<AppUpdateStatus> => ipcRenderer.invoke('updates:check'),
+    install: (version: string): Promise<AppUpdateStatus> => ipcRenderer.invoke('updates:install', version),
+    onChange: (cb: (state: AppUpdateStatus) => void) => {
+      const receive = (_: unknown, state: AppUpdateStatus) => cb(state)
+      ipcRenderer.on('updates:changed', receive)
+      return () => { ipcRenderer.removeListener('updates:changed', receive) }
+    }
+  },
+  hosted: {
+    invoke: <T extends HostedCommand>(cmd: T): Promise<HostedResponse<T>> => ipcRenderer.invoke('hosted:invoke', cmd)
+  },
+  cloud: {
+    invoke: (cmd: CloudCommand): Promise<CloudState> => ipcRenderer.invoke('cloud:invoke', cmd)
+  },
   search: {
     configured: (): Promise<string[]> => ipcRenderer.invoke('search:configured'),
     key: (engine:SearchEngine,key:string):Promise<string[]> => ipcRenderer.invoke('search:key',engine,key),
@@ -25,6 +45,7 @@ const api = {
     export: (f:ArchiveFilter):Promise<number|null> => ipcRenderer.invoke('archive:export',f)
   },
   schedule: {
+    resolve: (id: string, dueAt: string, run: boolean) => ipcRenderer.invoke('schedule:resolve', id, dueAt, run),
     get: (id: string): Promise<PatrolSchedule | undefined> => ipcRenderer.invoke('schedule:get', id),
     set: (id: string, plan: PatrolSchedule | null) => ipcRenderer.invoke('schedule:set', id, plan)
   },
@@ -63,7 +84,9 @@ const api = {
     pause: () => ipcRenderer.invoke('patrol:pause'),
     resume: () => ipcRenderer.invoke('patrol:resume'),
     stop: () => ipcRenderer.invoke('patrol:stop'),
-    retryMissing: () => ipcRenderer.invoke('patrol:retryMissing'),
+    retryMissing: (batchId: string, confirm = false) => ipcRenderer.invoke('patrol:retryMissing', batchId, confirm),
+    interruptions: (batchId: string): Promise<PatrolInterruption[]> => ipcRenderer.invoke('patrol:interruptions', batchId),
+    inspect: (batchId: string, taskId: string) => ipcRenderer.invoke('patrol:inspect', batchId, taskId),
     openCaptchaWindow: (accountId: string) => ipcRenderer.invoke('patrol:openCaptchaWindow', accountId),
     confirmCaptchaSolved: (accountId: string) => ipcRenderer.invoke('patrol:confirmCaptchaSolved', accountId),
     getProgress: () => ipcRenderer.invoke('patrol:getProgress'),
@@ -80,7 +103,7 @@ const api = {
     getDetail: (convId: string) => ipcRenderer.invoke('vault:getDetail', convId),
     saveHumanAudit: (
       convId: string,
-      patch: { mode?: 'recommended' | 'mentioned' | 'misidentified' | 'missed'; auditNote?: string }
+      patch: { mode?: 'recommended' | 'mentioned' | 'misidentified' | 'missed' | 'revoke'; auditNote?: string; evidenceId?: number }
     ) => ipcRenderer.invoke('vault:saveHumanAudit', convId, patch),
     delete: (convId: string) => ipcRenderer.invoke('vault:delete', convId),
     reEvaluate: (convId: string) => ipcRenderer.invoke('vault:reEvaluate', convId)
@@ -129,6 +152,9 @@ const api = {
   },
   system: {
     getStatus: () => ipcRenderer.invoke('system:getStatus'),
+    checkRules: () => ipcRenderer.invoke('system:checkRules'),
+    rollbackRules: () => ipcRenderer.invoke('system:rollbackRules'),
+    diagnostics: () => ipcRenderer.invoke('system:diagnostics'),
     saveReportSettings: (patch: Partial<ReportSettings>) => ipcRenderer.invoke('system:saveReportSettings', patch),
     importAdapterRules: () => ipcRenderer.invoke('system:importAdapterRules'),
     resetAdapterRules: () => ipcRenderer.invoke('system:resetAdapterRules'),

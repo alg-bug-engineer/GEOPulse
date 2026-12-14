@@ -1,10 +1,11 @@
 ---
-title: "3-Minute Walkthrough: Zero-Block AI Citation Tracking with BrandCiteLab v4.8"
+draft: true
+title: "3-Minute Walkthrough: BrandCiteLab v4.8, cloud review and GEOPulse Desktop"
 slug: chrome-extension-geo-walkthrough
-summary: Step-by-step walkthrough of installing BrandCiteLab v4.8, one-click cloud workspace binding, running anti-throttling captures, and generating client-ready attribution reports (includes full transcript).
+summary: Follow one buyer question from Chrome to a cloud report and learn when to use GEOPulse Desktop.
 author: BrandCiteLab Product Team
 published_at: 2026-12-10
-updated_at: 2026-12-10
+updated_at: 2026-12-14
 video_url: ""
 duration: "03:20"
 tags:
@@ -13,22 +14,25 @@ tags:
   - Walkthrough
 ---
 
-## Chapters
 
-- `00:00` Why browser capture beats raw LLM APIs
-- `00:45` Installing BrandCiteLab v4.8 and one-click cloud binding
-- `01:30` Pulling your 6-stage buyer prompt matrix
-- `02:15` Parallel popup capture, SSE link extraction & background cloud sync
-- `02:50` Reviewing line-by-line attribution & sharing `/r/...` reports
+## Storyboard and narration
 
-## Full Transcript
+### 00:00 Choose a client
 
-Welcome to BrandCiteLab. In this three-minute walkthrough, we show how to quantify your brand's visibility across ChatGPT Search, Perplexity, DeepSeek, Doubao, Kimi, and Yuanbao.
+“Which nearby café has power outlets and room to work?” Would an AI assistant recommend your café? We’ll test that question with the BrandCiteLab extension and cloud workspace. Invited teams can use GEOPulse Desktop on Macs with Apple silicon to schedule checks, retry missing questions, review answers and export reports locally. If you have the team installer, skip the extension setup.
 
-First, why capture in the browser? Consumer AI interfaces layer real-time web retrieval and citation cards on top of the base model—signals that raw API calls strip away. BrandCiteLab executes inside your local authenticated sessions so results match what real buyers see.
+### 00:45 Install and connect
 
-After loading v4.8, click "One-Click Bind" in the side panel to connect your cloud workspace without copying tokens manually. Next, pull your brand profile and 6-stage prompt matrix directly from the console.
+Download and unzip the extension from the [installation guide](/en/docs). Enable Developer mode on the Chrome extensions page and select Load unpacked. Choose the extracted folder. Open the side panel, start the binding flow and confirm the account in your browser.
 
-When you start an inspection, BrandCiteLab launches isolated non-focused worker windows per engine so Chrome never throttles the run, while a MAIN-world SSE interceptor extracts every cited URL. Even if you close the side panel, the Service Worker automatically syncs the completed snapshot to the cloud.
+### 01:30 Prepare two questions
 
-Inside the BrandCiteLab console, inspect verbatim replays, track Share of Voice trends, run line-by-line AI attribution, and export a read-only noindex report link for stakeholders.
+Save your café’s name, website and competitors in the workspace. Add the first question without naming your café. Then ask whether your café has power outlets, this time using its name. The first question tests discovery. The second checks accuracy. Load the saved questions in the extension.
+
+### 02:15 Collect answers
+
+Choose platforms where you’re signed in and start a run. Complete any manual verification in the relevant window. Mark timeouts as missing. On desktop, you can retry them in the original run. Projects stay local by default. Project sync and hosted tasks require separate consent.
+
+### 02:50 Check the evidence
+
+Open a synced answer and follow the cited link. Does the page actually say where the outlets are? A café listing alone doesn’t establish that. Check the report and your sharing permissions before creating a read-only link. Repeat the same questions later to compare recommendations and sources.

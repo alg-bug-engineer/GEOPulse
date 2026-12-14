@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 
 export const LlmView: React.FC = () => {
-  const { llmConfig, refreshGlobalMeta, showToast } = useAppStore()
+  const { openHosted, llmConfig, refreshGlobalMeta, showToast } = useAppStore()
   const [page,setPage]=useState(0)
   const [selectedId, setSelectedId] = useState('')
   const [rawKey, setRawKey] = useState('')
@@ -159,7 +159,7 @@ export const LlmView: React.FC = () => {
         <div>
           <h1 className="text-[17px] font-semibold tracking-tight">分析模型与 API 配置</h1>
           <p className="text-[12px] text-zinc-500 mt-0.5">
-            密钥通过 macOS Keychain（Electron safeStorage）加密存储在本地，直连官方商业接口，不经过第三方中转；未配置 Key 时仍可使用本地确定性规则完成基础打标。
+            <button className="text-accent hover:underline" onClick={()=>openHosted('matrix')}>免配密钥，查看平台托管与额度 →</button> · 密钥通过 macOS 钥匙串加密后保存在本机。请核对接口地址，调用只使用所选服务。默认密钥不可用时，判读使用本地规则。
           </p>
         </div>
         <div className="flex items-center gap-4 text-[12px] font-mono bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-3 py-1.5 rounded-md">
@@ -173,6 +173,11 @@ export const LlmView: React.FC = () => {
         </div>
       </div>
 
+      {providers.some(p=>p.migrationPending) && (
+        <p role="alert" className="text-xs text-amber-700">
+          {providers.filter(p=>p.migrationPending).map(p=>p.name).join('、')} 的历史明文密钥尚未完成加密验证，已停用。请解锁钥匙串后重试或重新保存密钥。
+        </p>
+      )}
       <div className="models14">
         {/* 左侧 Provider 选择 */}
         <div className="space-y-2">
@@ -228,7 +233,7 @@ export const LlmView: React.FC = () => {
                 <span className={`text-[11px] font-mono ${activeProvider.hasKey ? 'text-emerald-600' : 'text-zinc-400'}`}>
                   {activeProvider.hasKey ? '● 已保存 Key' : '○ 待配置'}
                 </span>
-                {activeProvider.hasKey && (
+                {(activeProvider.hasKey || activeProvider.migrationPending) && (
                   <button
                     onClick={async () => {
                       if (!window.confirm(`确认清除 ${activeProvider.name} 已保存的 API Key？`)) return

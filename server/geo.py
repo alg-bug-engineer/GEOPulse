@@ -173,7 +173,7 @@ def render_llms_txt(benchmarks: list[dict], full: bool = False) -> str:
     return "\n".join(lines) + "\n"
 
 
-def build_org_and_app_jsonld(lang: str = "zh", extension_version: str = "") -> str:
+def build_org_and_app_jsonld(lang: str = "zh", extension_version: str = "", products=()) -> str:
     base = get_site_base_url()
     is_en = lang == "en"
     payload = [
@@ -199,7 +199,8 @@ def build_org_and_app_jsonld(lang: str = "zh", extension_version: str = "") -> s
             "url": f"{base}/en/" if is_en else base,
             "offers": [
                 {"@type": "Offer", "name": "Starter Free", "price": "0", "priceCurrency": "USD"},
-                {"@type": "Offer", "name": "Pro Monthly", "price": "29", "priceCurrency": "USD"},
+                *[{"@type": "Offer", "name": p["planCode"], "price": f"{p['amountCents']/100:.2f}",
+                   "priceCurrency": p["currency"]} for p in products],
             ],
         },
         {

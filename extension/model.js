@@ -81,7 +81,7 @@ field('ai-matrix').onclick = async () => {
   const category = field('category').value.trim();
   if (!category) {field('matrix-note').textContent = '请先填写产品或服务类别。';return;}
   button.disabled = field('matrix-generate').disabled = true;
-  field('matrix-note').textContent = '正在生成矩阵…';
+  field('matrix-note').textContent = '正在生成问题…';
   try {
     const cloudToken = typeof getCloudToken === 'function' ? await getCloudToken() : '';
     let result;

@@ -4,6 +4,8 @@ import { useAppStore } from '../store/useAppStore'
 import { StatusBadge } from '../components/Badges'
 import { TrendChart } from '../components/TrendChart'
 
+const sample = (count:number,total:number) => total ? count+'/'+total : '暂无样本'
+
 const formatDelta = (pp: number | null) => {
   if (pp === null || Number.isNaN(pp)) return { text: '首轮基准', cls: 'text-zinc-400' }
   if (pp > 0) return { text: `+${pp.toFixed(1)}pp`, cls: 'text-emerald-700 dark:text-emerald-400 font-mono' }
@@ -35,6 +37,7 @@ export const OverviewView: React.FC = () => {
   }
 
   const { metrics, deltas, comparisons, headlineSummary, trends, platforms, stages } = overview
+  const counts = metrics.monitoring
   const selected = selection===null ? comparisons.slice(0,1) :
     selection.flatMap(name=>comparisons.filter(c=>c.name===name))
   const compName = selected[0]?.name || ''
@@ -125,7 +128,7 @@ export const OverviewView: React.FC = () => {
       </section>
       {overview.latestSummary && <section className="rounded-lg border border-zinc-200 bg-white p-3.5 text-[13px] font-semibold leading-6 dark:border-zinc-800 dark:bg-zinc-900">
         {overview.latestSummary}
-        <p className="font-normal text-xs text-zinc-500 mt-1">未点名指问题未包含本品牌、别名或官网域名。以下指标汇总历史轮次，含主动点名提问。</p>
+        <p className="font-normal text-xs text-zinc-500 mt-1">未点名指问题未包含本品牌、别名或官网域名。提及与推荐排除点名题和视频专项，错认只看点名题，引用按全部有效回答统计。</p>
       </section>}
       {/* 诊断摘要条 */}
       <div className="p-3.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -135,11 +138,18 @@ export const OverviewView: React.FC = () => {
               检测结论
             </span>
             <span className="text-[11px] font-mono text-zinc-400">
-              历史有效样本 {metrics.total} 题 · 覆盖 {platforms.length} 个平台
+              历史有效样本 {counts.ambiguous ? `${metrics.total} 条` : sample(metrics.total,counts.planned)} · 覆盖 {platforms.length} 个平台
+              {counts.ambiguous > 0 && <button className="ml-2 text-accent" onClick={()=>drillToVault('legacy')}>旧题位待核对 {counts.ambiguous} 条</button>}
               {metrics.failedCount > 0 ? ` · 含 ${metrics.failedCount} 条采集异常` : ''}
             </span>
           </div>
           <p className="text-[12.5px] leading-relaxed text-zinc-700 dark:text-zinc-300">{headlineSummary}</p>
+          <p className="text-xs leading-5 text-zinc-500">
+            完全未点名时提及 {sample(counts.neutralMentions,counts.neutral)} · 官网直接引用 {sample(counts.official,counts.total)} · 仅检索命中官网 {counts.retrievedOfficial} 条
+            <br/>超时 {counts.timeouts} · 仅进度 {counts.progress} · 登录或验证阻断 {counts.blocked} · 提交待确认 {counts.uncertain} · 未执行 {counts.unexecuted}
+            <br/>人工确认推荐 {sample(counts.confirmedRecommended,counts.reviewedBlind)} · 人工确认错认 {sample(counts.confirmedConfused,counts.reviewedNamed)}
+            <button className="ml-2 text-accent" onClick={()=>drillToVault('pending')}>待复核 {counts.pending} 条</button>
+          </p>
         </div>
         <button
           onClick={() => setView('studio')}
@@ -152,13 +162,13 @@ export const OverviewView: React.FC = () => {
       {/* 四维核心指标卡（全部可点击下钻到问答证据库） */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <button
-          onClick={() => drillToVault('mentioned')}
+          onClick={() => drillToVault('natural')}
           className="text-left p-3.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-[11.5px] text-zinc-500">
-            <span>提及率（含点名）</span>
+            <span>未点名提及率</span>
             <span className="font-mono text-[10.5px]">
-              {metrics.mentionedCount}/{metrics.total}
+              {sample(counts.natural,counts.blind)}
             </span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
@@ -176,13 +186,13 @@ export const OverviewView: React.FC = () => {
         </button>
 
         <button
-          onClick={() => drillToVault('recommended')}
+          onClick={() => drillToVault('blind_recommended')}
           className="text-left p-3.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-[11.5px] text-zinc-500">
-            <span>实际推荐率</span>
+            <span>未点名推荐率</span>
             <span className="font-mono text-[10.5px]">
-              {metrics.recommendedCount}/{metrics.total}
+              {sample(counts.recommended,counts.blind)}
             </span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
@@ -200,13 +210,13 @@ export const OverviewView: React.FC = () => {
         </button>
 
         <button
-          onClick={() => drillToVault('misidentified')}
+          onClick={() => drillToVault('confused')}
           className="text-left p-3.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-rose-400 dark:hover:border-rose-600 transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-[11.5px] text-zinc-500">
-            <span>品牌误判率</span>
+            <span>点名后错认率</span>
             <span className="font-mono text-[10.5px]">
-              {metrics.misidCount}/{metrics.total}
+              {sample(counts.confused,counts.named)}
             </span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
@@ -214,15 +224,15 @@ export const OverviewView: React.FC = () => {
               className={`text-[24px] font-semibold tabular-nums tracking-tight ${
                 metrics.total === 0
                   ? ''
-                  : metrics.misidCount > 0
+                  : counts.confused > 0
                     ? 'text-rose-600 dark:text-rose-400'
                     : 'text-emerald-600'
               }`}
             >
               {metrics.total > 0 ? metrics.misidRate : '—'}
             </span>
-            <span className={`text-[11px] ${metrics.misidCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-400'}`}>
-              {metrics.total === 0 ? '待测' : metrics.misidCount > 0 ? '需实体消歧' : '正常'}
+            <span className={`text-[11px] ${counts.confused > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-400'}`}>
+              {counts.named === 0 ? '待测' : counts.confused > 0 ? '需实体消歧' : '正常'}
             </span>
           </div>
           <div className="mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500">
@@ -240,7 +250,7 @@ export const OverviewView: React.FC = () => {
           <div className="flex items-center justify-between text-[11.5px] text-zinc-500">
             <span>品牌信源引用率</span>
             <span className="font-mono text-[10.5px]">
-              {metrics.citedCount}/{metrics.total}
+              {sample(metrics.citedCount,metrics.total)}
             </span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
@@ -262,7 +272,7 @@ export const OverviewView: React.FC = () => {
         <div className="p-8 rounded-lg bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 text-center space-y-3">
           <div className="text-[14px] font-semibold text-zinc-800 dark:text-zinc-200">该项目尚无有效巡检采集数据</div>
           <p className="text-[12px] text-zinc-500 max-w-lg mx-auto">
-            请先在「测试问题库」添加或生成测试问题（当前 {prompts.length} 题），并在「平台账号」完成登录校验后发起真实巡检，系统将自动生成趋势曲线、平台×阶段热力矩阵与渠道引用分布。
+            当前题库有 {prompts.length} 个问题。请在「测试问题库」确认问题，在「平台账号」确认登录后启动巡检。完成后可在这里查看趋势和引用来源。
           </p>
           <div className="flex items-center justify-center gap-2.5 pt-1">
             <button

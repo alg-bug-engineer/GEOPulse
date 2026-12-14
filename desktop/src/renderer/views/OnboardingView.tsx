@@ -23,13 +23,13 @@ export const OnboardingView: React.FC = () => {
     <div className="max-w-3xl mx-auto py-8 space-y-6">
       <div className="p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xs">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-accent text-[11px] font-medium mb-3">
-          GEOPulse Desktop · Local-First 生产工作台
+          GEOPulse Desktop · 本机工作台
         </div>
         <h1 className="text-[20px] font-semibold text-zinc-900 dark:text-zinc-100">
-          欢迎使用 GEOPulse：创建您的第一个品牌监测项目
+          创建第一个品牌监测项目
         </h1>
         <p className="mt-2 text-[13px] text-zinc-500 leading-relaxed">
-          所有监测词库、AI 平台会话凭据、原始 SSE 证据与诊断报告均加密存储于本机 SQLite 数据库，无云端托管依赖。按照下方四步流程即可启动首轮真实 AI 检索效果审计：
+          项目和问答默认保存在本机，数据库未整体加密。平台登录会话按账号隔离。巡检会将问题发给所选平台，启用外部模型或搜索时会向对应服务商发送所需内容。
         </p>
 
         <div className="mt-5 flex items-center gap-3 flex-wrap">
@@ -52,31 +52,45 @@ export const OnboardingView: React.FC = () => {
         {[
           {
             step: '01',
-            title: '定义品牌实体与竞品',
-            desc: '填写品牌主词、别名、常见混淆词、对标竞品与官方域名，确保判读与信源归因准确。',
+            title: '填写品牌和竞品信息',
+            desc: '添加品牌名称、别名、容易混淆的名称和官网，帮助区分同名产品和竞品。',
             action: () => setModalOpen('project', true, null),
             btn: '创建项目'
           },
           {
             step: '02',
-            title: '配置 AI 平台隔离账号',
-            desc: '在独立 Electron Partition 中登录豆包、DeepSeek、腾讯元宝、Kimi 等平台，支持单账号独立代理。',
+            title: '登录要监测的 AI 平台',
+            desc: '选择豆包或 DeepSeek，打开独立登录窗口，完成登录后点击检测状态。每个账号独立保存会话。',
             action: () => setView('platforms'),
             btn: '前往平台管理'
           },
           {
             step: '03',
-            title: '接入商用推理大模型 Key',
-            desc: '配置 DeepSeek / 智谱 / 通义 / Kimi / OpenAI 等 Key，用于测试题矩阵扩展、AI 四维判读与多渠道草稿生成。',
+            title: '按需配置模型密钥',
+            desc: '首轮可直接用本地规则。可选自备密钥，也可登录云空间后按次确认托管出题、判读或搜索费用。',
             action: () => setView('llm'),
             btn: '配置大模型'
           },
           {
             step: '04',
-            title: '发起真实巡检并导出报告',
-            desc: '通过 CDP 网络拦截 + DOM 兜底收集完整回答与引用信源，识别缺口并导出白标 HTML 交付客户。',
+            title: '运行巡检并导出报告',
+            desc: '在题库选好问题，点击运行并选择已登录的平台。核对回答和引用后，可将报告导出到本机。',
             action: () => setView('prompts'),
-            btn: '查看提示词库'
+            btn: '查看测试问题库'
+          },
+          {
+            step: '05',
+            title: '按需发布在线报告',
+            desc: '登录后选择允许同步的字段。同步后，在云端工作台预览报告，选择可公开的证据再发布。',
+            action: () => setView('cloud'),
+            btn: '查看云空间'
+          },
+          {
+            step: '06',
+            title: '排查采集问题',
+            desc: '登录失效请重新登录。页面识别失败请检查规则版本。仍有问题时，可导出不含问答原文的诊断文件。',
+            action: () => setView('settings'),
+            btn: '查看系统与数据'
           }
         ].map((item) => (
           <div

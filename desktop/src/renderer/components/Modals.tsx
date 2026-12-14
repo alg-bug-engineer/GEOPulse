@@ -167,11 +167,12 @@ export const PatrolModal: React.FC = () => {
   } = useAppStore()
   const [selectedPlatforms, setSelectedPlatforms] = useState<PlatformKey[]>([])
   const [promptScope, setPromptScope] = useState<'all_enabled' | 'only_unrecommended' | 'fixed'>('all_enabled')
-  const [autoAnalyze, setAutoAnalyze] = useState(true)
+  const [autoAnalyze, setAutoAnalyze] = useState(false)
   const [useNewChat, setUseNewChat] = useState(true)
   const [concurrency, setConcurrency] = useState(0)
   const [frequency, setFrequency] = useState(-2)
   const [time, setTime] = useState('09:00')
+  const [timeZone, setTimeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
   const [launching, setLaunching] = useState(false)
 
   const readyAccounts = accounts.filter((a) => a.status === 'ready')
@@ -179,7 +180,9 @@ export const PatrolModal: React.FC = () => {
 
   useEffect(() => {
     if (patrolModalOpen) {
+      setAutoAnalyze(false)
       setFrequency(-2)
+      setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone)
       setPromptScope('all_enabled')
       setSelectedPlatforms(readyPlatforms)
     }
@@ -211,17 +214,28 @@ export const PatrolModal: React.FC = () => {
     }
     setLaunching(true)
     try {
+      const selected = autoAnalyze && llmConfig?.selectedHasKey
+        ? llmConfig.providers.find(p => p.id === llmConfig.selectedProviderId) : undefined
+      if (selected) {
+        const url = new URL(selected.baseUrl)
+        if (url.username || url.password || url.search || url.hash) {
+          throw Error('模型端点含登录信息或额外参数，请修改端点或关闭自动判读')
+        }
+      }
       const options = {
         concurrency,
         projectId: currentProjectId,
         platforms: selectedPlatforms,
         promptScope,
         sample: promptScope==='fixed' ? sample : undefined,
-        autoAnalyze,
+        autoAnalyze: Boolean(selected),
+        analysisTarget: selected ? {
+          providerId: selected.id, model: selected.selectedModel, baseUrl: selected.baseUrl
+        } : undefined,
         useNewChat
       }
       if (frequency === -2) await window.geopulse.patrol.startBatch(options)
-      else await window.geopulse.schedule.set(currentProjectId, {options, time, weekday: frequency})
+      else await window.geopulse.schedule.set(currentProjectId, {options, time, timeZone, weekday: frequency})
       setModalOpen('patrol', false)
       setView('missions')
       showToast(frequency === -2 ? '已启动，可在「采集任务」查看进度' : '已保存定时检测', 'success')
@@ -315,9 +329,15 @@ export const PatrolModal: React.FC = () => {
               <option value={-2}>立即</option><option value={-1}>每天</option>
               {Array.from('日一二三四五六').map((d,i) => <option key={i} value={i}>每周{d}</option>)}
             </select></label>
-            {frequency !== -2 && <input aria-label="本机时间" type="time" value={time} onChange={e => setTime(e.target.value)} />}
+            {frequency !== -2 && <>
+              <input aria-label="巡检时间" type="time" value={time} onChange={e => setTime(e.target.value)} />
+              <select aria-label="计划时区" className="max-w-48" value={timeZone} onChange={e => setTimeZone(e.target.value)}>
+                {[...new Set([Intl.DateTimeFormat().resolvedOptions().timeZone, 'UTC', ...Intl.supportedValuesOf('timeZone')])]
+                  .map(zone => <option key={zone} value={zone}>{zone}</option>)}
+              </select>
+            </>}
           </div>
-          {frequency !== -2 && <p className="text-zinc-500">保存会替换本项目的定时计划。请保持电脑唤醒和应用运行，按本机时间执行，忙碌或错过时跳过。</p>}
+          {frequency !== -2 && <p className="text-zinc-500">保存会替换本项目的定时计划及尚未启动的排队任务。按所选时区执行，忙碌时自动排队。唤醒或重启后两小时内自动补跑，超时需在采集任务中确认。</p>}
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-1.5 cursor-pointer">
               <input
@@ -349,12 +369,13 @@ export const PatrolModal: React.FC = () => {
             <span>每条提示词开启独立新会话（推荐，避免上下文污染）</span>
           </label>
           <label className="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={autoAnalyze} onChange={(e) => setAutoAnalyze(e.target.checked)} />
+            <input type="checkbox" disabled={!llmConfig?.selectedHasKey} checked={autoAnalyze} onChange={(e) => setAutoAnalyze(e.target.checked)} />
             <span>
-              采后自动四维判读
-              {llmConfig?.hasAnyKey ? '（使用已配置大模型 + 规则兜底）' : '（当前未配置大模型 Key，将使用本地确定性规则判读）'}
+              使用自己的密钥自动判读
+              {llmConfig?.selectedHasKey ? '（向 ' + llmConfig.providers.find(p=>p.id===llmConfig.selectedProviderId)?.baseUrl + ' 发送品牌资料、问题、直接引用及回答前 4000 字，可能收费。未勾选时只用本地规则）' : '（默认模型未配置密钥，仅使用本地规则）'}
             </span>
           </label>
+          <p className="text-[12px] text-zinc-500">如需平台托管，请关闭自动判读。采集后在「托管与额度」选择原文、核对费用并确认。巡检本身不扣平台点数。</p>
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
@@ -387,15 +408,18 @@ export const CaptchaModal: React.FC = () => {
     <ModalShell open={captchaModalOpen} title="人机验证处理" onClose={() => setModalOpen('captcha', false)}>
       <div className="space-y-4 text-[12.5px]">
         <div className="p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 leading-relaxed">
-          平台 <span className="font-semibold">{platformName}</span> 触发了安全风控或滑块验证码，巡检任务已自动安全挂起。请在弹出的专属浏览器窗口中手动完成验证后点击「我已完成验证，继续巡检」。
+          平台 <span className="font-semibold">{platformName}</span> 要求登录或验证，本轮已暂停。请打开验证窗口并完成平台步骤，再继续巡检。如果窗口已关闭，请到「平台账号」重新登录。
         </div>
         <div className="flex items-center justify-end gap-2">
           {accId && (
             <button
-              onClick={() => window.geopulse.patrol.openCaptchaWindow(accId)}
+              onClick={async () => {
+                const {ok} = await window.geopulse.patrol.openCaptchaWindow(accId)
+                if (!ok) showToast('窗口已关闭，请到「平台账号」重新登录', 'warning')
+              }}
               className="h-8 px-3 rounded border border-zinc-200 dark:border-zinc-700"
             >
-              重新呼出验证窗口
+              打开验证窗口
             </button>
           )}
           <button

@@ -36,3 +36,8 @@ desktop/out/
 desktop/release/
 desktop/dist/
 
+
+# 宣传素材的母版、旧产品片和可重新打包的分发副本
+/output/**/*.zip
+/output/BrandCiteLab-Product-Film/*.mp4
+/output/BrandCiteLab-Product-Film/**/Masters/

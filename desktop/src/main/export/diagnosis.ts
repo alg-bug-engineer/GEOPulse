@@ -51,7 +51,7 @@ function bars(values: string[]) {
 }
 const mention = (r: Conversation) => r.mentioned && !r.misidentified
 const recommend = (r: Conversation) => r.recommended && !r.misidentified
-const key = (r: Conversation) => JSON.stringify([r.platformKey, r.promptText.trim()])
+const key = (r: Conversation) => JSON.stringify([r.platformKey, r.taskSlot ?? r.promptId, r.promptText.trim()])
 const ok = (r: Conversation) => r.status === 'success'
 const kpi = (name: string, value: string) => `<div class="kpi">${e(name)}<b>${e(value)}</b></div>`
 export function diagnosis(db: VaultDatabase, opts: ExportHtmlOptions) {
@@ -65,11 +65,13 @@ export function diagnosis(db: VaultDatabase, opts: ExportHtmlOptions) {
   const rows = batch ? db.queryConversations({ projectId: id, batchId: batch.id }) : []
   const valid = rows.filter(ok)
   const before = previous ? db.queryConversations({ projectId: id, batchId: previous.id }).filter(ok) : []
-  const compared = batch ? db.getOverview(id, batch.id).comparisons : []
+  const overview = batch ? db.getOverview(id, batch.id) : null
+  const compared = overview?.comparisons || []
+  const m=overview?.metrics.monitoring
   const terms = [p.name, ...p.aliases, ...p.ownedDomains].map((x) => x.trim().toLowerCase()).filter(Boolean)
   const named = (q: string) => terms.some((t) => q.toLowerCase().includes(t))
-  const blind = valid.filter((r) => r.stage!=='视频'&&!named(r.promptText)),
-    direct = valid.filter((r) => named(r.promptText))
+  const blind = valid.filter((r) => r.stage!=='视频'&&!r.namedPrompt),
+    direct = valid.filter((r) => r.namedPrompt)
   const confused = direct.filter((r) => r.misidentified)
   const sources = valid.flatMap((r) => (r.citations || []).filter((c) => c.citeType === 'cited'))
   const categories = sources.map((c) => classifyCitation(c.url, p.ownedDomains))
@@ -105,7 +107,7 @@ export function diagnosis(db: VaultDatabase, opts: ExportHtmlOptions) {
     String(a.filter((c) => c.misidentified).length),
   ]
   const verified = Boolean(
-    previous && previous.id.startsWith('batch_' + id + '_') && batch?.id.startsWith('batch_' + id + '_'),
+    previous && !previous.legacy && !batch?.legacy && previous.id.startsWith('batch_' + id + '_') && batch?.id.startsWith('batch_' + id + '_'),
   )
   const pairs = Array.from(new Map(valid.map((c) => [key(c), c])).values()).flatMap((c) => {
     const old = before.find((o) => key(o) === key(c))
@@ -120,7 +122,9 @@ export function diagnosis(db: VaultDatabase, opts: ExportHtmlOptions) {
     '诊断摘要',
     `<p class="lead">${!valid.length ? '暂无有效回答，先完成检测。' : confused.length ? '先让 AI 准确认出品牌，再扩大自然曝光。' : blind.length && !blind.some(mention) ? '顾客未点名时，本轮有效回答尚未提及品牌。' : '核对不同平台的推荐和引用差距。'}</p>
  <div class="kpis">${kpi('搜索命中官网', fraction(found, runs.length))}${kpi('未点名时提及', fraction(blind.filter(mention).length, blind.length))}${kpi('未点名时推荐', fraction(blind.filter(recommend).length, blind.length))}${kpi('点名后疑似混淆', fraction(confused.length, direct.length))}</div>
- <p>${batch ? e(time(batch.startedAt)) + ' · ' + valid.length + ' 条有效回答 / ' + batch.totalTasks + ' 个计划任务。异常 ' + unmatched.length + ' 条。' : '尚无已结束轮次。'} 搜索单独取导出前最近 20 次联网检索，不受所选轮次限制。</p>
+ <p>${batch ? e(time(batch.startedAt)) + ' · ' + valid.length + ' 条有效回答' + (batch.ambiguousLegacy ? '，旧题位待核对。' : ' / ' + batch.totalTasks + ' 个计划任务。') + '异常 ' + unmatched.length + ' 条。' : '尚无已结束轮次。'} 搜索单独取导出前最近 20 次联网检索，不受所选轮次限制。</p>
+ ${m ? `<p>${m.metricVersion} · 完全未点名时提及 ${fraction(m.neutralMentions,m.neutral)}，官网直接引用 ${fraction(m.official,m.total)}，仅检索命中官网 ${m.retrievedOfficial} 条。待复核 ${m.pending} 条。</p>
+ <p>按已复核回答计算，人工确认推荐 ${fraction(m.confirmedRecommended,m.reviewedBlind)}，人工确认错认 ${fraction(m.confirmedConfused,m.reviewedNamed)}。超时 ${m.timeouts} 条，进度句 ${m.progress} 条，登录阻断 ${m.blocked} 条，提交待确认 ${m.uncertain} 条，未执行 ${m.unexecuted} 条。</p>` : ''}
  ${table(headers, [cohort('本轮全部', valid), cohort('未点名', blind), cohort('已点名', direct)])} `,
   )
   add(
@@ -327,12 +331,12 @@ export function diagnosis(db: VaultDatabase, opts: ExportHtmlOptions) {
      ]
    }),
  )}
- <h3>口径说明</h3><p>未点名统计排除视频专项，指问题中未包含品牌、别名和官网域名，可能出现竞品。提及和推荐排除疑似混淆。来源占比按直接引用条数计算，品牌引用率按有效回答计算。报告采用导出时的品牌资料、任务与复核结果。</p>`,
+ <h3>口径说明</h3><p>未点名统计排除视频专项，指问题中未包含品牌、别名和官网域名，可能出现竞品。提及和推荐排除疑似混淆。来源占比按直接引用条数计算，品牌引用率按有效回答计算。题型按本轮冻结的品牌资料划分。旧口径使用当前品牌资料，任务与复核结果以导出时为准。</p>`,
   )
   if (opts.includeVault)
     add(
       '问答原文',
-      `<input placeholder="筛选问题、平台或回答" oninput="document.querySelectorAll('article').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase()))">${rows.map((r) => `<article><h3>${e(r.platform)} · ${e(r.promptText)}</h3><div class="answer">${e(r.answerMarkdown || r.errorCode || r.status)}</div></article>`).join('')}`,
+      `<input placeholder="筛选问题、平台或回答" oninput="document.querySelectorAll('article').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase()))">${rows.map((r) => `<article><h3>${e(r.platform)} · ${e(r.promptText)}</h3><p>${!ok(r) ? '未完成' : (r.misidentified ? '品牌误判' : r.recommended ? '已推荐' : r.mentioned ? '仅提及' : '未提及') + ' · ' + (r.humanAudited ? '人工复核' : r.needsReview ? '待复核' : r.assessmentSource==='model' ? '模型判读' : r.assessmentSource==='legacy' ? '历史判读' : '本地规则')}</p><div class="answer">${e(r.answerMarkdown || r.errorCode || r.status)}</div></article>`).join('')}`,
     )
   return render(opts, round, sections)
 }

@@ -3,8 +3,22 @@ import os
 import re
 import secrets
 from typing import Literal
-from assessment import record_key
+import analysis_requests
+from assessment import direct_citations, record_key
+from snapshot_access import (
+    FREE_BRAND_LIMIT, FREE_HISTORY_DAYS, FREE_HISTORY_LIMIT, SnapshotAccess,
+    attach_evidence, load_reviews, public_summary,
+)
 from trends import router as trends_router
+from adapter_updates import router as adapter_router
+from desktop_updates import router as desktop_updates_router
+from workspaces import router as workspaces_router
+from cloud_runs import router as runs_router
+from cloud_reports import router as reports_router
+from hosted_jobs import router as hosted_jobs_router
+from pilot_admin import router as pilot_router
+from release_controls import pilot_only
+from release_controls import check_enabled
 import time
 from contextlib import asynccontextmanager
 from functools import lru_cache, partial
@@ -32,6 +46,7 @@ from auth import (
     verify_code_and_login,
 )
 from billing import (
+    available_products,
     PRO_MONTHLY_CREDITS,
     admin_update_user_entitlement,
     create_checkout_session,
@@ -74,7 +89,6 @@ from llm import (
     REVIEW_INSTRUCTION_ZH,
     call_cloud_llm,
     get_llm_config_summary,
-    llm_call_ctx,
     update_llm_config,
 )
 from telemetry import (
@@ -91,9 +105,6 @@ STATIC_DIR = BASE_DIR / "static"
 TEMPLATES_DIR = BASE_DIR / "templates"
 DOWNLOADS_DIR = BASE_DIR / "downloads"
 EXTENSION_FILENAME = "brandcitelab-chrome.zip"
-FREE_HISTORY_DAYS = 7
-FREE_HISTORY_LIMIT = 20
-FREE_BRAND_LIMIT = 1
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 static_templates = Jinja2Templates(directory=str(STATIC_DIR))
@@ -129,6 +140,13 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="BrandCiteLab API", version="2.2.0", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.include_router(trends_router)
+app.include_router(adapter_router)
+app.include_router(desktop_updates_router)
+app.include_router(workspaces_router)
+app.include_router(runs_router)
+app.include_router(reports_router)
+app.include_router(hosted_jobs_router)
+app.include_router(pilot_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_ALLOWED_ORIGINS,
@@ -199,7 +217,11 @@ class SnapshotIn(BaseModel):
     records: list[dict] = Field(default_factory=list)
 
 
-class MatrixIn(BaseModel):
+class AnalysisIn(BaseModel):
+    requestId: str | None = None
+
+
+class MatrixIn(AnalysisIn):
     category: str
     audience: str = ""
     brand: str = ""
@@ -207,7 +229,7 @@ class MatrixIn(BaseModel):
     lang: str = "zh"
 
 
-class ReviewIn(BaseModel):
+class ReviewIn(AnalysisIn):
     lang: str = "zh"
     target: str
     competitors: list[str] = Field(default_factory=list)
@@ -217,6 +239,11 @@ class ReviewIn(BaseModel):
     citations: list[dict] = Field(default_factory=list)
     snapshotId: str | None = None
     recordIdx: int | None = None
+
+
+class ReconcileIn(BaseModel):
+    outcome: Literal["released", "settled"]
+    result: dict | None = None
 
 
 class RecordAssessmentIn(BaseModel):
@@ -242,6 +269,8 @@ class WaitlistIn(BaseModel):
 class CheckoutIn(BaseModel):
     provider: str | None = None
     planCode: str = "pro_monthly"
+    amountCents: int | None = None
+    currency: str | None = None
 
 
 class RedeemIn(BaseModel):
@@ -281,50 +310,6 @@ class BenchmarkUpdateIn(BaseModel):
 
 class ContentReloadIn(BaseModel):
     pushIndexNow: bool = False
-
-
-def _ensure_credit(user_id: int) -> None:
-    with get_conn() as conn:
-        row = conn.execute("SELECT credits FROM users WHERE id = ?", (user_id,)).fetchone()
-        if not row or row["credits"] <= 0:
-            raise HTTPException(
-                status_code=402,
-                detail="Cloud AI credits exhausted. Upgrade to Pro, redeem a code, or use local API key mode.",
-            )
-
-
-def _deduct_credit(user_id: int, reason: str) -> int:
-    now = int(time.time())
-    with get_conn() as conn:
-        cur = conn.execute(
-            "UPDATE users SET credits = credits - 1 WHERE id = ? AND credits > 0",
-            (user_id,),
-        )
-        if cur.rowcount == 0:
-            raise HTTPException(status_code=402, detail="Cloud AI credits exhausted.")
-        row = conn.execute("SELECT credits FROM users WHERE id = ?", (user_id,)).fetchone()
-        new_val = row["credits"] if row else 0
-        conn.execute(
-            "INSERT INTO credit_logs (user_id, delta, reason, created_at) VALUES (?, ?, ?, ?)",
-            (user_id, -1, reason, now),
-        )
-        return new_val
-
-
-def _load_snapshot_reviews(conn, user_id: int, snapshot_id: str) -> dict[str, dict]:
-    rows = conn.execute(
-        "SELECT record_idx, model, review_json, created_at FROM ai_reviews WHERE user_id = ? AND snapshot_id = ?",
-        (user_id, snapshot_id),
-    ).fetchall()
-    out: dict[str, dict] = {}
-    for r in rows:
-        parsed = json.loads(r["review_json"])
-        out[str(r["record_idx"])] = {
-            "value": parsed,
-            "model": r["model"],
-            "createdAt": r["created_at"],
-        }
-    return out
 
 
 @app.get("/api/health")
@@ -405,9 +390,7 @@ def api_me(user: dict = Depends(require_user)) -> dict:
         total_brands = conn.execute(
             "SELECT COUNT(*) FROM brands WHERE user_id = ?", (user["id"],)
         ).fetchone()[0]
-        todo_actions = conn.execute(
-            "SELECT COUNT(*) FROM action_items WHERE user_id = ? AND status = 'todo'", (user["id"],)
-        ).fetchone()[0]
+        todo_actions = SnapshotAccess(conn, user).actions(count_todo=True)
     return {
         "user": {
             "id": user["id"],
@@ -441,6 +424,11 @@ def api_credit_logs(user: dict = Depends(require_user)) -> dict:
 
 
 # --- Billing, Checkout, Webhooks & Redeem Codes ---
+@app.get("/api/billing/products")
+def api_billing_products() -> dict:
+    return available_products()
+
+
 @app.get("/api/billing/status")
 def api_billing_status(user: dict = Depends(require_user)) -> dict:
     return get_billing_status(user["id"])
@@ -448,6 +436,12 @@ def api_billing_status(user: dict = Depends(require_user)) -> dict:
 
 @app.post("/api/billing/checkout")
 async def api_billing_checkout(payload: CheckoutIn, user: dict = Depends(require_user)) -> dict:
+    if payload.amountCents is not None or payload.currency is not None:
+        catalog = available_products()
+        if not any(p["provider"] == (payload.provider or catalog["preferred"]) and p["planCode"] == payload.planCode
+                   and p["amountCents"] == payload.amountCents and p["currency"] == payload.currency
+                   for p in catalog["items"]):
+            raise HTTPException(409, "Product or price changed. Refresh the catalog.")
     return await create_checkout_session(user, provider=payload.provider, plan_code=payload.planCode)
 
 
@@ -490,11 +484,13 @@ def api_list_brands(user: dict = Depends(require_user)) -> dict:
 
 @app.post("/api/brands")
 def api_create_brand(payload: BrandIn, user: dict = Depends(require_user)) -> dict:
+    check_enabled("writes")
     name = payload.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Brand name is required")
     now = int(time.time())
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         if user["plan"] != "pro":
             count = conn.execute("SELECT COUNT(*) FROM brands WHERE user_id = ?", (user["id"],)).fetchone()[0]
             if count >= FREE_BRAND_LIMIT:
@@ -525,6 +521,7 @@ def api_create_brand(payload: BrandIn, user: dict = Depends(require_user)) -> di
 
 @app.put("/api/brands/{brand_id}")
 def api_update_brand(brand_id: int, payload: BrandIn, user: dict = Depends(require_user)) -> dict:
+    check_enabled("writes")
     name = payload.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Brand name is required")
@@ -592,21 +589,33 @@ def api_extension_config(user: dict = Depends(require_user)) -> dict:
 # --- Snapshots & Replays ---
 @app.post("/api/sync/snapshot")
 def api_sync_snapshot(payload: SnapshotIn, user: dict = Depends(require_user)) -> dict:
-    now = int(time.time())
+    check_enabled("writes")
+    if not payload.id.strip() or not payload.brand.strip():
+        raise HTTPException(422, "A snapshot ID and brand are required.")
+    for record in payload.records:
+        citations = record.get("citations", [])
+        if (not isinstance(citations, list) or any(not isinstance(c, dict) for c in citations)
+                or not all(isinstance(record.get(k, ""), str) for k in ("prompt", "answer", "platform"))):
+            raise HTTPException(422, "Invalid record format.")
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        access = SnapshotAccess(conn, user)
+        if not access.accepts_brand(payload.brand):
+            raise HTTPException(402, "Free history is limited to one brand.")
         existing = conn.execute(
-            "SELECT share_id, created_at FROM snapshots WHERE user_id = ? AND id = ?",
-            (user["id"], payload.id),
+            "SELECT brand FROM snapshots WHERE user_id = ? AND id = ?", (user["id"], payload.id)
         ).fetchone()
-        share_id = existing["share_id"] if existing else None
-        created_at = existing["created_at"] if existing else now
+        if existing:
+            access.get(payload.id)
+            if existing["brand"] != payload.brand:
+                raise HTTPException(409, "Snapshot brand changed. Use a new snapshot ID.")
         conn.execute(
             """
             INSERT INTO snapshots (
                 id, user_id, brand, competitors_json, platforms_json, date_label,
                 mention_rate, top1_rate, sov, mention_count, comp_counts_json,
-                total_records, planned_steps, records_json, share_id, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                total_records, planned_steps, records_json, assessment_version, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, ?)
             ON CONFLICT(user_id, id) DO UPDATE SET
                 brand = excluded.brand,
                 competitors_json = excluded.competitors_json,
@@ -636,26 +645,26 @@ def api_sync_snapshot(payload: SnapshotIn, user: dict = Depends(require_user)) -
                 payload.totalRecords,
                 payload.plannedSteps,
                 json.dumps(payload.records, ensure_ascii=False),
-                share_id,
-                created_at,
+                int(time.time()),
             ),
         )
+        attach_evidence(conn, user["id"], payload.id, payload.brand, payload.competitors, payload.records)
     return {"ok": True, "id": payload.id}
 
 
 @app.get("/api/snapshots")
 def api_list_snapshots(user: dict = Depends(require_user)) -> dict:
-    cutoff = int(time.time()) - FREE_HISTORY_DAYS * 86400
     with get_conn() as conn:
+        conn.execute("BEGIN")
+        access = SnapshotAccess(conn, user)
         rows = conn.execute(
-            "SELECT * FROM snapshots WHERE user_id = ? ORDER BY created_at DESC LIMIT 100",
+            "SELECT * FROM snapshots WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 100",
             (user["id"],),
         ).fetchall()
 
     items = []
-    for idx, row in enumerate(rows):
-        locked = user["plan"] != "pro" and (row["created_at"] < cutoff or idx >= FREE_HISTORY_LIMIT)
-        if locked:
+    for row in rows:
+        if not access.allows(row["id"]):
             items.append(
                 {
                     "id": row["id"],
@@ -673,31 +682,25 @@ def api_list_snapshots(user: dict = Depends(require_user)) -> dict:
 
 @app.get("/api/snapshots/{snapshot_id}")
 def api_get_snapshot(snapshot_id: str, user: dict = Depends(require_user)) -> dict:
-    cutoff = int(time.time()) - FREE_HISTORY_DAYS * 86400
     with get_conn() as conn:
-        row = conn.execute(
-            "SELECT * FROM snapshots WHERE user_id = ? AND id = ?",
-            (user["id"], snapshot_id),
-        ).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Snapshot not found")
-        if user["plan"] != "pro" and row["created_at"] < cutoff:
-            raise HTTPException(status_code=402, detail="Snapshot older than 7 days requires Pro plan")
-        snap = row_to_snapshot(row, include_records=True)
-        snap["reviews"] = _load_snapshot_reviews(conn, user["id"], snapshot_id)
+        conn.execute("BEGIN")
+        row = SnapshotAccess(conn, user).get(snapshot_id)
+        snap = row_to_snapshot(row)
+        load_reviews(conn, user["id"], snap)
+        if snap["shareId"]:
+            share = conn.execute("SELECT public_json FROM snapshot_shares WHERE user_id=? AND share_id=? AND revoked_at IS NULL",
+                                 (user["id"], snap["shareId"])).fetchone()
+            if not share or not share["public_json"]:
+                snap.update(shareId=None, shareNeedsReview=True)
     return snap
 
 
 @app.put("/api/snapshots/{snapshot_id}/assessments/{idx}")
 def api_assess_record(snapshot_id: str, idx: int, payload: RecordAssessmentIn, user: dict = Depends(require_user)) -> dict:
+    check_enabled("writes")
     with get_conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT records_json, assessment_json, created_at FROM snapshots WHERE user_id=? AND id=?",
-                           (user["id"], snapshot_id)).fetchone()
-        if not row:
-            raise HTTPException(404, "Snapshot not found")
-        if user["plan"] != "pro" and row["created_at"] < int(time.time()) - FREE_HISTORY_DAYS * 86400:
-            raise HTTPException(402, "Snapshot outside retention period")
+        row = SnapshotAccess(conn, user).get(snapshot_id)
         records = json.loads(row["records_json"])
         if not 0 <= idx < len(records) or record_key(records[idx]) != payload.key:
             raise HTTPException(409, "Record changed. Refresh the snapshot.")
@@ -707,7 +710,7 @@ def api_assess_record(snapshot_id: str, idx: int, payload: RecordAssessmentIn, u
             raise HTTPException(422, "Use an exact excerpt from the answer.")
         if (payload.recommendation == "yes" or payload.identity in {"correct", "confused"} or payload.evidence != "pending") and not quote:
             raise HTTPException(422, "Select an excerpt supporting this review.")
-        links = {c.get("url") for c in record.get("citations", [])}
+        links = {c["url"] for c in direct_citations(record)}
         if (payload.source or payload.evidence != "pending") and payload.source not in links:
             raise HTTPException(422, "Select a cited source from this answer.")
         reviews = json.loads(row["assessment_json"])
@@ -722,175 +725,150 @@ def api_assess_record(snapshot_id: str, idx: int, payload: RecordAssessmentIn, u
 @app.get("/api/shares")
 def api_list_shares(user: dict = Depends(require_user)) -> dict:
     with get_conn() as conn:
-        rows = conn.execute(
-            """
-            SELECT id, brand, platforms_json, date_label, mention_rate, top1_rate, sov, total_records, share_id, created_at
-            FROM snapshots
-            WHERE user_id = ? AND share_id IS NOT NULL
-            ORDER BY created_at DESC
-            """,
-            (user["id"],),
-        ).fetchall()
-    return {
-        "items": [
-            {
-                "snapshotId": r["id"],
-                "brand": r["brand"],
-                "platforms": json.loads(r["platforms_json"]),
-                "dateLabel": r["date_label"],
-                "mentionRate": r["mention_rate"],
-                "top1Rate": r["top1_rate"],
-                "sov": r["sov"],
-                "totalRecords": r["total_records"],
-                "shareId": r["share_id"],
-                "shareUrl": f"/r/{r['share_id']}",
-                "createdAt": r["created_at"],
-            }
-            for r in rows
-        ]
-    }
+        rows = conn.execute("""
+            SELECT sh.*, s.brand, s.date_label, s.platforms_json FROM snapshot_shares sh
+            JOIN snapshots s ON s.user_id=sh.user_id AND s.id=sh.snapshot_id
+            WHERE sh.user_id=? AND sh.revoked_at IS NULL ORDER BY sh.frozen_at DESC
+        """, (user["id"],)).fetchall()
+    items = []
+    for r in rows:
+        summary = json.loads(r["public_json"]) if r["public_json"] else {
+            "brand": r["brand"], "dateLabel": r["date_label"], "platforms": json.loads(r["platforms_json"]),
+        }
+        items.append({
+            **summary, "snapshotId": r["snapshot_id"], "shareId": r["share_id"],
+            "createdAt": r["frozen_at"], "needsReview": not r["public_json"],
+            "shareUrl": f"/r/{r['share_id']}" if r["public_json"] else None,
+        })
+    return {"items": items}
 
 
 @app.post("/api/snapshots/{snapshot_id}/share")
 def api_share_snapshot(snapshot_id: str, user: dict = Depends(require_user)) -> dict:
+    check_enabled("sharing")
     with get_conn() as conn:
-        row = conn.execute(
-            "SELECT share_id FROM snapshots WHERE user_id = ? AND id = ?",
-            (user["id"], snapshot_id),
-        ).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Snapshot not found")
-        share_id = row["share_id"] or secrets.token_urlsafe(8)
-        if not row["share_id"]:
-            conn.execute(
-                "UPDATE snapshots SET share_id = ? WHERE user_id = ? AND id = ?",
-                (share_id, user["id"], snapshot_id),
-            )
+        conn.execute("BEGIN IMMEDIATE")
+        access = SnapshotAccess(conn, user)
+        row = access.get(snapshot_id)
+        if not access.pro:
+            raise HTTPException(402, "Report sharing requires Pro.")
+        share_id = row["share_id"]
+        if share_id:
+            existing = conn.execute("""
+                SELECT public_json FROM snapshot_shares
+                WHERE user_id=? AND snapshot_id=? AND share_id=? AND revoked_at IS NULL
+            """, (user["id"], snapshot_id, share_id)).fetchone()
+            if not existing or not existing["public_json"]:
+                raise HTTPException(409, "Previous report is unverified. Revoke it before sharing again.")
+        else:
+            now = int(time.time())
+            share_id = secrets.token_urlsafe(24)
+            conn.execute("""
+                INSERT INTO snapshot_shares (share_id, user_id, snapshot_id, public_json, frozen_at)
+                VALUES (?,?,?,?,?)
+            """, (share_id, user["id"], snapshot_id, json.dumps(public_summary(row, now), ensure_ascii=False), now))
+            conn.execute("UPDATE snapshots SET share_id=? WHERE user_id=? AND id=?",
+                         (share_id, user["id"], snapshot_id))
     return {"ok": True, "shareId": share_id, "shareUrl": f"/r/{share_id}"}
 
 
 @app.delete("/api/snapshots/{snapshot_id}/share")
 def api_revoke_share(snapshot_id: str, user: dict = Depends(require_user)) -> dict:
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         cur = conn.execute(
-            "UPDATE snapshots SET share_id = NULL WHERE user_id = ? AND id = ?",
-            (user["id"], snapshot_id),
+            "UPDATE snapshots SET share_id=NULL WHERE user_id=? AND id=?", (user["id"], snapshot_id)
         )
-        if cur.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Snapshot not found")
+        if not cur.rowcount:
+            raise HTTPException(404, "Snapshot not found")
+        conn.execute("""
+            UPDATE snapshot_shares SET revoked_at=?
+            WHERE user_id=? AND snapshot_id=? AND revoked_at IS NULL
+        """, (int(time.time()), user["id"], snapshot_id))
     return {"ok": True}
 
 
 @app.get("/api/share/{share_id}")
-def api_public_share(share_id: str) -> dict:
+def api_public_share(share_id: str, response: Response) -> dict:
+    check_enabled("public_reads")
     with get_conn() as conn:
-        row = conn.execute("SELECT * FROM snapshots WHERE share_id = ?", (share_id,)).fetchone()
+        row = conn.execute("""
+            SELECT public_json FROM snapshot_shares
+            WHERE share_id=? AND revoked_at IS NULL AND public_json IS NOT NULL
+        """, (share_id,)).fetchone()
         if not row:
-            raise HTTPException(status_code=404, detail="Report not found")
-        snap = row_to_snapshot(row, include_records=True)
-        snap["reviews"] = _load_snapshot_reviews(conn, row["user_id"], row["id"])
-    return snap
+            raise HTTPException(404, "Report not found")
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return json.loads(row["public_json"])
 
 
 # --- AI Analysis & Persistent Action Playbook ---
 @app.post("/api/analyze/matrix")
-async def api_analyze_matrix(payload: MatrixIn, user: dict = Depends(require_user)) -> dict:
+async def api_analyze_matrix(payload: MatrixIn, user: dict = Depends(require_user),
+                             idempotency_key: str | None = Header(default=None)) -> dict:
     if not payload.category.strip():
-        raise HTTPException(status_code=400, detail="category is required")
-    _ensure_credit(user["id"])
+        raise HTTPException(400, "category is required")
     is_en = payload.lang == "en"
-    stages = MATRIX_STAGES_EN if is_en else MATRIX_STAGES_ZH
     instruction = MATRIX_INSTRUCTION_EN if is_en else MATRIX_INSTRUCTION_ZH
-    ctx_tok = llm_call_ctx.set({"user_id": user["id"], "user_email": user["email"], "feature": "matrix"})
-    try:
-        result = await call_cloud_llm(
-            instruction,
-            {
-                "category": payload.category.strip(),
-                "audience": payload.audience.strip(),
-                "brand": payload.brand.strip(),
-                "competitors": payload.competitors,
-                "stages": stages,
-            },
-        )
-    finally:
-        llm_call_ctx.reset(ctx_tok)
-    remaining = _deduct_credit(user["id"], f"Prompt matrix: {payload.category.strip()}")
-    return {"value": result["value"], "model": result["model"], "remainingCredits": remaining}
+    upstream = {
+        "category": payload.category.strip(), "audience": payload.audience.strip(),
+        "brand": payload.brand.strip(), "competitors": payload.competitors,
+        "stages": MATRIX_STAGES_EN if is_en else MATRIX_STAGES_ZH,
+    }
+    return await analysis_requests.run(user, "matrix", payload, idempotency_key,
+                                       instruction, upstream, call_cloud_llm)
 
 
 @app.post("/api/analyze/review")
-async def api_analyze_review(payload: ReviewIn, user: dict = Depends(require_user)) -> dict:
-    _ensure_credit(user["id"])
-    ctx_tok = llm_call_ctx.set({"user_id": user["id"], "user_email": user["email"], "feature": "review"})
-    try:
-        instruction = REVIEW_INSTRUCTION_EN if payload.lang == "en" else REVIEW_INSTRUCTION_ZH
-        result = await call_cloud_llm(instruction, payload.model_dump(exclude={"snapshotId", "recordIdx", "lang"}))
-    finally:
-        llm_call_ctx.reset(ctx_tok)
-    remaining = _deduct_credit(user["id"], f"AI attribution: {payload.platform} · {payload.target}")
-    now = int(time.time())
-    if payload.snapshotId is not None and payload.recordIdx is not None:
-        with get_conn() as conn:
-            conn.execute(
-                """
-                INSERT INTO ai_reviews (user_id, snapshot_id, record_idx, model, review_json, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT(user_id, snapshot_id, record_idx) DO UPDATE SET
-                    model = excluded.model,
-                    review_json = excluded.review_json,
-                    created_at = excluded.created_at
-                """,
-                (
-                    user["id"],
-                    payload.snapshotId,
-                    payload.recordIdx,
-                    result["model"],
-                    json.dumps(result["value"], ensure_ascii=False),
-                    now,
-                ),
-            )
-            for act in result["value"].get("actions", [])[:3]:
-                target = str(act.get("target") or "").strip()
-                change_desc = str(act.get("change") or "").strip()
-                if not target or not change_desc:
-                    continue
-                conn.execute(
-                    """
-                    INSERT INTO action_items (user_id, brand, snapshot_id, target, quote, change_desc, retest_prompt, status, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 'todo', ?, ?)
-                    """,
-                    (
-                        user["id"],
-                        payload.target,
-                        payload.snapshotId,
-                        target,
-                        str(act.get("quote") or "").strip(),
-                        change_desc,
-                        str(act.get("retest") or payload.question).strip(),
-                        now,
-                        now,
-                    ),
-                )
-    return {"value": result["value"], "model": result["model"], "remainingCredits": remaining}
+async def api_analyze_review(payload: ReviewIn, user: dict = Depends(require_user),
+                             idempotency_key: str | None = Header(default=None)) -> dict:
+    if (payload.snapshotId is None) != (payload.recordIdx is None) or payload.snapshotId == "":
+        raise HTTPException(422, "Provide both snapshotId and recordIdx or neither.")
+    if not all(s.strip() for s in (payload.answer, payload.question, payload.target, payload.platform)):
+        raise HTTPException(422, "Review requires a question, answer, platform and target.")
+    instruction = REVIEW_INSTRUCTION_EN if payload.lang == "en" else REVIEW_INSTRUCTION_ZH
+    upstream = payload.model_dump(exclude={"snapshotId", "recordIdx", "lang", "requestId"})
+    return await analysis_requests.run(user, "review", payload, idempotency_key,
+                                       instruction, upstream, call_cloud_llm)
+
+
+@app.get("/api/analyze/requests/{request_id}")
+def api_analysis_status(request_id: str, user: dict = Depends(require_user)) -> dict:
+    return analysis_requests.status(user, request_id)
+
+
+@app.get("/api/admin/analysis-requests")
+def api_pending_reconciliation(after: int = 0, user: dict = Depends(require_admin)) -> dict:
+    return analysis_requests.pending_reconciliation(after)
+
+
+@app.post("/api/admin/analysis-requests/{user_id}/{request_id}/reconcile")
+def api_reconcile_request(user_id: int, request_id: str, payload: ReconcileIn,
+                          user: dict = Depends(require_admin)) -> dict:
+    result = analysis_requests.reconcile(user_id, request_id, payload.outcome, payload.result)
+    return {k: result[k] for k in ("requestId", "state", "remainingCredits", "points", "priceVersion")}
 
 
 @app.get("/api/actions")
 def api_list_actions(user: dict = Depends(require_user)) -> dict:
     with get_conn() as conn:
-        rows = conn.execute(
-            "SELECT * FROM action_items WHERE user_id = ? ORDER BY CASE WHEN status='todo' THEN 0 ELSE 1 END, created_at DESC LIMIT 100",
-            (user["id"],),
-        ).fetchall()
-    return {"items": [dict(r) for r in rows]}
+        conn.execute("BEGIN")
+        return {"items": SnapshotAccess(conn, user).actions()}
 
 
 @app.patch("/api/actions/{action_id}")
 def api_patch_action(action_id: int, payload: ActionPatchIn, user: dict = Depends(require_user)) -> dict:
+    check_enabled("writes")
     if payload.status not in ("todo", "done"):
         raise HTTPException(status_code=400, detail="status must be 'todo' or 'done'")
     now = int(time.time())
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        action = conn.execute("SELECT snapshot_id FROM action_items WHERE id=? AND user_id=?",
+                              (action_id, user["id"])).fetchone()
+        if action and action["snapshot_id"]:
+            SnapshotAccess(conn, user).get(action["snapshot_id"])
         cur = conn.execute(
             "UPDATE action_items SET status = ?, updated_at = ? WHERE id = ? AND user_id = ?",
             (payload.status, now, action_id, user["id"]),
@@ -1058,8 +1036,8 @@ def api_public_benchmark() -> dict:
     latest = max((s.get("updatedAt") or "2026-12-10") for s in sectors) if sectors else "2026-12-10"
     return {
         "updatedAt": latest,
-        "methodologyZh": "完全基于 BrandCiteLab 自建公开行业通用词库定期采集，与用户私有云空间物理隔离，绝不采纳任何用户私有监测词或 Prompt。",
-        "methodologyEn": "Generated exclusively from BrandCiteLab open generic prompt sets—physically isolated from user private vaults.",
+        "methodologyZh": "行业示例用于说明品牌提及、推荐和引用的统计方式，不代表实时排名，不包含用户私有问答。",
+        "methodologyEn": "Illustrative examples of mentions, recommendations and citations. Private questions and answers are excluded.",
         "sectors": sectors,
     }
 
@@ -1155,6 +1133,8 @@ def _serve_page(filename: str, request: Request) -> Response:
     if not target.exists():
         filename = "landing.html"
     headers = {"Cache-Control": "no-store, max-age=0"}
+    if filename == "landing.html":
+        return _render_landing(request, "zh")
     if filename in _DOWNLOAD_PAGES:
         return static_templates.TemplateResponse(request, filename, _extension_context(), headers=headers)
     return FileResponse(target, headers=headers)
@@ -1164,6 +1144,11 @@ def _serve_page(filename: str, request: Request) -> Response:
 for _page in _DOWNLOAD_PAGES:
     app.add_api_route(f"/static/{_page}", partial(_serve_page, _page),
                       methods=["GET", "HEAD"], include_in_schema=False)
+@app.get("/static/research/2026_q4_ai.html", include_in_schema=False)
+def legacy_q4_report():
+    return RedirectResponse("/reports/2026-q4-ai-citation-benchmark", status_code=301)
+
+
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -1198,16 +1183,18 @@ def _render_landing(request: Request, lang: str) -> HTMLResponse:
         title=(
             "BrandCiteLab — AI Search Citation Monitoring & White-Hat GEO Workspace"
             if is_en
-            else "BrandCiteLab —— AI 搜索品牌引用监测与白帽 GEO 决策台"
+            else "BrandCiteLab · AI 搜索品牌监测与引用分析"
         ),
         desc=(
-            "Measure brand visibility, Top-1 recommendation rate, Share of Voice (SoV), and verifiable citations across ChatGPT Search, Perplexity, DeepSeek, Doubao, and Kimi."
+            "Measure brand visibility, Top-1 recommendation rate, Share of Voice (SoV), and verifiable citations across ChatGPT Search, Perplexity, DeepSeek, Doubao, Yuanbao, and Kimi."
             if is_en
-            else "通过轻量 Chrome 插件零风控实采豆包、DeepSeek、腾讯元宝、Kimi、ChatGPT 与 Perplexity 回答及引用外链，量化品牌提及率、Top-1 推荐率与竞品声量（SoV）。"
+            else "通过 Chrome 插件记录豆包、DeepSeek、腾讯元宝、Kimi、ChatGPT 与 Perplexity 回答及引用外链，量化品牌提及率、Top-1 推荐率与竞品声量（SoV）。"
         ),
         nav_active="home",
     )
-    ctx["jsonld"] = build_org_and_app_jsonld(lang, ctx["extension_version"])
+    ctx["products"] = available_products()["items"]
+    ctx["pilot_only"] = pilot_only(desktop=False)
+    ctx["jsonld"] = build_org_and_app_jsonld(lang, ctx["extension_version"], ctx["products"])
     ctx["benchmarks"] = benchmarks
     ctx["featured_content"] = featured
     return templates.TemplateResponse(request, "landing.html", ctx)
@@ -1263,9 +1250,9 @@ def _render_about(request: Request, lang: str) -> HTMLResponse:
         en_path="/en/about",
         title="About & Methodology · BrandCiteLab" if is_en else "关于实验室与方法论 · BrandCiteLab",
         desc=(
-            "Learn how BrandCiteLab enforces verbatim evidence, SSE capture, and two-track vault isolation."
+            "Learn how BrandCiteLab collects answers and keeps private projects separate from public rankings."
             if is_en
-            else "了解 BrandCiteLab 白帽 GEO 采样方法论、SSE 原文溯源机制与双轨数据隔离承诺。"
+            else "了解 BrandCiteLab 如何采集回答、核对引用，以及私有项目与公开榜单的区别。"
         ),
         nav_active="",
     )
@@ -1375,6 +1362,10 @@ def _render_content_detail(request: Request, channel: str, slug: str, lang: str)
     ctx["item"] = item
     ctx["hub_url"] = hub_url
     ctx["related"] = [x for x in list_content(lang=lang) if not (x["channel"] == channel and x["slug"] == slug)][:4]
+    if channel == "reports" and slug == "2026-q4-ai-citation-benchmark" and lang == "zh":
+        return templates.TemplateResponse(request, "report_q4.html", ctx)
+    if channel == "articles" and slug == "white-hat-geo-playbook" and lang == "zh":
+        return templates.TemplateResponse(request, "playbook.html", ctx)
     return templates.TemplateResponse(request, "content_detail.html", ctx)
 
 
@@ -1429,9 +1420,9 @@ def _render_benchmark_index(request: Request, lang: str) -> HTMLResponse:
         en_path="/en/benchmark",
         title="Public Benchmark · Open Industry AI Citation Index · BrandCiteLab" if is_en else "公开赛道榜 · AI 搜索品牌引用行业观察 · BrandCiteLab",
         desc=(
-            "Independent AI search brand citation benchmark across SaaS, medical devices, cross-border DTC, and B2B equipment."
+            "Explore examples of brand mentions and citations in AI search across four industries."
             if is_en
-            else "BrandCiteLab 公开行业赛道 AI 引用榜：独立采自公开通用词库，展示各行业品牌提及率、Top-1 推荐率与高频信源域名。"
+            else "通过行业示例了解如何比较品牌提及率、首位推荐率与高频引用来源。"
         ),
         nav_active="benchmark",
         jsonld=build_dataset_jsonld(active, lang),
@@ -1466,7 +1457,7 @@ def _render_benchmark_sector(request: Request, sector_id: str, lang: str) -> HTM
             if is_en
             else f"{sector['nameZh']} · AI 搜索引用赛道榜 · BrandCiteLab"
         ),
-        desc=sector["summaryEn"] if is_en else sector["summaryZh"],
+        desc=("Example: " + sector["summaryEn"]) if is_en else ("行业示例：" + sector["summaryZh"]),
         nav_active="benchmark",
         jsonld=build_dataset_jsonld(sector, lang),
     )
@@ -1493,9 +1484,9 @@ def _render_docs(request: Request, lang: str) -> HTMLResponse:
         en_path="/en/docs",
         title="Chrome Extension & White-Hat GEO Guide · BrandCiteLab" if is_en else "Chrome 插件与白帽 GEO 文档 · BrandCiteLab",
         desc=(
-            "Install the BrandCiteLab Chrome extension, bind your cloud workspace in one click, and run zero-block AI citation inspections."
+            "Install the BrandCiteLab Chrome extension, bind your cloud workspace in one click, and run AI citation inspections."
             if is_en
-            else "安装 BrandCiteLab Chrome 插件，一键绑定云空间并启动零风控 AI 搜索引用巡检。"
+            else "安装 BrandCiteLab Chrome 插件，一键绑定云空间并启动 AI 搜索引用巡检。"
         ),
         nav_active="docs",
     )
@@ -1598,6 +1589,16 @@ def serve_app(request: Request) -> Response:
     return _workspace_page(request, "app.html")
 
 
+@app.get("/app/desktop")
+def desktop_workspace(request: Request) -> Response:
+    return _workspace_page(request, "desktop.html")
+
+
+@app.get("/admin/pilot")
+def serve_admin_pilot(request: Request) -> FileResponse:
+    return _workspace_page(request, "admin_pilot.html")
+
+
 @app.get("/admin/telemetry")
 def serve_admin_telemetry(request: Request) -> FileResponse:
     return _workspace_page(request, "admin_telemetry.html")
@@ -1605,7 +1606,15 @@ def serve_admin_telemetry(request: Request) -> FileResponse:
 
 @app.get("/r/{share_id}")
 def serve_report(request: Request, share_id: str) -> FileResponse:
+    check_enabled("public_reads")
+    with get_conn() as conn:
+        unavailable = conn.execute("""
+            SELECT 1 FROM snapshot_shares WHERE share_id=? AND (revoked_at IS NOT NULL OR public_json IS NULL)
+        """, (share_id,)).fetchone()
+    if unavailable:
+        raise HTTPException(404, "Report not found")
     response = _workspace_page(request, "share.html")
+    response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     return response
 

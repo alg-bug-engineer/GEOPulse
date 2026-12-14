@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>控制台 · BrandCiteLab GEO</title>
   <link rel="stylesheet" href="/static/assets/theme.css" />
-  <link rel="stylesheet" href="/static/assets/console.css?v=6" />
+  <link rel="stylesheet" href="/static/assets/console.css?v=7" />
 </head>
 <body class="tc-console">
   <!-- SVG icon sprite (Lucide-style 1.75px stroke) -->
@@ -76,6 +76,10 @@
             <svg class="cx-ico"><use href="#i-brands"/></svg>
             <span class="cx-nav-text" data-i18n="sbBrands">品牌与题库</span>
           </button>
+          <a class="nav-item" href="/app/desktop">
+            <svg class="cx-ico"><use href="#i-radar"/></svg>
+            <span class="cx-nav-text">桌面巡检与月报</span>
+          </a>
           <button class="nav-item" data-view="shares">
             <svg class="cx-ico"><use href="#i-shares"/></svg>
             <span class="cx-nav-text" data-i18n="sbShares">分享报告管理</span>
@@ -100,7 +104,7 @@
 
         <div id="sb-upgrade-card" class="cx-upgrade hidden">
           <div class="cx-upgrade-title"><svg class="cx-ico"><use href="#i-spark"/></svg>升级 Pro</div>
-          <p>无限历史与品牌档案，每周期 200 次云端归因。</p>
+          <p>查看可用套餐、兑换码和额度明细。</p>
           <button class="cx-upgrade-btn" data-goto="settings">查看方案</button>
         </div>
 
@@ -310,7 +314,7 @@
                   <h3 id="run-detail-title">选择左侧巡检快照查看 AI 对话回放</h3>
                   <div id="run-detail-meta" class="muted" style="font-size:12px;margin-top:4px;"></div>
                 </div>
-                <button id="btn-share-run" class="btn btn-primary btn-sm hidden"><svg class="cx-ico"><use href="#i-shares"/></svg>生成只读分享链接</button>
+                <button id="btn-share-run" class="btn btn-primary btn-sm hidden"><svg class="cx-ico"><use href="#i-shares"/></svg>分享只读汇总</button>
               </div>
               <div id="run-share-banner" class="cx-banner hidden">
                 <span id="run-share-url"></span>
@@ -397,16 +401,19 @@
                 <span id="set-credits-text" class="num">-</span>
                 <span id="set-plan-expire" class="muted" style="font-size:12px;"></span>
               </div>
+              <p style="margin:0 0 8px;font-weight:600;">Pro 权益</p>
               <ul class="cx-perks">
                 <li><svg class="cx-ico"><use href="#i-check"/></svg>无限期云端历史与无限品牌档案</li>
-                <li><svg class="cx-ico"><use href="#i-check"/></svg>每个计费周期 200 次云端 AI 归因</li>
+                <li><svg class="cx-ico"><use href="#i-check"/></svg>订阅额度按月发放，时长卡按原约定发放</li>
                 <li><svg class="cx-ico"><use href="#i-check"/></svg>可分享只读诊断报告与 Playbook 追踪</li>
               </ul>
+              <p id="set-validity" class="muted"></p>
+              <p id="set-buckets" class="muted"></p>
+              <p style="font-size:13px;"><a href="/privacy">数据使用</a> · <a href="/terms">额度规则</a> · <a href="/refund">取消续费与退款</a></p>
               <details id="set-plan-actions" class="hidden">
                 <summary class="hidden" id="set-manage-plan">管理续费与兑换</summary>
               <div class="cx-btn-row">
-                <button id="btn-upgrade-pro" class="btn btn-primary">升级 Pro 包月 · $29</button>
-                <button id="btn-buy-pass" class="btn btn-outline">30 天卡 ¥199 · 微信/支付宝</button>
+                <div id="billing-products" class="cx-btn-row" style="flex-wrap:wrap;" aria-live="polite"></div>
                 <a id="set-compare" href="/#pricing" class="btn btn-ghost">权益对比</a>
               </div>
               <div class="cx-redeem">
@@ -456,9 +463,9 @@
     </main>
   </div>
 
-  <script src="/static/assets/i18n.js?v=8"></script>
-  <script src="/static/assets/assessment.js?v=486"></script>
-  <script src="/static/assets/api.js?v=486"></script>
-  <script src="/static/assets/app.js?v=486"></script>
+  <script src="/static/assets/i18n.js?v=9"></script>
+  <script src="/static/assets/assessment.js?v=1500"></script>
+  <script src="/static/assets/api.js?v=487"></script>
+  <script src="/static/assets/app.js?v=1502"></script>
 </body>
 </html>

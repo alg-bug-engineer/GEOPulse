@@ -5,6 +5,7 @@ import re
 import time
 
 import httpx
+import provider_secrets
 from fastapi import HTTPException
 
 from db import get_system_setting, set_system_setting
@@ -155,10 +156,10 @@ def _resolve_provider_entry(pid: str) -> tuple[str, str, str]:
     meta = PROVIDER_DEFS[pid]
     db_model = get_system_setting(f"llm_{pid}_model", "").strip()
     model = db_model or os.getenv(meta["env_model"], meta["default_model"]).strip() or meta["default_model"]
-    db_key = get_system_setting(f"llm_{pid}_api_key", "").strip()
+    ref = get_system_setting(f"llm_{pid}_key_ref", "").strip()
     env_key = os.getenv(meta["env_key"], "").strip()
-    if db_key:
-        return model, db_key, "db"
+    if ref:
+        return model, provider_secrets.read(ref), "file"
     if env_key:
         return model, env_key, "env"
     return model, "", "none"
@@ -206,9 +207,9 @@ def update_llm_config(data: dict) -> dict:
             model_val = str(cfg.get("model") or "").strip()[:100]
             set_system_setting(f"llm_{pid}_model", model_val)
         if cfg.get("clearKey"):
-            set_system_setting(f"llm_{pid}_api_key", "")
+            set_system_setting(f"llm_{pid}_key_ref", "")
         elif cfg.get("apiKey") is not None and str(cfg.get("apiKey")).strip():
-            set_system_setting(f"llm_{pid}_api_key", str(cfg.get("apiKey")).strip()[:300])
+            set_system_setting(f"llm_{pid}_key_ref", provider_secrets.store(str(cfg.get("apiKey")).strip()))
     return get_llm_config_summary()
 
 
@@ -227,13 +228,15 @@ def _get_provider_config() -> tuple[str, str, str, str]:
 
 def _record_usage_safe(**kwargs) -> None:
     try:
-        record_llm_usage(**kwargs)
+        # Keep our credit reservation ID local. The supplier receives only the
+        # task payload; success and failure logs link to the same reservation.
+        record_llm_usage(request_id=llm_call_ctx.get().get("request_id"), **kwargs)
     except Exception:
         pass
 
 
-async def call_cloud_llm(instruction: str, payload: dict) -> dict:
-    provider, url, model, api_key = _get_provider_config()
+async def call_cloud_llm(instruction: str, payload: dict, *, provider_config=None) -> dict:
+    provider, url, model, api_key = provider_config or _get_provider_config()
     ctx = llm_call_ctx.get() or {}
     user_content = json.dumps(payload, ensure_ascii=False)
     body = {
@@ -286,6 +289,9 @@ async def call_cloud_llm(instruction: str, payload: dict) -> dict:
             user_id=ctx.get("user_id"),
             user_email=str(ctx.get("user_email") or ""),
         )
+        # A dropped response after submission cannot be treated as a confirmed failure.
+        if isinstance(exc, (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError)):
+            raise HTTPException(status_code=504, detail="Cloud analysis outcome unknown.") from exc
         raise HTTPException(status_code=502, detail="Failed to reach upstream LLM") from exc
 
     latency_ms = (time.perf_counter() - started) * 1000.0
@@ -300,14 +306,24 @@ async def call_cloud_llm(instruction: str, payload: dict) -> dict:
             user_id=ctx.get("user_id"),
             user_email=str(ctx.get("user_email") or ""),
         )
+        if resp.status_code in (408, 504):
+            raise HTTPException(status_code=504, detail="Upstream LLM timeout")
         raise HTTPException(status_code=502, detail=f"Upstream LLM returned {resp.status_code}")
 
-    data = resp.json()
-    raw = data["choices"][0]["message"]["content"].strip()
-    usage = data.get("usage") or {}
-    prompt_toks = int(usage.get("prompt_tokens") or 0)
-    completion_toks = int(usage.get("completion_tokens") or 0)
-    total_toks = int(usage.get("total_tokens") or 0)
+    try:
+        data = resp.json()
+        raw = data["choices"][0]["message"]["content"].strip()
+        usage = data.get("usage") or {}
+        prompt_toks = int(usage.get("prompt_tokens") or 0)
+        completion_toks = int(usage.get("completion_tokens") or 0)
+        total_toks = int(usage.get("total_tokens") or 0)
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError, OverflowError) as exc:
+        _record_usage_safe(
+            provider=provider, model=model, latency_ms=latency_ms, status="bad_response",
+            error_msg="Invalid upstream LLM response", feature=str(ctx.get("feature") or "unknown"),
+            user_id=ctx.get("user_id"), user_email=str(ctx.get("user_email") or ""),
+        )
+        raise HTTPException(status_code=502, detail="Invalid upstream LLM response") from exc
     if prompt_toks == 0 and completion_toks == 0:
         prompt_toks = max(1, (len(instruction) + len(user_content)) // 3)
         completion_toks = max(1, len(raw) // 3)
@@ -315,6 +331,9 @@ async def call_cloud_llm(instruction: str, payload: dict) -> dict:
         total_toks = prompt_toks + completion_toks
     cost_cny, cost_usd = estimate_llm_cost(model, prompt_toks, completion_toks)
 
+    if provider_config and ctx:
+        # A response can incur provider cost even if JSON or evidence fails validation.
+        ctx["costCny"] = cost_cny
     cleaned = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
     cleaned = re.sub(r"\s*```$", "", cleaned)
     try:

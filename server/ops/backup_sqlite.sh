@@ -7,6 +7,7 @@ BACKUP_DIR="${BACKUP_DIR:-${APP_DIR}/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 
+umask 077
 mkdir -p "$BACKUP_DIR"
 
 backup_one() {
@@ -16,12 +17,7 @@ backup_one() {
     return 0
   fi
   local tmp_file="${BACKUP_DIR}/${label}-${STAMP}.db"
-  if command -v sqlite3 >/dev/null 2>&1; then
-    sqlite3 "$db_file" ".backup '${tmp_file}'"
-  else
-    python3 -c "import sqlite3; s=sqlite3.connect('${db_file}'); d=sqlite3.connect('${tmp_file}'); s.backup(d); d.close(); s.close()"
-  fi
-  gzip -f "$tmp_file"
+  python3 "$(dirname "$0")/pilot_sqlite.py" backup "$db_file" "${tmp_file}.gz"
   echo "[backup] created ${tmp_file}.gz"
 }
 

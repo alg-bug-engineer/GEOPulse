@@ -18,7 +18,8 @@ export const TrendChart: React.FC<TrendChartProps> = ({ labels, brandSeries, lin
 
   const xAt = (i: number) => padL + (labels.length <= 1 ? 0 : (i / (labels.length - 1)) * plotW)
   const yAt = (v: number) => padT + plotH - (Math.max(0, Math.min(100, v)) / 100) * plotH
-  const pts = (arr: number[]) => arr.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ')
+  const pts = (arr: number[]) => arr.map((v, i) => Number.isFinite(v) ?
+    (Number.isFinite(arr[i-1]) ? 'L' : 'M') + xAt(i).toFixed(1) + ',' + yAt(v).toFixed(1) : '').join(' ')
 
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-[156px] text-zinc-700 dark:text-zinc-300">
@@ -63,14 +64,14 @@ export const TrendChart: React.FC<TrendChartProps> = ({ labels, brandSeries, lin
       ))}
       {lines.map((l) => (
         <g key={l.name}>
-          <polyline
+          <path
             fill="none"
             stroke={l.color}
             strokeWidth="1.8"
             strokeDasharray="4 3"
-            points={pts(l.values)}
+            d={pts(l.values)}
           />
-          {l.values.map((v, i) => (
+          {l.values.map((v, i) => Number.isFinite(v) && (
             <circle key={i} cx={xAt(i)} cy={yAt(v)} r="2.8" fill={l.color}>
               <title>
                 {l.name} · {labels[i]} · {v}%
@@ -79,8 +80,8 @@ export const TrendChart: React.FC<TrendChartProps> = ({ labels, brandSeries, lin
           ))}
         </g>
       ))}
-      <polyline fill="none" stroke="#0969DA" strokeWidth="2.2" points={pts(brandSeries)} />
-      {brandSeries.map((v, i) => (
+      <path fill="none" stroke="#0969DA" strokeWidth="2.2" d={pts(brandSeries)} />
+      {brandSeries.map((v, i) => Number.isFinite(v) && (
         <circle key={`b-${i}`} cx={xAt(i).toFixed(1)} cy={yAt(v).toFixed(1)} r="3.2" fill="#0969DA" />
       ))}
     </svg>

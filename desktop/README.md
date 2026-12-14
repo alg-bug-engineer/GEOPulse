@@ -1,9 +1,14 @@
-# GEOPulse Desktop（macOS Apple Silicon 买断生产版）
+# GEOPulse Desktop（macOS Apple Silicon 团队版）
+
+桌面项目默认保存在本机。受邀账号可绑定 BrandCiteLab，项目同步和托管任务分别授权。云端权益跟随账号，按免费版或 Pro 套餐管理。订阅、限期卡与增购额度以结账页实际开放的商品为准。安装桌面版不会自动开通 Pro，购买 Pro 也不等于获得桌面邀请。
+
+[1.5.8 团队版核验](../evaluations/2026-12-14/desktop-1.5.8-production.md) · [剩余验收](../PROGRESS_DESKTOP_V1.5.csv)。历史 Pilot 需手动安装团队版。
 
 基于 Electron 45 + Vite + React 19 + TypeScript + Tailwind CSS v4 + better-sqlite3（WAL + FTS5 trigram）构建的本地优先（Local-First）AI 搜索品牌监测与优化工作台。
 
 - **目标平台**：`macOS Apple Silicon (darwin-arm64)`
-- **运行模式**：纯本地生产交付（零演示种子数据、零云端绑定、零虚拟余额消耗）；内部团队小范围使用，未启用 Apple 公证与代码签名。
+- **运行模式**　项目和资料库保存在本机。团队包每次启动会检查应用更新，无需登录云账号。云空间、托管及采集规则各自独立。
+- **团队分发**　见[团队版首装、更新与撤回](TEAM_UPDATES.md)。只有内置团队更新公钥的版本会检查整包更新。团队构建还会核对独立的采集规则公钥。可用 `bash server/ops/publish_desktop.sh --probe` 从仓库根目录匿名检查线上更新路由，预期返回 401。
 
 ---
 
@@ -27,9 +32,10 @@ src/
 
 ## 首次启动与核心能力
 
-1. **纯净冷启动引导（Onboarding）**：首次打开时本机 SQLite 资产库为空（`0` 项目、`0` 账号、`0` 对话），可直接新建监测项目或导入已有项目 JSON 包。
-2. **商业大模型 API Key 配置**：在「AI 模型配置」接入 DeepSeek / 通义 / 智谱 / Kimi / OpenAI / Anthropic 兼容 / 自定义 Base URL 模型；API Key 通过 Electron `safeStorage`（macOS Keychain）加密落盘，并在面板真实记录每次调用的 `llm_usage_logs` Token 与耗时。未配置 Key 时也可运行本地规则四维判读。
-3. **双通道采集与适配器规则热更新**：通过 CDP 与 `window.fetch` 双通道捕获 AI 回答、思考链与联网引用信源；当平台前端改版时，可在「系统与数据」直接导入更新后的适配器规则 JSON 无需重编译客户端。
+1. **巡检与交付**：为项目预约巡检，按批次补采缺项，复核回答后本地导出。受邀账号可在「云空间与报告」选择同步范围，核对报告版本后分享或撤销。
+2. **纯净冷启动引导（Onboarding）**：首次打开时本机 SQLite 资产库为空（`0` 项目、`0` 账号、`0` 对话），可直接新建监测项目或导入已有项目 JSON 包。
+3. **商业大模型 API Key 配置**：在「AI 模型配置」接入 DeepSeek / 通义 / 智谱 / Kimi / OpenAI / Anthropic 兼容 / 自定义 Base URL 模型；API Key 通过 Electron `safeStorage`（macOS Keychain）加密落盘，并在面板真实记录每次调用的 `llm_usage_logs` Token 与耗时。未配置 Key 时也可运行本地规则四维判读。
+4. **双通道采集与适配器规则热更新**：通过 CDP 与 `window.fetch` 双通道捕获 AI 回答、思考链与联网引用信源；当平台前端改版时，可在「系统与数据」直接导入更新后的适配器规则 JSON 无需重编译客户端。
 
 ---
 
@@ -43,7 +49,7 @@ npm run typecheck
 npm run dev     # 启动 Electron 热更新开发窗口
 ```
 
-## 无签名打包（macOS arm64）
+## 本地构建（macOS arm64）
 
 ```bash
 cd desktop
@@ -51,10 +57,4 @@ npm run build
 npm run dist    # 输出 release/GEOPulse-1.0.0-arm64.dmg 与 GEOPulse-1.0.0-arm64.zip
 ```
 
-### 团队成员首次安装提示（无签名版本）
-
-由于团队内部自用版未配置 Apple 开发者签名与公证，首次把 `GEOPulse Desktop.app` 拖入「应用程序」打开时，macOS Gatekeeper 可能提示“无法验证开发者”或“文件已损坏”。在终端执行以下命令清除隔离属性即可正常打开：
-
-```bash
-xattr -cr "/Applications/GEOPulse Desktop.app"
-```
+`npm run dist` 用于本地核验，没有更新通道。给团队分发时请用 [team:build](TEAM_UPDATES.md)。内部包没有 Apple 开发者签名和公证，若系统阻止安装，请使用已签名和公证的构建。

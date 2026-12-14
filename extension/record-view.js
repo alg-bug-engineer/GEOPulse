@@ -88,7 +88,7 @@ function recordCard(record, index) {
   const rating = record.eval || {};
   const badges = recordElement("div");
   const rank = rating.mentioned ? (rating.rank ? "品牌第 " + rating.rank + " 位" : "提及品牌") : "未提及品牌";
-  const method = record.captureMethod === "selection" ? "手动摘录" : record.usedSSE ? "页面正文 + 流信号" : "页面采集";
+  const method = record.captureMethod === "selection" ? "手动摘录" : record.usedSSE ? "页面正文和流式回答" : "页面采集";
   badges.append(recordElement("span", rank, "tag " + (rating.mentioned ? "tag-ok" : "tag-miss")),
     recordElement("span", method, "tag tag-muted"), recordElement("span", "引用 " + citations.length + " 条", "tag tag-muted"));
   summary.append(meta, recordElement("div", record.prompt, "record-question"), badges);

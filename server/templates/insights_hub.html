@@ -29,7 +29,7 @@
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
           <span class="tag tag-primary mono">{{ item.channelLabel }}</span>
-          <span class="muted mono" style="font-size:12px;">{{ item.publishedAt }}</span>
+          <span class="muted mono" style="font-size:12px;">{{ item.updatedAt or item.publishedAt }}</span>
         </div>
         <h2 style="margin:0 0 8px;font-size:19px;line-height:1.35;color:var(--ink);">
           <a href="{{ item.url }}" style="color:inherit;text-decoration:none;">{{ item.title }}</a>

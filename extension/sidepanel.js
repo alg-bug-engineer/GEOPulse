@@ -260,7 +260,7 @@ function exportCSV(records, filenamePrefix) {
     idx + 1,
     r.platform,
     r.prompt,
-    r.captureMethod === "selection" ? "手动摘录" : r.usedSSE ? "页面正文 + 流信号" : "页面正文",
+    r.captureMethod === "selection" ? "手动摘录" : r.usedSSE ? "页面正文和流式回答" : "页面正文",
     r.eval.mentioned ? "是" : "否",
     r.eval.rank || "-",
     (r.eval.beforeCompetitors || []).join("|") || "-",

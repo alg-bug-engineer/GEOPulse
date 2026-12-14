@@ -9,6 +9,7 @@ import time
 import xml.etree.ElementTree as ET
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 from zipfile import ZipFile
 
 import httpx
@@ -23,12 +24,15 @@ if str(SERVER_DIR) not in sys.path:
 
 import app as app_module  # noqa: E402
 import auth as auth_module  # noqa: E402
+import billing as billing_module  # noqa: E402
 import db as db_module  # noqa: E402
 import telemetry as telemetry_module  # noqa: E402
 
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("BCL_PILOT_ONLY", "0")
+    monkeypatch.setenv("BCL_PAUSE_PUBLIC_READS", "0")
     monkeypatch.setenv("BCL_DB_PATH", str(tmp_path / "test_bcl.db"))
     monkeypatch.setenv("BCL_ANALYTICS_DB_PATH", str(tmp_path / "test_analytics.db"))
     monkeypatch.setenv("ALLOW_DEV_CODE", "0")
@@ -326,16 +330,19 @@ def test_billing_redeem_webhooks_and_pro_credit_consumption(client, monkeypatch)
 
     # 4. Creem webhook verification + idempotency + expiration downgrade
     monkeypatch.setenv("CREEM_WEBHOOK_SECRET", "creem_secret_xyz")
+    monkeypatch.setenv("CREEM_PRO_PRODUCT_ID", "creem_monthly")
+    start = int(time.time())
+    end = start + 30 * 86400
     creem_payload = json.dumps(
         {
             "id": "evt_creem_1",
             "eventType": "checkout.completed",
             "object": {
-                "id": "ord_1",
-                "amount": 2900,
-                "currency": "USD",
+                "id": "checkout_1",
+                "order": {"id": "ord_1", "amount": 2900, "currency": "USD", "status": "paid"},
+                "product": {"id": "creem_monthly"},
                 "customer": {"id": "cus_1", "email": "buyer@example.com"},
-                "subscription": {"id": "sub_creem_1"},
+                "subscription": {"id": "sub_creem_1", "current_period_start": start, "current_period_end": end},
             },
         }
     ).encode("utf-8")
@@ -359,6 +366,7 @@ def test_billing_redeem_webhooks_and_pro_credit_consumption(client, monkeypatch)
     # Lemon Squeezy webhook on another user
     ls_tok = _dev_login(client, monkeypatch, "lsuser@example.com")
     monkeypatch.setenv("LEMONSQUEEZY_WEBHOOK_SECRET", "ls_secret_abc")
+    monkeypatch.setenv("LEMONSQUEEZY_PRO_VARIANT_ID", "ls_monthly")
     ls_payload = json.dumps(
         {
             "meta": {
@@ -371,6 +379,10 @@ def test_billing_redeem_webhooks_and_pro_credit_consumption(client, monkeypatch)
                 "attributes": {
                     "user_email": "lsuser@example.com",
                     "order_id": "ord_ls_991",
+                    "variant_id": "ls_monthly",
+                    "status": "paid",
+                    "current_period_start": start,
+                    "current_period_end": end,
                     "subscription_id": "sub_ls_1",
                     "total": 2900,
                     "currency": "USD",
@@ -385,7 +397,8 @@ def test_billing_redeem_webhooks_and_pro_credit_consumption(client, monkeypatch)
     assert ls_me["user"]["plan"] == "pro"
     assert ls_me["user"]["credits"] == 205
 
-    # Expiration webhook downgrades back to free cleanly
+    # Expiration webhook downgrades back to free at the paid boundary.
+    monkeypatch.setattr(billing_module, "time", SimpleNamespace(time=lambda: end))
     exp_payload = json.dumps(
         {
             "meta": {"event_name": "subscription_expired", "webhook_id": "wh_ls_exp"},
@@ -420,8 +433,6 @@ def test_v22_unified_ssr_self_geo_content_admin_and_waffo_webhooks(client, monke
         ("/en/reports", "2026 Q4"),
         ("/insights", "白帽 GEO"),
         ("/en/insights", "White-Hat GEO"),
-        ("/videos", "BrandCiteLab v4.8"),
-        ("/en/videos", "3-Minute Walkthrough"),
         ("/events", "闭门分享会"),
         ("/en/events", "Open Session"),
         ("/about", "双轨物理隔离"),
@@ -429,13 +440,24 @@ def test_v22_unified_ssr_self_geo_content_admin_and_waffo_webhooks(client, monke
         ("/reports/2026-q4-ai-citation-benchmark", '"@type": "Report"'),
         ("/en/reports/2026-q4-ai-citation-benchmark", '"@type": "Report"'),
         ("/insights/white-hat-geo-playbook", '"@type": "Article"'),
-        ("/videos/chrome-extension-geo-walkthrough", '"@type": "VideoObject"'),
         ("/events/2026-white-hat-geo-open-session", '"@type": "Event"'),
     ]
+    for url, label in (("/", "示例数据"), ("/en/", "Sample data")):
+        page_text = client.get(url).text
+        assert label in page_text
+        for stale in ("LIVE BENCHMARK", "TODO", "零封控", "Zero proxy farm bans"):
+            assert stale not in page_text
+    for prefix in ("", "/en"):
+        for page in ("/", "/docs", "/faq", "/about"):
+            checks.append((prefix + page, "GEOPulse Desktop"))
     for url, marker in checks:
         resp = client.get(url)
         assert resp.status_code == 200, url
         assert marker in resp.text, f"{marker} missing in {url}"
+
+    assert 'id="m08"' in client.get('/insights/white-hat-geo-playbook').text
+    assert 'id="p12"' in client.get('/reports/2026-q4-ai-citation-benchmark').text
+    assert '白帽 GEO 实战手册' in client.get('/insights').text
 
     # 3. Dynamic sitemap.xml & llms.txt include all new content channels and slugs
     sitemap = client.get("/sitemap.xml").text
@@ -444,14 +466,12 @@ def test_v22_unified_ssr_self_geo_content_admin_and_waffo_webhooks(client, monke
         "/en/faq",
         "/reports/2026-q4-ai-citation-benchmark",
         "/en/insights/white-hat-geo-playbook",
-        "/videos/chrome-extension-geo-walkthrough",
         "/events/2026-white-hat-geo-open-session",
     ]:
         assert slug in sitemap, slug
 
     llms = client.get("/llms.txt").text
     assert "/en/reports/2026-q4-ai-citation-benchmark" in llms
-    assert "/en/videos/chrome-extension-geo-walkthrough" in llms
 
     # 4. Extension adapters endpoint & Admin benchmark/content endpoints
     adapters = client.get("/api/extension/adapters")
@@ -479,6 +499,8 @@ def test_v22_unified_ssr_self_geo_content_admin_and_waffo_webhooks(client, monke
     # 5. Waffo Pancake HMAC webhook (one-time 30d pass + credit pack + idempotency)
     waffo_tok = _dev_login(client, monkeypatch, "waffouser@example.com")
     monkeypatch.setenv("WAFFO_WEBHOOK_SECRET", "waffo_sec_test")
+    monkeypatch.setenv("WAFFO_PASS_30D_ID", "pass_30")
+    monkeypatch.setenv("WAFFO_CREDIT_PACK_ID", "pack_100")
 
     pass_payload = json.dumps(
         {
@@ -486,6 +508,7 @@ def test_v22_unified_ssr_self_geo_content_admin_and_waffo_webhooks(client, monke
             "event_type": "payment.succeeded",
             "data": {
                 "order_id": "wf_ord_1",
+                "productId": "pass_30",
                 "amount_cents": 19900,
                 "currency": "CNY",
                 "customer_email": "waffouser@example.com",
@@ -510,6 +533,7 @@ def test_v22_unified_ssr_self_geo_content_admin_and_waffo_webhooks(client, monke
             "event_type": "payment.succeeded",
             "data": {
                 "order_id": "wf_ord_2",
+                "productId": "pack_100",
                 "amount_cents": 4900,
                 "currency": "CNY",
                 "customer_email": "waffouser@example.com",
@@ -709,7 +733,10 @@ def test_scanner_noise_filter_and_llm_admin_accounting(client, monkeypatch):
     assert upd.status_code == 200
     assert upd.json()["effectiveProvider"] == "deepseek"
     assert upd.json()["providers"]["deepseek"]["keyMasked"] == "sk-d****7654"
-    assert upd.json()["providers"]["deepseek"]["keySource"] == "db"
+    assert upd.json()["providers"]["deepseek"]["keySource"] == "file"
+    with db_module.get_conn() as conn:
+        assert not conn.execute("SELECT 1 FROM system_settings WHERE value LIKE '%sk-deepseek-987654%'").fetchone()
+        assert db_module.get_system_setting("llm_deepseek_key_ref")
     assert "sk-deepseek-987654" not in json.dumps(upd.json())
 
     # 4. Run real call_cloud_llm via /api/analyze/matrix with mocked HTTP response returning usage tokens
@@ -867,7 +894,6 @@ def test_download_labels_match_served_zip(client):
     _assert_extension_version(client, version)
     for url in (
         "/", "/en/", "/docs", "/en/docs", "/app?lang=zh", "/app?lang=en",
-        "/videos/chrome-extension-geo-walkthrough", "/en/videos/chrome-extension-geo-walkthrough",
         "/static/app.html", "/static/en/app.html", "/static/landing.html", "/static/docs.html",
     ):
         page = client.get(url)
@@ -956,6 +982,18 @@ def test_snapshot_evidence_counts_and_replay_identity(client, monkeypatch):
     assert client.put(path + "/assessments/1", headers=headers, json=review).status_code == 409
 
 
+def test_unpublished_walkthrough_is_not_public(client):
+    slug = "chrome-extension-geo-walkthrough"
+    for prefix in ("", "/en"):
+        assert client.get(f"{prefix}/videos/{slug}").status_code == 404
+        for path in ("/", "/insights", "/videos"):
+            page = client.get(prefix + path)
+            assert page.status_code == 200
+            assert slug not in page.text
+    for path in ("/sitemap.xml", "/llms.txt"):
+        assert slug not in client.get(path).text
+
+
 def test_structured_data_gsc_requirements(client):
     from content_engine import _format_iso_datetime
     from geo import build_dataset_jsonld, load_public_benchmarks
@@ -965,10 +1003,15 @@ def test_structured_data_gsc_requirements(client):
     assert _format_iso_datetime("2026-12-10T14:30:00Z") == "2026-12-10T14:30:00Z"
     assert _format_iso_datetime("2026-12-10T14:30:00+08:00") == "2026-12-10T14:30:00+08:00"
 
-    for path in ("/videos/chrome-extension-geo-walkthrough", "/en/videos/chrome-extension-geo-walkthrough"):
-        resp = client.get(path)
-        assert resp.status_code == 200
-        assert '"uploadDate": "2026-12-10T00:00:00+08:00"' in resp.text
+    from content_engine import build_content_jsonld
+
+    video = build_content_jsonld({
+        "channel": "videos", "channelLabel": "Videos", "url": "/videos/example",
+        "title": "Example", "summary": "Example", "publishedAt": "2026-12-10",
+        "videoUrl": "https://example.org/demo.mp4", "rawBody": "Example transcript",
+    })
+    assert '"@type": "VideoObject"' in video
+    assert '"uploadDate": "2026-12-10T00:00:00+08:00"' in video
 
     sectors = load_public_benchmarks()
     assert sectors

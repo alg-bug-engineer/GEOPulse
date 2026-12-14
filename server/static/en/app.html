@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Workspace · BrandCiteLab GEO</title>
   <link rel="stylesheet" href="/static/assets/theme.css" />
-  <link rel="stylesheet" href="/static/assets/console.css?v=6" />
+  <link rel="stylesheet" href="/static/assets/console.css?v=7" />
 </head>
 <body class="tc-console">
   <!-- SVG icon sprite (Lucide-style 1.75px stroke) -->
@@ -76,6 +76,10 @@
             <svg class="cx-ico"><use href="#i-brands"/></svg>
             <span class="cx-nav-text" data-i18n="sbBrands">Brands & prompts</span>
           </button>
+          <a class="nav-item" href="/app/desktop">
+            <svg class="cx-ico"><use href="#i-radar"/></svg>
+            <span class="cx-nav-text">Desktop reports</span>
+          </a>
           <button class="nav-item" data-view="shares">
             <svg class="cx-ico"><use href="#i-shares"/></svg>
             <span class="cx-nav-text" data-i18n="sbShares">Shared reports</span>
@@ -100,7 +104,7 @@
 
         <div id="sb-upgrade-card" class="cx-upgrade hidden">
           <div class="cx-upgrade-title"><svg class="cx-ico"><use href="#i-spark"/></svg>Upgrade to Pro</div>
-          <p>Unlimited history and brand profiles, plus 200 AI analyses per billing period.</p>
+          <p>View plans, codes and credit details.</p>
           <button class="cx-upgrade-btn" data-goto="settings">View plans</button>
         </div>
 
@@ -310,7 +314,7 @@
                   <h3 id="run-detail-title">Choose a snapshot to replay its AI answers</h3>
                   <div id="run-detail-meta" class="muted" style="font-size:12px;margin-top:4px;"></div>
                 </div>
-                <button id="btn-share-run" class="btn btn-primary btn-sm hidden"><svg class="cx-ico"><use href="#i-shares"/></svg>Create read-only link</button>
+                <button id="btn-share-run" class="btn btn-primary btn-sm hidden"><svg class="cx-ico"><use href="#i-shares"/></svg>Share read-only summary</button>
               </div>
               <div id="run-share-banner" class="cx-banner hidden">
                 <span id="run-share-url"></span>
@@ -397,16 +401,19 @@
                 <span id="set-credits-text" class="num">-</span>
                 <span id="set-plan-expire" class="muted" style="font-size:12px;"></span>
               </div>
+              <p style="margin:0 0 8px;font-weight:600;">Pro benefits</p>
               <ul class="cx-perks">
                 <li><svg class="cx-ico"><use href="#i-check"/></svg>Unlimited cloud history and brand profiles</li>
-                <li><svg class="cx-ico"><use href="#i-check"/></svg>200 cloud AI analyses per billing period</li>
+                <li><svg class="cx-ico"><use href="#i-check"/></svg>Monthly subscription credits. Existing passes keep their original grant.</li>
                 <li><svg class="cx-ico"><use href="#i-check"/></svg>Share read-only reports and track actions</li>
               </ul>
+              <p id="set-validity" class="muted"></p>
+              <p id="set-buckets" class="muted"></p>
+              <p style="font-size:13px;"><a href="/en/privacy">Data use</a> · <a href="/en/terms">Credit terms</a> · <a href="/en/refund">Cancellation and refunds</a></p>
               <details id="set-plan-actions" class="hidden">
                 <summary class="hidden" id="set-manage-plan">Manage renewal and codes</summary>
               <div class="cx-btn-row">
-                <button id="btn-upgrade-pro" class="btn btn-primary">Upgrade to Pro monthly · $29</button>
-                <button id="btn-buy-pass" class="btn btn-outline">30-day pass ¥199 · WeChat Pay / Alipay</button>
+                <div id="billing-products" class="cx-btn-row" style="flex-wrap:wrap;" aria-live="polite"></div>
                 <a id="set-compare" href="/en/#pricing" class="btn btn-ghost">Compare plans</a>
               </div>
               <div class="cx-redeem">
@@ -456,9 +463,9 @@
     </main>
   </div>
 
-  <script src="/static/assets/i18n.js?v=8"></script>
-  <script src="/static/assets/assessment.js?v=486"></script>
-  <script src="/static/en/assets/api.js?v=486"></script>
-  <script src="/static/en/assets/app.js?v=486"></script>
+  <script src="/static/assets/i18n.js?v=9"></script>
+  <script src="/static/assets/assessment.js?v=1500"></script>
+  <script src="/static/en/assets/api.js?v=487"></script>
+  <script src="/static/en/assets/app.js?v=1502"></script>
 </body>
 </html>

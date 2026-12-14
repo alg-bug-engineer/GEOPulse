@@ -142,7 +142,7 @@ export const PlatformsView: React.FC = () => {
                     <div>Partition: {acc.partitionId}</div>
                     <div>独立代理: {acc.proxyUrl || '直连（系统网络）'}</div>
                     <div>
-                      采集限速: {acc.minDelayMs}–{acc.maxDelayMs}ms · SSE 拦截率: {acc.sseRate || '—'}
+                      提问间隔 {acc.minDelayMs}–{acc.maxDelayMs}ms · 有效回答中使用流式采集的占比 {acc.sseRate || '—'}
                     </div>
                     <div>
                       最近校验: {acc.lastCheckedAt ? new Date(acc.lastCheckedAt).toLocaleString('zh-CN') : '尚未校验'}
@@ -190,8 +190,9 @@ export const PlatformsView: React.FC = () => {
                     </button>
                     <button
                       onClick={async () => {
-                        if (!window.confirm(`确认删除账号「${acc.platformLabel} - ${acc.displayName}」？`)) return
-                        await window.geopulse.accounts.delete(acc.id)
+                        if (!window.confirm(`确认清除此账号「${acc.platformLabel} - ${acc.displayName}」的本机登录与缓存？历史问答仍会保留。`)) return
+                        try {await window.geopulse.accounts.delete(acc.id)}
+                        catch(err){showToast(err instanceof Error?err.message:'账号移除未完成','error');return}
                         await refreshGlobalMeta()
                         showToast('账号已删除', 'info')
                       }}

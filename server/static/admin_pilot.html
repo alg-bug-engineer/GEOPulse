@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>试点运营 · BrandCiteLab</title>
+  <link rel="stylesheet" href="/static/assets/theme.css">
+  <link rel="stylesheet" href="/static/assets/console.css?v=7">
+  <link rel="stylesheet" href="/static/assets/pilot.css?v=2">
+</head>
+<body class="adm-body adm-shell">
+<header class="adm-topbar">
+  <a href="/admin/telemetry" class="adm-logo"><span class="adm-logo-mark">B</span> BrandCiteLab</a>
+  <div class="adm-top-right"><a href="/admin/telemetry" class="adm-top-link">运营后台</a>
+    <a id="lang" class="adm-top-link" href="?lang=en">EN</a></div>
+</header>
+<main class="adm-main pilot">
+  <div class="adm-head">
+    <div><h1>试点运营</h1><p id="summary" role="status">正在验证权限…</p></div>
+    <button id="refresh" type="button" class="btn btn-outline" disabled>刷新</button>
+  </div>
+  <section hidden id="operations">
+    <div id="controls"></div>
+    <div id="alerts"></div>
+    <form id="filter" role="search">
+      <input id="query" type="search" maxlength="180" placeholder="邮箱、工作区 ID 或用户 ID" aria-label="查找工作区">
+      <button class="btn btn-primary">查询</button>
+      <button class="btn btn-outline" id="prev" type="button">上一页</button>
+      <button class="btn btn-outline" id="next" type="button">下一页</button>
+    </form>
+    <div id="rows"></div>
+    <p class="muted">复测按同一品牌第二次巡检计算。成本仅统计已记录的桌面托管调用，缺少报价的任务单独列出。金额按原币种核对。</p>
+  </section>
+  <dialog id="support">
+    <div class="adm-head"><h2 id="subject"></h2><form method="dialog"><button class="btn btn-outline">关闭</button></form></div>
+    <div id="details"></div>
+  </dialog>
+</main>
+<script src="/static/assets/api.js?v=487"></script>
+<script src="/static/assets/pilot.js?v=2"></script>
+</body>
+</html>

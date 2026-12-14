@@ -1,23 +1,21 @@
 ---
-title: 2026 Q4 Cross-Industry AI Search Brand Citation Benchmark Report
+title: 2026 Q4 AI Search Citation Benchmarks by Industry — Worked Examples
 slug: 2026-q4-ai-citation-benchmark
-summary: Based on 406 generic buyer-intent prompts from BrandCiteLab's open prompt sets, this report quantifies brand mention rates, Top-1 rankings, and cited domains across SaaS, medical devices, DTC electronics, and industrial B2B.
+summary: Four examples illustrate how to compare brand mentions, first recommendations and sources in AI search.
 author: BrandCiteLab Research Lab
 published_at: 2026-12-10
-updated_at: 2026-12-10
+updated_at: 2026-12-14
 tags:
   - Industry Report
   - Public Benchmark
   - White-Hat GEO
 ---
 
-## Executive Findings
+## How to read the examples
 
-> **Methodology Note**: All figures below originate exclusively from BrandCiteLab open generic prompt sets (**406 unbranded buying queries**), physically isolated from private user workspaces.
+The table illustrates how to interpret 406 sample questions across four sectors. Its figures are examples, not live market rankings. Private customer projects are excluded.
 
-1. **Official Docs + Vertical Reviews Drive Citations**: In Enterprise SaaS and B2B Equipment, official product documentation (`feishu.cn`, `inovance.com`) combined with specialized community/review platforms (`g2.com`, `zhihu.com`, `gongkong.com`) account for over **60%** of cited URLs.
-2. **Overseas DTC Relies on Independent Lab Consensus**: Across ChatGPT Search and Perplexity, Anker's **88%** mention rate (**56%** Top-1) correlates closely with independent lab coverage (`wirecutter`, `rtings.com`) and Reddit consensus.
-3. **Mentioned ≠ Recommended**: Over **35%** of brand appearances occur after a named competitor or lack explicit buyer-fit criteria, weakening recommendation confidence.
+For example, a product may appear in 78% of answers but be the first recommendation in only 41%. Check the answer itself to see whether the product was recommended, merely mentioned or ruled out. Open the cited page before using it as evidence for a claim.
 
 ## Four-Sector Summary Table
 
@@ -30,5 +28,5 @@ tags:
 
 ## Actionable White-Hat Takeaways
 
-- **Audit citation gaps before publishing**: Run unbranded buyer prompts first to identify which competitor domains LLMs trust.
+- **Audit citation gaps before publishing**: Run unbranded buyer prompts first to identify which competitor pages appear as sources.
 - **Publish structured specification & FAQ pages**: Expose verifiable specs, pricing tiers, and compliance boundaries via SSR HTML and Schema.org JSON-LD.

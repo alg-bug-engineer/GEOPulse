@@ -133,30 +133,121 @@ export function heuristicEvaluateAnswer(answerMarkdown, project, citations = [])
   };
 }
 
-export function computeOverviewMetrics(conversations = []) {
-  const all = Array.isArray(conversations) ? conversations : [];
-  const valid = all.filter((c) => !c.status || c.status === 'success');
-  const failedCount = all.length - valid.length;
-  const total = valid.length;
-  const denom = total || 1;
-  const mentionedCount = valid.filter((c) => c.mentioned && !c.misidentified).length;
-  const recommendedCount = valid.filter((c) => c.recommended && !c.misidentified).length;
-  const misidCount = valid.filter((c) => c.misidentified).length;
-  const citedCount = valid.filter((c) => c.citedBrand).length;
-  const lossCount = valid.filter((c) => !c.recommended || c.misidentified).length;
-  const pct = (n) => (total === 0 ? '0.0%' : `${((n / denom) * 100).toFixed(1)}%`);
+const percentage = (count, denominator) => denominator > 0
+  ? (count * 100 / denominator).toFixed(1) + '%' : '暂无样本';
 
+// A row represents one task's effective attempt, never an individual retry.
+// Legacy extension records have prompt/answer, desktop records have promptText/answerMarkdown.
+export function monitoringMetrics(project, records, planned = records.length) {
+  const own = [project?.name, ...(project?.aliases || []), ...(project?.ownedDomains || [])];
+  const metrics = {
+    metricVersion:'monitoring-v1', planned, total:0, blind:0, natural:0, neutral:0, neutralMentions:0,
+    named:0, confused:0, official:0, citedBrand:0, commonQuestions:0, timeouts:0, progress:0,
+    recommended:0, reviewedBlind:0, confirmedRecommended:0, reviewedNamed:0, confirmedConfused:0,
+    ambiguous:0, pending:0, retrievedOfficial:0, titleMatches:0, blocked:0, uncertain:0, unexecuted:Math.max(0,planned-records.length)
+  };
+  const platforms = new Map();
+  const slots = new Map();
+  for (const r of records) {
+    if (r.ambiguousLegacy) metrics.ambiguous++;
+    const batch = r.batchId || '';
+    if (!platforms.has(batch)) platforms.set(batch,new Set());
+    platforms.get(batch).add(r.platformKey || r.platform);
+    const question = String(r.promptText ?? r.prompt ?? '').trim().toLowerCase();
+    const answer = String(r.answerMarkdown ?? r.answer ?? '').trim();
+    if (r.status === 'uncertain') metrics.uncertain++;
+    if (r.status === 'timeout') metrics.timeouts++;
+    if (r.errorCode === 'LOGIN_REQUIRED' || r.errorCode === 'CAPTCHA_REQUIRED') metrics.blocked++;
+    if (isProgressOnly(answer) || r.errorCode === 'INCOMPLETE_ANSWER') {
+      metrics.progress++;
+      continue;
+    }
+    if ((r.status && r.status !== 'success') || !answer || !question) continue;
+    metrics.total++;
+    const slot = r.taskSlot ?? r.promptIndex ?? r.promptId;
+    if (slot != null) {
+      const key = JSON.stringify([batch,slot,r.sampleIndex || 1]);
+      if (!slots.has(key)) slots.set(key,{batch,seen:new Set()});
+      slots.get(key).seen.add(r.platformKey || r.platform);
+    }
+    const contains = s => s?.trim() && question.includes(s.trim().toLowerCase());
+    const named = r.namedPrompt ?? own.some(contains);
+    const automaticMention = [project?.name,...(project?.aliases || [])].some(s=>s?.trim() && answer.toLowerCase().includes(s.trim().toLowerCase()));
+    const mentioned = (r.mentioned ?? automaticMention) && !r.misidentified;
+    if (r.needsReview && !r.humanAudited) metrics.pending++;
+    if (named) {
+      metrics.named++;
+      if (r.misidentified) metrics.confused++;
+      if (r.humanAudited) {
+        metrics.reviewedNamed++;
+        if (r.misidentified) metrics.confirmedConfused++;
+      }
+    } else if (r.stage !== '视频') {
+      metrics.blind++;
+      if (mentioned) metrics.natural++;
+      if (mentioned && r.recommended) metrics.recommended++;
+      if (r.humanAudited) {
+        metrics.reviewedBlind++;
+        if (mentioned && r.recommended) metrics.confirmedRecommended++;
+      }
+      if (!(r.competitorPrompt ?? (project?.competitors || []).some(contains))) {
+        metrics.neutral++;
+        if (mentioned) metrics.neutralMentions++;
+      }
+    }
+    const flags = citationEvidence(project,r.citations);
+    if (r.officialCitation ?? flags.official) metrics.official++;
+    if (r.officialCitation !== undefined ? r.citedBrand : flags.citedBrand) metrics.citedBrand++;
+    if (r.retrievedOfficial ?? flags.retrievedOfficial) metrics.retrievedOfficial++;
+    if (r.titleMatch ?? flags.titleMatch) metrics.titleMatches++;
+  }
+  for (const {batch,seen} of slots.values()) {
+    if (seen.size === platforms.get(batch).size) metrics.commonQuestions++;
+  }
+  return {...metrics,completionRate:metrics.ambiguous ? '旧题位待核对' : percentage(metrics.total,planned),
+    naturalRate:percentage(metrics.natural,metrics.blind),
+    recommendationRate:percentage(metrics.recommended,metrics.blind),
+    confusionRate:percentage(metrics.confused,metrics.named),
+    confirmedRecommendationRate:percentage(metrics.confirmedRecommended,metrics.reviewedBlind),
+    confirmedConfusionRate:percentage(metrics.confirmedConfused,metrics.reviewedNamed)};
+}
+
+export function citationEvidence(project, citations = []) {
+  const terms = [project?.name,...(project?.aliases || [])].map(s=>s?.trim().toLowerCase()).filter(Boolean);
+  const domains = (project?.ownedDomains || []).map(d=>d.trim().toLowerCase()).filter(Boolean);
+  let official=false, retrievedOfficial=false, titleMatch=false;
+  for (const c of citations || []) {
+    let url;
+    try { url = new URL(c.url); } catch { continue; }
+    if (!['http:','https:'].includes(url.protocol) || url.username || url.password) continue;
+    const owned = domains.some(d=>url.hostname === d || url.hostname.endsWith('.'+d));
+    const type = c.citeType ?? c.type ?? 'cited';
+    if (type!=='cited' || ['search','search_only','retrieved_only'].includes(c.type)) {
+      if (owned) retrievedOfficial=true;
+      continue;
+    }
+    if (owned) official=true;
+    if (terms.some(t=>String(c.title || '').toLowerCase().includes(t))) titleMatch=true;
+  }
+  return {official,retrievedOfficial,titleMatch,citedBrand:official || titleMatch};
+}
+
+export function computeOverviewMetrics(conversations = [], project, planned = conversations.length) {
+  const all = Array.isArray(conversations) ? conversations : [];
+  const valid = all.filter(c=>(!c.status || c.status==='success') &&
+    (c.answerMarkdown === undefined || (c.answerMarkdown.trim() && !isProgressOnly(c.answerMarkdown))));
+  const total = valid.length;
+  const mentionedCount = valid.filter(c=>c.mentioned && !c.misidentified).length;
+  const recommendedCount = valid.filter(c=>c.mentioned && c.recommended && !c.misidentified).length;
+  const misidCount = valid.filter(c=>c.misidentified).length;
+  const citedCount = valid.filter(c=>c.citedBrand).length;
+  const monitoring=monitoringMetrics(project,all,planned);
   return {
-    total,
-    failedCount,
-    mentionedCount,
-    recommendedCount,
-    misidCount,
-    citedCount,
-    lossCount,
-    mentionRate: pct(mentionedCount),
-    recommendRate: pct(recommendedCount),
-    misidRate: pct(misidCount),
-    citeRate: pct(citedCount)
+    total,failedCount:all.length-total,mentionedCount,recommendedCount,misidCount,citedCount,
+    lossCount:total-recommendedCount,monitoring,
+    mentionRate:monitoring.naturalRate,
+    recommendRate:monitoring.recommendationRate,
+    misidRate:monitoring.confusionRate,
+    citeRate:percentage(citedCount,total)
   };
 }

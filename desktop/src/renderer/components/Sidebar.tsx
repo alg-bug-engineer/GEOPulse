@@ -23,9 +23,9 @@ export const Sidebar: React.FC = () => {
   const latestBatch = batches[0]
   const patrolProgress = globalProgress?.projectId === currentProjectId ? globalProgress : null
   const missionBadge = patrolProgress
-    ? `${patrolProgress.completedTasks + patrolProgress.failedTasks}/${patrolProgress.totalTasks}`
+    ? `${patrolProgress.completedTasks}/${patrolProgress.totalTasks}`
     : latestBatch
-    ? `${latestBatch.completedTasks + latestBatch.failedTasks}/${latestBatch.totalTasks}`
+    ? `${latestBatch.completedTasks}/${latestBatch.totalTasks}`
     : '0/0'
 
   const configuredProviders = llmConfig?.providers.filter((p) => p.hasKey).length ?? 0
@@ -189,6 +189,20 @@ export const Sidebar: React.FC = () => {
                 </span>
               )}
               {navBtn('archive', '全局记录', <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6" /></svg>)}
+              {navBtn(
+                'hosted',
+                '托管与额度',
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 24 24">
+                  <path d="M3 6h18v12H3zM3 10h18M6 14h4" />
+                </svg>
+              )}
+              {navBtn(
+                'cloud',
+                '云空间与报告',
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 24 24">
+                  <path d="M7 18H6a5 5 0 0 1-.4-10 7 7 0 0 1 13.3 2A4 4 0 0 1 18 18h-1M12 21V11m-4 4 4-4 4 4" />
+                </svg>
+              )}
               {navBtn(
                 'settings',
                 '系统与数据',

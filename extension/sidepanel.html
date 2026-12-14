@@ -142,11 +142,11 @@
   <details class="card" id="cloud-settings" open>
     <summary style="font-weight:700;cursor:pointer;">BrandCiteLab 云空间（双向同步 · 云端 AI 诊断）</summary>
     <div style="margin-top:8px;">
-      <label class="field-lbl" for="cloud-token">云空间绑定 Token</label>
+      <label class="field-lbl" for="cloud-token">云空间绑定凭证（Token）</label>
       <input id="cloud-token" type="password" autocomplete="off" spellcheck="false" placeholder="在 brandcitelab.com/app 复制 Token 粘贴至此" />
       <div class="row" style="margin-bottom:6px;flex-wrap:wrap;">
         <button class="btn btn-primary" id="cloud-oneclick">一键登录绑定</button>
-        <button class="btn btn-outline" id="cloud-save">保存 Token</button>
+        <button class="btn btn-outline" id="cloud-save">保存凭证</button>
         <button class="btn btn-outline" id="cloud-pull" disabled>拉取云端配置</button>
         <button class="btn btn-outline" id="cloud-open">打开控制台</button>
         <button class="btn btn-outline" id="cloud-clear">解绑</button>
@@ -190,13 +190,13 @@
       <input id="brand" type="text" value="" placeholder="例如：BrandCiteLab / 飞书" />
       <label class="field-lbl">核心竞品（中英文逗号分隔）</label>
       <input id="competitors" type="text" value="" placeholder="例如：Notion, Linear, 钉钉" />
-      <details class="card"><summary>构建 Prompt 矩阵</summary>
+      <details class="card"><summary>按购买阶段生成问题</summary>
 <label class="field-lbl" for="category">产品或服务类别</label><input type="text" id="category" placeholder="例如 商用咖啡机">
 <label class="field-lbl" for="audience">目标买家或场景</label><input type="text" id="audience" placeholder="例如 杭州小型咖啡店">
-<button class="btn btn-outline" id="matrix-generate">本地模板</button> <button class="btn btn-primary" id="ai-matrix">AI 生成矩阵</button><div id="matrix-preview"></div>
+<button class="btn btn-outline" id="matrix-generate">本地模板</button> <button class="btn btn-primary" id="ai-matrix">用 AI 生成问题</button><div id="matrix-preview"></div>
 <button class="btn btn-primary" id="matrix-add" disabled>加入巡检题单</button><p id="matrix-note" role="status"></p></details>
 <label class="field-lbl">巡检提示词（每行一条）</label>
-      <textarea id="prompts" rows="4" placeholder="每行输入一条真实买家的提问，也可先「拉取云端配置」或点击上方「构建 Prompt 矩阵」生成..."></textarea>
+      <textarea id="prompts" rows="4" placeholder="每行输入一个顾客问题，也可从云端加载或按购买阶段生成。"></textarea>
 
       <label class="opt-row"><input id="opt-silent" type="checkbox" checked /><span>后台巡检（macOS 和全屏窗口使用后台标签页，结束后自动关闭）</span></label>
       <label class="opt-row"><input id="opt-new-chat" type="checkbox" checked /><span>每条词重载首页开启干净新对话（替代点击按钮，零误触）</span></label>
@@ -205,9 +205,9 @@
         <span style="font-size:11px;color:#475569;font-weight:600;white-space:nowrap;">无人值守定时：</span>
         <select id="schedule-select">
           <option value="0">关闭定时任务</option>
-          <option value="6">每 6 小时后台自动跑数</option>
-          <option value="12">每 12 小时后台自动跑数</option>
-          <option value="24">每天 (24h) 后台自动跑数</option>
+          <option value="6">每 6 小时自动巡检</option>
+          <option value="12">每 12 小时自动巡检</option>
+          <option value="24">每天自动巡检</option>
         </select>
       </div>
 

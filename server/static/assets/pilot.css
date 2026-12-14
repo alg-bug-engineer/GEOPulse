@@ -1,0 +1,30 @@
+.pilot {--accent:#047857;--rule:#d6dee8;--ink:#0f172a;--warn:#b45309;font-variant-numeric:tabular-nums}
+.pilot :focus-visible {outline:3px solid #2563eb;outline-offset:3px}
+.pilot button:disabled {opacity:.5;cursor:default}
+.pilot #controls {display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.pilot #controls button {display:flex;align-items:center;justify-content:space-between;gap:6px;background:white;color:var(--ink);border:1px solid var(--rule);border-radius:9px;padding:13px;font-size:14px}
+.pilot #controls b {color:var(--accent)}
+.pilot #controls .paused b,.pilot .alert {color:var(--warn)}
+.pilot #alerts,.pilot form,.pilot .commands {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pilot #alerts {padding:15px 0;border-bottom:1px solid var(--rule);margin-bottom:22px}
+.pilot #filter {gap:8px;margin-bottom:13px}
+.pilot input {width:min(100%,320px);min-height:36px;background:white;border-radius:7px;border:1px solid var(--rule);padding:0 12px}
+.pilot #prev {margin-left:auto}
+.pilot article {display:grid;grid-template-columns:23% 28% 1fr 1fr;gap:14px;align-items:start;border:1px solid var(--rule);background:white;border-radius:10px;padding:18px;margin-bottom:9px;overflow-wrap:anywhere}
+.pilot h2,.pilot h3 {color:var(--ink);margin:0 0 8px;font-size:14px}
+.pilot small,.pilot code {font:12px/1.6 ui-monospace,monospace;color:#536278}
+.pilot .commands {margin-top:8px;gap:6px}
+.pilot .trace {display:grid;grid-template-columns:12px 1fr auto;align-items:center;column-gap:10px;line-height:26px}
+.pilot .trace i {position:relative;width:10px;height:10px;border:2px solid var(--rule);border-radius:100%}
+.pilot .trace i.done {background:var(--accent);border-color:var(--accent)}
+.pilot .trace i:not(:last-of-type)::after {content:"";position:absolute;top:10px;left:2px;width:2px;height:12px;background:var(--rule)}
+.pilot .line {margin:4px 0}
+.pilot dialog {width:min(920px,94vw);max-height:85vh;border:0;border-radius:14px;padding:22px;color:inherit}
+.pilot dialog::backdrop {background:rgb(15 23 42 / 45%)}
+.pilot dialog h2 {font-size:18px}
+.pilot .scroll {overflow:auto;max-height:32vh;margin-bottom:18px}
+.pilot table {width:100%;text-align:left;white-space:nowrap;border-collapse:collapse;font-size:13px}
+.pilot td,.pilot th {padding:7px;border-bottom:1px solid var(--rule)}
+.pilot th {position:sticky;top:0;background:#f1f5f9}
+@media(max-width:1000px){.pilot article,.pilot #controls {grid-template-columns:1fr 1fr}}
+@media(max-width:620px){.pilot article,.pilot #controls {grid-template-columns:1fr}.pilot #filter input {width:100%}.pilot #alerts {gap:9px}.pilot #prev {margin-left:0}}

@@ -6,8 +6,10 @@ import { SystemService } from './system/system-service'
 import { LlmRouter } from './llm/llm-router'
 import { PatrolEngine } from './capture/patrol-engine'
 import { ReportExporter } from './export/report-exporter'
+import { registerDesktopUpdates } from './ipc/app-updates'
 import { registerIpcHandlers } from './ipc/register-ipc'
 
+const rendererEntry = path.join(__dirname, '../renderer/index.html')
 let mainWindow: BrowserWindow | null = null
 let vaultDb: VaultDatabase | null = null
 let patrolEngine: PatrolEngine | null = null
@@ -54,10 +56,10 @@ function createMainWindow(): BrowserWindow | null {
     }
   })
 
-  if (process.env.ELECTRON_RENDERER_URL) {
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
-    void win.loadFile(path.join(__dirname, '../renderer/index.html'))
+    void win.loadFile(rendererEntry)
   }
 
   win.on('closed', () => {
@@ -75,13 +77,13 @@ function ensureMainWindowFocused(): void {
     return
   }
   if (creatingMainWindow) return
-  if (BrowserWindow.getAllWindows().length === 0) {
-    creatingMainWindow = true
-    try {
-      mainWindow = createMainWindow()
-    } finally {
-      creatingMainWindow = false
-    }
+  // A hidden capture or login window is independent of the main UI.
+  if (!app.isReady() || !vaultDb?.db.open) return
+  creatingMainWindow = true
+  try {
+    mainWindow = createMainWindow()
+  } finally {
+    creatingMainWindow = false
   }
 }
 
@@ -90,10 +92,20 @@ app.on('second-instance', () => {
 })
 
 app.whenReady().then(() => {
+  if (!gotTheLock) return
   app.setName('GEOPulse Desktop')
 
   const dbPath = path.join(app.getPath('userData'), 'vault.sqlite')
-  vaultDb = new VaultDatabase(dbPath)
+  try {
+    vaultDb = new VaultDatabase(dbPath)
+  } catch (error) {
+    const newer = error instanceof Error && error.message.includes('较新版')
+    dialog.showErrorBox('无法打开本机资料库', newer
+      ? 'DB_VERSION · 当前资料库由较新版应用创建，请使用相应版本。'
+      : 'DB_OPEN · 已停止启动。请检查可用磁盘空间和资料目录权限，保留原资料库及 backups 中的升级备份。')
+    app.quit()
+    return
+  }
   const systemService = new SystemService(vaultDb)
   const llmRouter = new LlmRouter(vaultDb)
   const reportExporter = new ReportExporter(vaultDb)
@@ -104,7 +116,7 @@ app.whenReady().then(() => {
     }
   })
 
-  registerIpcHandlers({
+  const hasActiveWork = registerIpcHandlers({
     db: vaultDb,
     systemService,
     llmRouter,
@@ -112,6 +124,7 @@ app.whenReady().then(() => {
     reportExporter
   })
 
+  registerDesktopUpdates(() => mainWindow, hasActiveWork, rendererEntry)
   mainWindow = createMainWindow()
 
   app.on('activate', () => {
@@ -125,7 +138,7 @@ app.on('window-all-closed', () => {
   }
 })
 
-app.on('before-quit', () => {
+app.once('before-quit', () => {
   patrolEngine?.destroyAllWorkers()
   vaultDb?.close()
 })

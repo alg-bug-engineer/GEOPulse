@@ -11,6 +11,8 @@ export type ViewId =
   | 'platforms'
   | 'llm'
   | 'settings'
+  | 'cloud'
+  | 'hosted'
 
 export interface PromptGenContext {
   industry: string
@@ -88,6 +90,23 @@ export interface CitationItem {
 }
 
 export interface Conversation {
+  evidenceId?: number
+  evidenceRevision?: number
+  assessmentSource?: 'model' | 'rule' | 'human' | 'legacy'
+  assessmentVersion?: string
+  fallbackReason?: string
+  needsReview?: boolean
+  historicalAttempt?: boolean
+  ambiguousLegacy?: boolean
+  pastNotes?: {revision:number;createdAt:string;note:string}[]
+  taskSlot?: number
+  namedPrompt?: boolean
+  competitorPrompt?: boolean
+  officialCitation?: boolean
+  titleMatch?: boolean
+  retrievedOfficial?: boolean
+  machineAssessment?: Pick<Conversation, 'mentioned' | 'recommended' | 'misidentified' | 'citedBrand' | 'assessmentSource' | 'assessmentVersion' | 'lossReason'>
+
   id: string
   projectId: string
   batchId: string
@@ -130,10 +149,14 @@ export interface BatchPlatformStat {
 }
 
 export interface Batch {
+  recoverable?: boolean
+  ambiguousLegacy?: boolean
+  uncertainTasks?: number
+  legacy?: boolean
   id: string
   projectId: string
   cycleNumber: number
-  status: 'running' | 'paused' | 'completed' | 'partial' | 'aborted'
+  status: 'queued' | 'running' | 'paused' | 'completed' | 'partial' | 'aborted'
   totalTasks: number
   completedTasks: number
   failedTasks: number
@@ -171,6 +194,7 @@ export interface WorkItem {
 export interface OverviewData {
   latestSummary: string
   metrics: {
+    monitoring: ReturnType<typeof import('../../shared/metrics/four-dim-scorer.js').monitoringMetrics>
     total: number
     failedCount: number
     mentionedCount: number
@@ -271,6 +295,7 @@ export interface LlmProviderView {
   selectedModel: string
   maskedKey: string
   hasKey: boolean
+  migrationPending?: boolean
   priceHint: string
   connected: boolean
   latency: string
@@ -290,6 +315,7 @@ export interface LlmUsageLogItem {
 export interface LlmConfigView {
   selectedProviderId: string
   hasAnyKey: boolean
+  selectedHasKey: boolean
   providers: LlmProviderView[]
   usageSummary: {
     totalCalls: number
@@ -305,6 +331,10 @@ export interface ReportSettings {
 }
 
 export interface AdapterRuleMeta {
+  previous?: string
+  source?: 'manual'|'remote'|'builtin'
+  message?: string
+  platforms?: {name:string;version:string}[]
   version: string
   isCustom: boolean
   platformCount: number
@@ -330,6 +360,7 @@ export interface PatrolProgressEvent {
   totalTasks: number
   completedTasks: number
   failedTasks: number
+  uncertainTasks?: number
   missingCount: number
   platformProgress: Record<
     string,
@@ -346,6 +377,7 @@ export interface StartBatchOptions {
   promptScope: 'all_enabled' | 'only_unrecommended' | 'fixed'
   sample?: {id:string; text:string}[]
   autoAnalyze: boolean
+  analysisTarget?: {providerId: string; model: string; baseUrl: string}
   useNewChat?: boolean
   concurrency?: number
 }
@@ -363,7 +395,20 @@ export interface ExportHtmlOptions {
   includeVault: boolean
 }
 
+export interface PatrolInterruption {
+  taskId: string
+  platform: string
+  prompt: string
+  code: string
+  canInspect: boolean
+}
+
 export interface PatrolSchedule {
+  id?: string
+  timeZone?: string
+  createdAt?: string
+  checkedThrough?: string
+  waiting?: { dueAt: string; status: 'queued' | 'confirm' | 'error'; message: string }[]
   options: StartBatchOptions
   time: string
   weekday: number // -1 daily, 0 Sunday

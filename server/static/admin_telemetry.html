@@ -19,6 +19,7 @@
       <span class="adm-top-crumb">官网自 GEO 遥测与全站运营管理</span>
     </div>
     <div class="adm-top-right">
+      <a href="/admin/pilot" class="adm-top-link">试点运营</a>
       <a href="/llms.txt" target="_blank" class="adm-top-link">llms.txt ↗</a>
       <a href="/sitemap.xml" target="_blank" class="adm-top-link">sitemap.xml ↗</a>
       <span id="adm-email" class="adm-email-chip">-</span>
@@ -334,7 +335,7 @@
       $("adm-users-tbody").innerHTML = users.length
         ? users.map((u) => {
           const isPro = u.plan === "pro";
-          const expText = isPro && u.planExpiresAt ? `到期 ${BCL.formatTs(u.planExpiresAt)}` : (isPro ? "永久 Pro" : "-");
+          const expText = isPro && u.planExpiresAt ? `到期 ${BCL.formatTs(u.planExpiresAt)}` : (isPro ? "未记录到期日" : "-");
           return `
             <tr>
               <td>

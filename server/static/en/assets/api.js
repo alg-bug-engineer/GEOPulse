@@ -52,6 +52,8 @@ window.BCL = (() => {
     if (!res.ok) {
       const err = new Error((window.serviceMessage ? window.serviceMessage(data.detail) : data.detail) || `Request failed (${res.status})`);
       err.status = res.status;
+      err.requestId = res.headers.get("X-Request-ID");
+      err.analysisState = res.headers.get("X-Analysis-State");
       throw err;
     }
     return data;

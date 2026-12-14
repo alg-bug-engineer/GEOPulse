@@ -16,7 +16,7 @@
     <div style="display:flex;flex-direction:column;gap:18px;font-size:14.5px;line-height:1.75;color:var(--ink-2);">
       <section>
         <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '1. Two-Track Physical Data Isolation' if lang == 'en' else '1. 双轨物理隔离原则（核心承诺）' }}</h2>
-        <p style="margin:0;">{{ 'BrandCiteLab strictly separates your Private Cloud Vault from our Public Benchmark. Your custom brand profiles, monitoring prompts, snapshots, and AI attribution reports belong solely to your account. We never expose user queries in Public Benchmarks and never use your private data to train public AI models.' if lang == 'en' else 'BrandCiteLab 严格区分“用户私有云空间”与“Public Benchmark 公开赛道榜”。你在云空间或插件中配置的品牌档案、自定义监测提示词、巡检快照与归因报告仅归属你本人账号，绝不用于公开榜单统计，亦绝不共享给第三方或用于公共模型训练。' }}</p>
+        <p style="margin:0;">{{ 'BrandCiteLab strictly separates your Private Cloud Vault from our Public Benchmark. Your custom brand profiles, monitoring prompts, snapshots, and AI attribution reports belong solely to your account. We never expose user queries in Public Benchmarks and never use your private data to train public AI models.' if lang == 'en' else 'BrandCiteLab 严格区分“用户私有云空间”与“Public Benchmark 公开赛道榜”。你在云空间或插件中配置的品牌档案、自定义监测提示词、巡检快照与归因报告仅归属你本人账号，绝不用于公开榜单统计，也不用于公共模型训练。' }}</p>
       </section>
       <section>
         <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '2. Chrome Extension Data Handling' if lang == 'en' else '2. Chrome 浏览器插件权限与数据范围' }}</h2>
@@ -34,6 +34,11 @@
       </section>
     </div>
 
+    <section style="margin-top:18px;">
+      <h2 style="font-size:18px;">{{ '4. Desktop sync and hosted tasks' if lang == 'en' else '4. 桌面同步与托管任务' }}</h2>
+      <p>{{ 'Desktop project sync and individual hosted tasks require separate consent. A hosted provider receives the fields shown for the selected task. Hosted search sends the query to Tavily. We keep the result, input digest and transaction record for retrieval and reconciliation. Using your own key connects directly to your chosen provider and costs no platform credits. Anyone with an active report link can see the published fields until expiry or revocation.' if lang == 'en' else '桌面项目同步与单次托管任务分别授权。托管服务商接收任务确认页列出的字段，托管搜索将查询词发送给 Tavily。平台保存结果、输入摘要与交易流水，用于取回和对账。自带密钥直接连接所选服务商，平台扣点为零。报告链接持有人可在链接到期或撤销前查看发布的字段。' }}</p>
+    </section>
+
     {% elif doc_type == 'terms' %}
     <div style="display:flex;flex-direction:column;gap:18px;font-size:14.5px;line-height:1.75;color:var(--ink-2);">
       <section>
@@ -42,7 +47,7 @@
       </section>
       <section>
         <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '2. Plans, Credits & Fair Use' if lang == 'en' else '2. 套餐与云端 AI 额度规则' }}</h2>
-        <p style="margin:0;">{{ 'Free accounts include unlimited local extension runs, 7-day cloud snapshot retention (up to 20 snapshots), 1 brand profile, and 5 welcome cloud AI credits. Pro plans include unlimited cloud history, unlimited brand profiles, shareable reports, and 200 monthly cloud AI credits per billing period.' if lang == 'en' else '免费版支持插件本地不限次巡检、云端近 7 天（最多 20 批）历史留存、1 个品牌档案及 5 次新号体验额度；Pro 套餐解锁无限期历史留存、无限品牌档案、只读报告分享及每个计费周期 200 次云端 AI 归因额度。' }}</p>
+        <p style="margin:0;">{{ 'Free accounts include unlimited local extension runs, 7-day cloud snapshot retention (up to 20 snapshots), 1 brand profile, and 5 welcome cloud AI credits. Pro includes unlimited cloud history, unlimited brand profiles and shareable reports. Monthly subscriptions grant 200 credits per paid month. Annual plans issue 12 monthly grants of 200, starting on the payment period start date. Short months use the final day before returning to the original day in longer months. Existing passes retain their original term and grant.' if lang == 'en' else '免费版支持插件本地不限次巡检、云端近 7 天（最多 20 批）历史留存、1 个品牌档案及 5 次新号体验额度；Pro 套餐解锁无限期历史留存、无限品牌档案、只读报告分享。月付每个已付月发放 200 点。年付从已付周期开始日按月发放 200 点，共 12 期。遇短月用月末，之后回到原日期。已有时长卡按原期限和额度履行。' }}</p>
       </section>
       <section>
         <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '3. Account Security' if lang == 'en' else '3. 账号与凭证保管' }}</h2>
@@ -71,13 +76,13 @@
     <div style="display:flex;flex-direction:column;gap:18px;font-size:14.5px;line-height:1.75;color:var(--ink-2);">
       <section>
         <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '1. Subscription Cancellation' if lang == 'en' else '1. 订阅取消说明' }}</h2>
-        <p style="margin:0;">{{ 'You may cancel your Pro subscription at any time before the next renewal date. Access to Pro features and remaining cycle credits continues until the end of your paid billing period; historical snapshots are preserved (older than 7 days become read-locked until renewed).' if lang == 'en' else '你可以随时在下一个计费周期前取消 Pro 自动续费。取消后，当前已付费周期内的 Pro 权益与剩余额度仍可持续使用至周期结束；到期后历史数据不会删除，超期快照将回归 7 天免费展示规则。' }}</p>
+        <p style="margin:0;">{{ 'Before renewal, use the payment provider’s subscription controls or email support with your order ID. Cancellation keeps your paid access through the period end. At expiry, subscription credits, new desktop sync and publishing pause. Local history, export and report revocation remain available. Free cloud history shows the latest 20 snapshots from the last 7 days.' if lang == 'en' else '自动续费前可在支付渠道管理订阅，或将订单号发送至上方支持邮箱申请取消。取消后权益保留至已付周期结束。到期暂停使用订阅赠额、桌面同步与新发布，仍可查看本地历史、导出和撤销报告。免费云历史仅展示近 7 天内最新 20 批。' }}</p>
       </section>
       <section>
         <h2 style="font-size:18px;color:var(--ink);margin:0 0 6px;">{{ '2. 7-Day Refund Eligibility' if lang == 'en' else '2. 7 天退款政策' }}</h2>
         <p style="margin:0;">
           {% if lang == 'en' %}
-            If you encounter technical issues or are unsatisfied within 7 days of an initial Pro purchase and have consumed fewer than 20 cloud AI credits, email <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a> with your account email and order ID for a full refund.
+            If you encounter technical issues or are unsatisfied within 7 days of an initial Pro purchase and have consumed at most 20 cloud AI credits, email <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a> with your account email and order ID for a full refund.
           {% else %}
             首次开通 Pro 套餐后 7 天内，若出现产品无法正常使用或未达预期，且云端 AI 额度消耗未超过 20 次，可发送账号邮箱与订单号至 <a href="mailto:zhangqilai682@gmail.com">zhangqilai682@gmail.com</a> 申请全额退款。
           {% endif %}

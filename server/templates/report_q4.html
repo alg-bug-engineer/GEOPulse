@@ -1,0 +1,1890 @@
+{% extends "base_public.html" %}
+{% block head_extra %}{% raw %}
+<style>
+@scope (.q4) {
+*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:Inter,Noto Sans SC,-apple-system,BlinkMacSystemFont,sans-serif;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:JetBrains Mono,ui-monospace,SFMono-Regular,Menlo,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.collapse{visibility:collapse}.fixed{position:fixed}.sticky{position:sticky}.top-0{top:0}.top-6{top:1.5rem}.z-40{z-index:40}.col-span-10{grid-column:span 10/span 10}.col-span-2{grid-column:span 2/span 2}.mx-auto{margin-left:auto;margin-right:auto}.mb-1{margin-bottom:.25rem}.mb-2{margin-bottom:.5rem}.mb-3{margin-bottom:.75rem}.mb-4{margin-bottom:1rem}.mb-5{margin-bottom:1.25rem}.mb-6{margin-bottom:1.5rem}.mb-7{margin-bottom:1.75rem}.mb-8{margin-bottom:2rem}.ml-0\.5{margin-left:.125rem}.ml-2{margin-left:.5rem}.mr-1\.5{margin-right:.375rem}.mt-0\.5{margin-top:.125rem}.mt-1{margin-top:.25rem}.mt-1\.5{margin-top:.375rem}.mt-2{margin-top:.5rem}.mt-2\.5{margin-top:.625rem}.mt-3{margin-top:.75rem}.mt-5{margin-top:1.25rem}.mt-8{margin-top:2rem}.block{display:block}.flex{display:flex}.table{display:table}.grid{display:grid}.hidden{display:none}.h-\[3px\]{height:3px}.h-auto{height:auto}.h-full{height:100%}.w-36{width:9rem}.w-full{width:100%}.max-w-3xl{max-width:48rem}.max-w-\[1380px\]{max-width:1380px}.border-collapse{border-collapse:collapse}.transform{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.cursor-pointer{cursor:pointer}.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}.grid-cols-12{grid-template-columns:repeat(12,minmax(0,1fr))}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.flex-wrap{flex-wrap:wrap}.items-start{align-items:flex-start}.items-center{align-items:center}.items-baseline{align-items:baseline}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-2{gap:.5rem}.gap-2\.5{gap:.625rem}.gap-3{gap:.75rem}.gap-4{gap:1rem}.gap-6{gap:1.5rem}.gap-8{gap:2rem}.space-y-0\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.125rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.125rem*var(--tw-space-y-reverse))}.space-y-1\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.375rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.375rem*var(--tw-space-y-reverse))}.space-y-2>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.5rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.5rem*var(--tw-space-y-reverse))}.space-y-3>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.75rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.75rem*var(--tw-space-y-reverse))}.space-y-5>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.25rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.25rem*var(--tw-space-y-reverse))}.space-y-6>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.5rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.5rem*var(--tw-space-y-reverse))}.divide-x>:not([hidden])~:not([hidden]){--tw-divide-x-reverse:0;border-right-width:calc(1px*var(--tw-divide-x-reverse));border-left-width:calc(1px*(1 - var(--tw-divide-x-reverse)))}.divide-y>:not([hidden])~:not([hidden]){--tw-divide-y-reverse:0;border-top-width:calc(1px*(1 - var(--tw-divide-y-reverse)));border-bottom-width:calc(1px*var(--tw-divide-y-reverse))}.divide-ink-200>:not([hidden])~:not([hidden]){--tw-divide-opacity:1;border-color:rgb(216 213 206/var(--tw-divide-opacity,1))}.overflow-x-auto{overflow-x:auto}.scroll-smooth{scroll-behavior:smooth}.whitespace-nowrap{white-space:nowrap}.border{border-width:1px}.border-\[1\.5px\]{border-width:1.5px}.border-b{border-bottom-width:1px}.border-b-2{border-bottom-width:2px}.border-b-\[3px\]{border-bottom-width:3px}.border-t{border-top-width:1px}.border-t-2{border-top-width:2px}.border-dashed{border-style:dashed}.border-ink-100{--tw-border-opacity:1;border-color:rgb(236 234 228/var(--tw-border-opacity,1))}.border-ink-200{--tw-border-opacity:1;border-color:rgb(216 213 206/var(--tw-border-opacity,1))}.border-ink-400{--tw-border-opacity:1;border-color:rgb(138 138 138/var(--tw-border-opacity,1))}.border-ink-950{--tw-border-opacity:1;border-color:rgb(17 17 17/var(--tw-border-opacity,1))}.border-inst-crimson{--tw-border-opacity:1;border-color:rgb(166 38 57/var(--tw-border-opacity,1))}.border-inst-navy{--tw-border-opacity:1;border-color:rgb(15 44 89/var(--tw-border-opacity,1))}.bg-ink-100{--tw-bg-opacity:1;background-color:rgb(236 234 228/var(--tw-bg-opacity,1))}.bg-ink-50{--tw-bg-opacity:1;background-color:rgb(248 247 244/var(--tw-bg-opacity,1))}.bg-ink-700{--tw-bg-opacity:1;background-color:rgb(61 61 61/var(--tw-bg-opacity,1))}.bg-inst-crimson{--tw-bg-opacity:1;background-color:rgb(166 38 57/var(--tw-bg-opacity,1))}.bg-inst-navy{--tw-bg-opacity:1;background-color:rgb(15 44 89/var(--tw-bg-opacity,1))}.bg-inst-pine{--tw-bg-opacity:1;background-color:rgb(27 107 90/var(--tw-bg-opacity,1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1))}.p-3{padding:.75rem}.p-4{padding:1rem}.p-5{padding:1.25rem}.p-7{padding:1.75rem}.px-2{padding-left:.5rem;padding-right:.5rem}.px-2\.5{padding-left:.625rem;padding-right:.625rem}.px-3{padding-left:.75rem;padding-right:.75rem}.px-4{padding-left:1rem;padding-right:1rem}.py-0\.5{padding-top:.125rem;padding-bottom:.125rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.py-2{padding-top:.5rem;padding-bottom:.5rem}.py-2\.5{padding-top:.625rem;padding-bottom:.625rem}.py-3{padding-top:.75rem;padding-bottom:.75rem}.py-3\.5{padding-top:.875rem;padding-bottom:.875rem}.py-4{padding-top:1rem;padding-bottom:1rem}.py-5{padding-top:1.25rem;padding-bottom:1.25rem}.py-6{padding-top:1.5rem;padding-bottom:1.5rem}.pb-1{padding-bottom:.25rem}.pb-2{padding-bottom:.5rem}.pb-3{padding-bottom:.75rem}.pr-4{padding-right:1rem}.pt-1{padding-top:.25rem}.pt-2{padding-top:.5rem}.pt-2\.5{padding-top:.625rem}.pt-3{padding-top:.75rem}.pt-4{padding-top:1rem}.text-left{text-align:left}.font-mono{font-family:JetBrains Mono,ui-monospace,SFMono-Regular,Menlo,monospace}.font-sans{font-family:Inter,Noto Sans SC,-apple-system,BlinkMacSystemFont,sans-serif}.font-serif{font-family:"Source Serif 4","Noto Serif SC",Georgia,serif}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-\[10\.5px\]{font-size:10.5px}.text-\[10px\]{font-size:10px}.text-\[11\.5px\]{font-size:11.5px}.text-\[11px\]{font-size:11px}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-xs{font-size:.75rem;line-height:1rem}.font-bold{font-weight:700}.font-medium{font-weight:500}.font-normal{font-weight:400}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-\[1\.22\]{line-height:1.22}.leading-relaxed{line-height:1.625}.leading-snug{line-height:1.375}.tracking-\[0\.12em\]{letter-spacing:.12em}.tracking-\[0\.14em\]{letter-spacing:.14em}.tracking-\[0\.16em\]{letter-spacing:.16em}.tracking-tight{letter-spacing:-.025em}.tracking-wide{letter-spacing:.025em}.tracking-wider{letter-spacing:.05em}.text-ink-400{--tw-text-opacity:1;color:rgb(138 138 138/var(--tw-text-opacity,1))}.text-ink-500{--tw-text-opacity:1;color:rgb(102 102 102/var(--tw-text-opacity,1))}.text-ink-700{--tw-text-opacity:1;color:rgb(61 61 61/var(--tw-text-opacity,1))}.text-ink-900{--tw-text-opacity:1;color:rgb(29 29 29/var(--tw-text-opacity,1))}.text-ink-950{--tw-text-opacity:1;color:rgb(17 17 17/var(--tw-text-opacity,1))}.text-inst-crimson{--tw-text-opacity:1;color:rgb(166 38 57/var(--tw-text-opacity,1))}.text-inst-navy{--tw-text-opacity:1;color:rgb(15 44 89/var(--tw-text-opacity,1))}.text-inst-pine{--tw-text-opacity:1;color:rgb(27 107 90/var(--tw-text-opacity,1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.antialiased{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}.accent-\[\#0F2C59\]{accent-color:#0f2c59}.opacity-75{opacity:.75}.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.transition{transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(.4,0,.2,1)}.duration-150,.transition-all{transition-duration:.15s}.selection\:bg-inst-navy ::-moz-selection{--tw-bg-opacity:1;background-color:rgb(15 44 89/var(--tw-bg-opacity,1))}.selection\:bg-inst-navy ::selection{--tw-bg-opacity:1;background-color:rgb(15 44 89/var(--tw-bg-opacity,1))}.selection\:text-white ::-moz-selection{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.selection\:text-white ::selection{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.selection\:bg-inst-navy::-moz-selection{--tw-bg-opacity:1;background-color:rgb(15 44 89/var(--tw-bg-opacity,1))}.selection\:bg-inst-navy::selection{--tw-bg-opacity:1;background-color:rgb(15 44 89/var(--tw-bg-opacity,1))}.selection\:text-white::-moz-selection{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.selection\:text-white::selection{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.hover\:bg-ink-50:hover{--tw-bg-opacity:1;background-color:rgb(248 247 244/var(--tw-bg-opacity,1))}.hover\:bg-ink-950:hover{--tw-bg-opacity:1;background-color:rgb(17 17 17/var(--tw-bg-opacity,1))}.focus\:border-inst-navy:focus{--tw-border-opacity:1;border-color:rgb(15 44 89/var(--tw-border-opacity,1))}.focus\:outline-none:focus{outline:2px solid transparent;outline-offset:2px}@media (min-width:640px){.sm\:col-span-1{grid-column:span 1/span 1}.sm\:col-span-11{grid-column:span 11/span 11}.sm\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.sm\:p-11{padding:2.75rem}.sm\:p-12{padding:3rem}.sm\:px-6{padding-left:1.5rem;padding-right:1.5rem}.sm\:text-4xl{font-size:2.25rem;line-height:2.5rem}.sm\:text-\[13\.5px\]{font-size:13.5px}.sm\:text-\[13px\]{font-size:13px}.sm\:text-\[15px\]{font-size:15px}.sm\:text-\[26px\]{font-size:26px}.sm\:text-base{font-size:1rem;line-height:1.5rem}.sm\:text-sm{font-size:.875rem;line-height:1.25rem}}@media (min-width:768px){.md\:col-span-3{grid-column:span 3/span 3}.md\:col-span-4{grid-column:span 4/span 4}.md\:col-span-5{grid-column:span 5/span 5}.md\:grid-cols-12{grid-template-columns:repeat(12,minmax(0,1fr))}.md\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.md\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.md\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}.md\:divide-x>:not([hidden])~:not([hidden]){--tw-divide-x-reverse:0;border-right-width:calc(1px*var(--tw-divide-x-reverse));border-left-width:calc(1px*(1 - var(--tw-divide-x-reverse)))}.md\:divide-y-0>:not([hidden])~:not([hidden]){--tw-divide-y-reverse:0;border-top-width:calc(0px*(1 - var(--tw-divide-y-reverse)));border-bottom-width:calc(0px*var(--tw-divide-y-reverse))}.md\:border-l{border-left-width:1px}.md\:border-ink-200{--tw-border-opacity:1;border-color:rgb(216 213 206/var(--tw-border-opacity,1))}.md\:px-5{padding-left:1.25rem;padding-right:1.25rem}.md\:pl-4{padding-left:1rem}.md\:pl-5{padding-left:1.25rem}.md\:pl-6{padding-left:1.5rem}.md\:pr-5{padding-right:1.25rem}}@media (min-width:1024px){.lg\:col-span-3{grid-column:span 3/span 3}.lg\:col-span-5{grid-column:span 5/span 5}.lg\:col-span-7{grid-column:span 7/span 7}.lg\:col-span-9{grid-column:span 9/span 9}.lg\:block{display:block}.lg\:hidden{display:none}.lg\:grid-cols-12{grid-template-columns:repeat(12,minmax(0,1fr))}.lg\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.lg\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}.lg\:grid-cols-6{grid-template-columns:repeat(6,minmax(0,1fr))}.lg\:divide-x>:not([hidden])~:not([hidden]){--tw-divide-x-reverse:0;border-right-width:calc(1px*var(--tw-divide-x-reverse));border-left-width:calc(1px*(1 - var(--tw-divide-x-reverse)))}.lg\:divide-y-0>:not([hidden])~:not([hidden]){--tw-divide-y-reverse:0;border-top-width:calc(0px*(1 - var(--tw-divide-y-reverse)));border-bottom-width:calc(0px*var(--tw-divide-y-reverse))}.lg\:px-4{padding-left:1rem;padding-right:1rem}.lg\:py-8{padding-top:2rem;padding-bottom:2rem}.lg\:pl-4{padding-left:1rem}.lg\:text-\[42px\]{font-size:42px}}
+}
+
+    .q4 {
+      --ink-black: #111111;
+      --inst-navy: #0F2C59;
+      --inst-crimson: #A62639;
+      --rule-light: #D8D5CE;
+    }
+
+    .q4 {
+      background-color: #F4F3EF;
+      color: #1D1D1D;
+      font-family: "Inter", "Noto Sans SC", -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.65;
+    }
+
+    /* 出版级页面纸张容器：无圆角、无浮夸阴影、纯靠细线秩序 */
+    .sheet {
+      background: #FFFFFF;
+      border: 1px solid #D8D5CE;
+      scroll-margin-top: 28px;
+    }
+
+    /* 金融与学术三线表（Booktabs 规范：无竖线、粗顶线、细表头线、粗底线） */
+    .booktabs {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    .booktabs thead tr {
+      border-top: 2px solid #111111;
+      border-bottom: 1px solid #111111;
+      background-color: #FAF9F6;
+    }
+    .booktabs th {
+      font-weight: 600;
+      color: #111111;
+      text-align: left;
+      padding: 9px 10px;
+      font-size: 12px;
+      letter-spacing: 0.01em;
+    }
+    .booktabs td {
+      padding: 8.5px 10px;
+      font-size: 12.5px;
+      color: #2B2B2B;
+      border-bottom: 1px solid #E8E6E0;
+      vertical-align: top;
+    }
+    .booktabs tbody tr:last-child td {
+      border-bottom: 2px solid #111111;
+    }
+    .booktabs tbody tr:hover {
+      background-color: #FAF9F6;
+    }
+    .num {
+      text-align: right !important;
+      font-family: "JetBrains Mono", monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 研报核心结论导语条（极克制细线） */
+    .thesis-box {
+      border-left: 3px solid #0F2C59;
+      padding: 10px 16px;
+      background-color: #F8F7F4;
+    }
+
+    /* 左侧目录激活态 */
+    .toc-link {
+      border-left: 2px solid transparent;
+      transition: all 0.15s ease;
+    }
+    .toc-link:hover {
+      color: #0F2C59;
+      background-color: #F4F3EF;
+    }
+    .toc-link.active {
+      border-left-color: #0F2C59;
+      color: #0F2C59;
+      font-weight: 600;
+      background-color: #F4F3EF;
+    }
+
+    /* 架构节点点击态 */
+    .bp-node {
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .bp-node:hover {
+      background-color: #F0F4F8;
+    }
+    .bp-node.active {
+      background-color: #EBF2F8;
+      border-color: #0F2C59 !important;
+      box-shadow: inset 0 0 0 1px #0F2C59;
+    }
+
+    /* 轻量级数据 Tooltip */
+    #chartTooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 100;
+      background: #111111;
+      color: #FFFFFF;
+      padding: 7px 10px;
+      font-size: 11.5px;
+      line-height: 1.45;
+      border: 1px solid #333333;
+      max-width: 260px;
+      opacity: 0;
+      transition: opacity 0.1s ease;
+    }
+
+    /* 严格打印与 PDF 导出规范 */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 14mm 12mm;
+      }
+      .q4 {
+        background: #FFFFFF !important;
+        color: #111111 !important;
+        font-size: 10.5pt;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .layout-grid {
+        display: block !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+      }
+      .sheet {
+        border: none !important;
+        margin: 0 0 18px 0 !important;
+        padding: 0 !important;
+        page-break-after: always;
+        break-after: page;
+      }
+      .sheet:last-of-type {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .avoid-break {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
+  
+.q4 .sheet {scroll-margin-top:130px}
+.q4 .sticky.top-0 {top:64px}
+@media screen and (min-width:1024px){.q4 aside.hidden {display:block!important}}
+.q4 aside.sticky {top:80px; max-height:calc(100vh - 90px);overflow:auto}
+@media screen {.q4 {padding-top:64px}}
+@media print {.site-header,.site-footer {display:none!important}}
+</style>
+{% endraw %}{% endblock %}
+{% block content %}
+<div class="q4">
+{% raw %}
+
+  <!-- 全局悬浮数据读数器 -->
+  <div id="chartTooltip" role="tooltip"></div>
+
+  <!-- 移动端精简顶栏 -->
+  <div class="no-print lg:hidden sticky top-0 z-40 bg-white border-b border-ink-200 px-4 py-2.5 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <span class="font-serif font-bold text-sm text-ink-950 tracking-tight"><a href="https://brandcitelab.com/" title="返回 BrandCiteLab 官网">BrandCiteLab Research</a></span>
+      <span class="text-[11px] font-mono text-ink-500">2026 Q4</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <select id="mobileNav" aria-label="章节跳转" class="text-xs border border-ink-200 bg-ink-50 px-2 py-1 text-ink-900">
+        <option value="#p01">P01 封面与摘要</option>
+        <option value="#p02">P02 研究边界与研判</option>
+        <option value="#p03">P03 目录与口径界定</option>
+        <option value="#p04">P04 宏观与零点击剪刀差</option>
+        <option value="#p05">P05 端到端信号流架构</option>
+        <option value="#p06">P06 5% 改造与协议证伪</option>
+        <option value="#p07">P07 跨引擎分化与多口径</option>
+        <option value="#p08">P08 七大垂直行业基准</option>
+        <option value="#p09">P09 四象限与真伪鉴伪</option>
+        <option value="#p10">P10 爬虫博弈与脆弱性</option>
+        <option value="#p11">P11 2027 拐点与验收清单</option>
+        <option value="#p12">P12 方法论与信源矩阵</option>
+      </select>
+      <button onclick="window.print()" class="text-xs font-medium px-2.5 py-1 bg-inst-navy text-white">PDF</button>
+    </div>
+  </div>
+
+  <!-- 主布局：左侧出版目录边栏 + 右侧研报纸张流 -->
+  <div class="layout-grid max-w-[1380px] mx-auto px-3 sm:px-6 py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+    <!-- ==================== 左侧固定目录边栏（桌面端） ==================== -->
+    <aside class="no-print hidden lg:block lg:col-span-3 sticky top-6 bg-white border border-ink-200 p-5">
+      <div class="border-b-2 border-ink-950 pb-3 mb-4">
+        <div class="text-[10px] font-mono uppercase tracking-[0.14em] text-inst-navy font-semibold">Global Technology &amp; Search Research</div>
+        <div class="font-serif font-bold text-base text-ink-950 mt-0.5"><a href="https://brandcitelab.com/" title="返回 BrandCiteLab 官网">BrandCiteLab Research</a></div>
+        <div class="text-[11px] text-ink-500 mt-0.5 font-mono">Doc ID: BCL-2026-Q4-GEO</div>
+      </div>
+
+      <!-- 阅读进度 -->
+      <div class="mb-4">
+        <div class="flex justify-between text-[11px] font-mono text-ink-500 mb-1">
+          <span>READING PROGRESS</span>
+          <span id="progressText">0%</span>
+        </div>
+        <div class="w-full h-[3px] bg-ink-100">
+          <div id="readProgress" class="h-full bg-inst-navy transition-all duration-150" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- 12 模块索引 -->
+      <nav aria-label="研报目录" class="space-y-0.5 text-xs">
+        <a href="#p01" data-toc="p01" class="toc-link active block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P01</span>封面与核心锚点摘要</a>
+        <a href="#p02" data-toc="p02" class="toc-link block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P02</span>研究边界与四大研判</a>
+        <a href="#p03" data-toc="p03" class="toc-link block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P03</span>术语定义与统计口径</a>
+        <div class="pt-2 pb-1 px-2.5 text-[10px] font-mono uppercase tracking-wider text-ink-400">Core Analysis · P04–P11</div>
+        <a href="#p04" data-toc="p04" class="toc-link block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P04</span>宏观迁徙与零点击剪刀差</a>
+        <a href="#p05" data-toc="p05" class="toc-link block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P05</span>端到端信号流与干预节点</a>
+        <a href="#p06" data-toc="p06" class="toc-link block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P06</span>四代演进与 5% 改造实证</a>
+        <a href="#p07" data-toc="p07" class="toc-link block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P07</span>跨引擎分化与多口径穿透</a>
+        <a href="#p08" data-toc="p08" class="toc-link block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P08</span>七大垂直行业引用基准</a>
+        <a href="#p09" data-toc="p09" class="toc-link block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P09</span>工具四象限与真伪鉴伪</a>
+        <a href="#p10" data-toc="p10" class="toc-link block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P10</span>爬虫博弈与系统脆弱性</a>
+        <a href="#p11" data-toc="p11" class="toc-link block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P11</span>2027 拐点与 RFP 验收清单</a>
+        <div class="pt-2 pb-1 px-2.5 text-[10px] font-mono uppercase tracking-wider text-ink-400">Governance · P12</div>
+        <a href="#p12" data-toc="p12" class="toc-link block py-1.5 px-2.5 text-ink-700"><span class="font-mono text-ink-400 mr-1.5">P12</span>方法论、信源矩阵与声明</a>
+      </nav>
+
+      <div class="mt-5 pt-4 border-t border-ink-200">
+        <button onclick="window.print()" class="w-full py-2 px-3 bg-inst-navy hover:bg-ink-950 text-white text-xs font-medium tracking-wide transition cursor-pointer flex items-center justify-center gap-2">
+          <span>打印 / 导出机构存档 PDF</span>
+          <span class="font-mono text-[10px] opacity-75">⌘P</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ==================== 右侧研报纸张主内容区（12 页） ==================== -->
+    <main class="lg:col-span-9 space-y-6">
+
+      <!-- ================================================================ -->
+      <!-- P01：封面与核心 KPI 摘要（Goldman / McKinsey 出版级封面） -->
+      <!-- ================================================================ -->
+      <section id="p01" class="sheet p-7 sm:p-12">
+        <!-- 刊头跑马线 -->
+        <div class="flex flex-wrap items-baseline justify-between gap-2 border-b-[3px] border-ink-950 pb-3 mb-8">
+          <div>
+            <span class="font-serif font-bold text-lg tracking-tight text-ink-950">BrandCiteLab</span>
+            <span class="text-xs font-mono uppercase tracking-[0.16em] text-inst-navy ml-2 font-semibold">Global Search &amp; AI Citation Research</span>
+          </div>
+          <div class="text-xs font-mono text-ink-500">2026 年 12 月 ｜ 第 4 季度基准报告 ｜ P01 / P12</div>
+        </div>
+
+        <!-- 报告分类标签与大号衬线主标题 -->
+        <div class="mb-8">
+          <div class="text-xs font-mono uppercase tracking-[0.12em] text-inst-crimson font-semibold mb-3">
+            INDUSTRY BENCHMARK &amp; TECHNICAL ARCHITECTURE REPORT
+          </div>
+          <h1 class="font-serif text-3xl sm:text-4xl lg:text-[42px] font-bold text-ink-950 leading-[1.22] tracking-tight mb-5">
+            极窄槽位与信源重构：<br />
+            2026 Q4 跨行业 AI 搜索品牌引用基准与工程架构研报
+          </h1>
+          <p class="text-sm sm:text-base text-ink-700 max-w-3xl leading-relaxed">
+            基于 2025 年 6 月至 2026 年 12 月全球与中国双生态第三方实证监测数据，深度拆解混合检索重排机制、跨平台低于 26% 的引用域名重合度、73% 企业官网的隐形爬虫阻断，以及面向 2027 年的可审计白帽 GEO 技术验收体系。
+          </p>
+        </div>
+
+        <!-- 出版级元数据栏（左右两栏细线排版） -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-6 border-t border-b border-ink-200 py-5 mb-8 text-xs">
+          <div class="md:col-span-4 space-y-1.5">
+            <div class="text-ink-400 font-mono uppercase">发布团队 / Analysts</div>
+            <div class="font-semibold text-ink-950">BrandCiteLab Research Lab</div>
+            <div class="text-ink-500">搜索架构与数字增长研究组</div>
+          </div>
+          <div class="md:col-span-5 space-y-1.5">
+            <div class="text-ink-400 font-mono uppercase">监测覆盖引擎 / Coverage</div>
+            <div class="text-ink-900 leading-relaxed">
+              <strong>国际：</strong>ChatGPT Search, Google AIO &amp; AI Mode, Perplexity, Claude, Gemini<br />
+              <strong>中国：</strong>豆包, 千问, DeepSeek, 腾讯元宝, Kimi
+            </div>
+          </div>
+          <div class="md:col-span-3 space-y-1.5">
+            <div class="text-ink-400 font-mono uppercase">研究时间窗口 / Window</div>
+            <div class="font-mono text-ink-950 font-semibold">2025.06 — 2026.12</div>
+            <div class="text-ink-500">实证截面：2026 Q4</div>
+          </div>
+        </div>
+
+        <!-- 核心量化锚点摘要（机构横排数据条，取代塑料感卡片） -->
+        <div>
+          <div class="text-[11px] font-mono uppercase tracking-wider text-ink-500 mb-3">
+            Exhibit 0 · 贯穿全篇的四项核心量化锚点（Key Quantitative Anchors）
+          </div>
+          <div class="grid grid-cols-2 lg:grid-cols-4 border-t-2 border-b-2 border-ink-950 divide-y lg:divide-y-0 lg:divide-x divide-ink-200">
+            <div class="py-4 pr-4">
+              <div class="text-xs text-ink-500">全球生成式 AI 月均访问量</div>
+              <div class="font-serif text-3xl font-bold text-ink-950 mt-1">95.0<span class="text-base font-sans font-normal ml-0.5">亿次</span></div>
+              <div class="text-xs font-mono text-inst-pine font-semibold mt-1">+70.0% YoY</div>
+              <div class="text-[11px] text-ink-400 mt-1">Similarweb (2026.07)</div>
+            </div>
+            <div class="py-4 lg:px-4">
+              <div class="text-xs text-ink-500">全球 AI 外链引荐访问量</div>
+              <div class="font-serif text-3xl font-bold text-ink-950 mt-1">7.71<span class="text-base font-sans font-normal ml-0.5">亿/月</span></div>
+              <div class="text-xs font-mono text-inst-pine font-semibold mt-1">+117.4% YoY</div>
+              <div class="text-[11px] text-ink-400 mt-1">Similarweb (2026.09)</div>
+            </div>
+            <div class="py-4 pr-4 lg:px-4">
+              <div class="text-xs text-ink-500">中国 AI 原生 App 月活</div>
+              <div class="font-serif text-3xl font-bold text-ink-950 mt-1">5.46<span class="text-base font-sans font-normal ml-0.5">亿</span></div>
+              <div class="text-xs font-mono text-inst-pine font-semibold mt-1">+82.1% YoY</div>
+              <div class="text-[11px] text-ink-400 mt-1">QuestMobile (2026 Q3)</div>
+            </div>
+            <div class="py-4 lg:pl-4">
+              <div class="text-xs text-ink-500">高客单 AI Mode 首位转化</div>
+              <div class="font-serif text-3xl font-bold text-inst-crimson mt-1">74.0<span class="text-base font-sans font-normal ml-0.5">%</span></div>
+              <div class="text-xs font-mono text-ink-700 mt-1">最终采购 Top-1 推荐</div>
+              <div class="text-[11px] text-ink-400 mt-1">Growth Memo (2026.04)</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- P02：研究边界与核心研判剧透 -->
+      <!-- ================================================================ -->
+      <section id="p02" class="sheet p-7 sm:p-11">
+        <div class="flex items-center justify-between border-b border-ink-200 pb-2 mb-6 text-[11px] font-mono text-ink-500">
+          <span>BRANDCITELAB RESEARCH ｜ 2026 Q4 AI CITATION BENCHMARK</span>
+          <span>P02 / EXECUTIVE SUMMARY</span>
+        </div>
+
+        <h2 class="font-serif text-2xl sm:text-[26px] font-bold text-ink-950 leading-snug mb-6">
+          研究边界锁定与四大核心研判：穿透 AI 搜索流量增长背后的归因盲区与工程断层
+        </h2>
+
+        <!-- 三栏研究边界锁定 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 border-t border-b border-ink-200 py-5 mb-8 text-xs sm:text-[13px]">
+          <div>
+            <div class="font-mono text-[11px] uppercase tracking-wider text-inst-navy font-semibold mb-2">01 · 研究背景（Context）</div>
+            <p class="text-ink-700 leading-relaxed">
+              2026 年生成式搜索跨越早期尝鲜临界点，传统自然点击率在 AI 摘要挤压下由 15% 跌至 8%。正如专著《这就是GEO：在AI流量红利中抢占先机》所警示的，企业若仅将 GEO 视为一次性“技术补丁”或只优化“能被搜索的内容”而忽略“能被引用的结构”，叠加 WAF 误杀爬虫与模型漂移，将迅速陷入归因失明与流量失血。
+            </p>
+          </div>
+          <div class="md:border-l md:border-ink-200 md:pl-6">
+            <div class="font-mono text-[11px] uppercase tracking-wider text-inst-navy font-semibold mb-2">02 · 研究目标（Objective）</div>
+            <p class="text-ink-700 leading-relaxed">
+              汇总全球与中国双生态可核验实证数据，建立跨行业量化基准线；从 RAG 检索重排与爬虫协议层拆解技术黑盒，证伪伪 GEO 协议噱头，向投资机构与企业技术采购层提供可直接写入合同（RFP）的验收红线。
+            </p>
+          </div>
+          <div class="md:border-l md:border-ink-200 md:pl-6">
+            <div class="font-mono text-[11px] uppercase tracking-wider text-inst-navy font-semibold mb-2">03 · 关键研究问题（Q1–Q4）</div>
+            <ul class="space-y-1.5 text-ink-700">
+              <li><strong class="text-ink-950">Q1：</strong>为何跨引擎引用域名重合率跌破 26%？</li>
+              <li><strong class="text-ink-950">Q2：</strong>重排截断如何决定 1–3 个极窄引用槽位？</li>
+              <li><strong class="text-ink-950">Q3：</strong>行业间超过 5 倍引用率落差的根因是什么？</li>
+              <li><strong class="text-ink-950">Q4：</strong>如何在阻断训练抓取的同时修复 73% 抓取障碍？</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 01-04 核心结论列表（编辑部排版，无浮夸卡片） -->
+        <div class="text-[11px] font-mono uppercase tracking-wider text-ink-500 mb-4">Core Findings · 四项核心结构性研判</div>
+        <div class="divide-y divide-ink-200 border-t border-b border-ink-950">
+          <div class="py-4 grid grid-cols-12 gap-4 items-baseline">
+            <div class="col-span-2 sm:col-span-1 font-serif text-xl font-bold text-inst-navy">01</div>
+            <div class="col-span-10 sm:col-span-11">
+              <h3 class="font-bold text-sm sm:text-[15px] text-ink-950 mb-1">入口多极化与引荐高度集中并存，60% 商业转化沉淀为“首页暗流量”</h3>
+              <p class="text-xs sm:text-[13px] text-ink-700 leading-relaxed">
+                ChatGPT 全球 AI 网页访问份额已由 76% 稀释至 53%，却仍主导 80.47% 的外链引荐浏览量。更为隐蔽的是，60% 的 ChatGPT 引荐访问直接落地品牌官网首页而非文章内页，导致依赖单页 UTM 的传统归因模型系统性低估 AI 获客价值。
+              </p>
+            </div>
+          </div>
+          <div class="py-4 grid grid-cols-12 gap-4 items-baseline">
+            <div class="col-span-2 sm:col-span-1 font-serif text-xl font-bold text-inst-navy">02</div>
+            <div class="col-span-10 sm:col-span-11">
+              <h3 class="font-bold text-sm sm:text-[15px] text-ink-950 mb-1">泛社区信源权重在 2026 H2 断崖回落，一手结构化品牌官网反超中介媒体</h3>
+              <p class="text-xs sm:text-[13px] text-ink-700 leading-relaxed">
+                2026 年 3 月至 9 月，ChatGPT 对 Reddit 的引用频率从 1/5 骤降至 1/43，Wikipedia 从 1/7 降至 1/35。同期 B2B 非品牌查询中，ChatGPT 对企业官网（+3.0pp）与竞品对比页（+11.1pp）的引用显著高于传统 Google 搜索。
+              </p>
+            </div>
+          </div>
+          <div class="py-4 grid grid-cols-12 gap-4 items-baseline">
+            <div class="col-span-2 sm:col-span-1 font-serif text-xl font-bold text-inst-navy">03</div>
+            <div class="col-span-10 sm:col-span-11">
+              <h3 class="font-bold text-sm sm:text-[15px] text-ink-950 mb-1">5% 外科手术式事实改造完胜大面积重写，llms.txt 与盲目堆砌 Schema 已被证伪</h3>
+              <p class="text-xs sm:text-[13px] text-ink-700 leading-relaxed">
+                AgentGEO（2026.12）实证显示，大水漫灌式模板重写在半数品类中引发引用倒退，而精准升级 5% 核心事实与清洗高噪音 HTML 可将引用率从 38.1% 推升至 67.2%；相反，97% 已部署的 <code class="font-mono text-xs">/llms.txt</code> 整月抓取为零。
+              </p>
+            </div>
+          </div>
+          <div class="py-4 grid grid-cols-12 gap-4 items-baseline">
+            <div class="col-span-2 sm:col-span-1 font-serif text-xl font-bold text-inst-crimson">04</div>
+            <div class="col-span-10 sm:col-span-11">
+              <h3 class="font-bold text-sm sm:text-[15px] text-ink-950 mb-1">73% 站点存在技术阻断，“训练与搜索分流”叠加源站遥测成为基础设施刚需</h3>
+              <p class="text-xs sm:text-[13px] text-ink-700 leading-relaxed">
+                89.4% 的 AI 爬虫仅用于模型训练，但 Cloudflare 2026 年新政后的默认 WAF 规则正在大面积静默误杀实时搜索爬虫（<code class="font-mono text-xs">OAI-SearchBot</code> / <code class="font-mono text-xs">PerplexityBot</code>）。缺乏源站 HTTP 状态码遥测的站点正持续失血。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- P03：术语定义与多口径统计边界界定 -->
+      <!-- ================================================================ -->
+      <section id="p03" class="sheet p-7 sm:p-11">
+        <div class="flex items-center justify-between border-b border-ink-200 pb-2 mb-6 text-[11px] font-mono text-ink-500">
+          <span>BRANDCITELAB RESEARCH ｜ 2026 Q4 AI CITATION BENCHMARK</span>
+          <span>P03 / GLOSSARY &amp; CALIBRATION</span>
+        </div>
+
+        <h2 class="font-serif text-2xl sm:text-[26px] font-bold text-ink-950 leading-snug mb-6">
+          核心工程术语界定、指标统计口径与多信源校准边界
+        </h2>
+
+        <div class="thesis-box mb-6">
+          <p class="text-xs sm:text-[13.5px] font-semibold text-ink-950">
+            口径声明：本报告严格区分“无出处口头提及”与“可验证 URL 引用”，并对不同研究机构因样本分母不同产生的流量占比分歧采取同框并列呈现，严禁强行取平均值。
+          </p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="booktabs">
+            <thead>
+              <tr>
+                <th style="width: 24%;">术语 / 统计指标</th>
+                <th style="width: 22%;">协议 / 口径标识</th>
+                <th style="width: 54%;">本报告采用的严格工程定义与统计边界</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-semibold text-ink-950">可验证引用<br /><span class="text-[11px] font-normal text-ink-500">Verifiable Citation</span></td>
+                <td class="font-mono text-[11.5px] text-inst-navy">URL / SSE Grounding</td>
+                <td>AI 回答中附带可点击出站 URL 或在底层 SSE 响应流中返回的溯源文档链接；严格剥离无外部出处的纯文本品牌提及（Brand Mention）。</td>
+              </tr>
+              <tr>
+                <td class="font-semibold text-ink-950">RAG 接地截断<br /><span class="text-[11px] font-normal text-ink-500">Rerank Truncation</span></td>
+                <td class="font-mono text-[11.5px] text-inst-navy">Top-K (K=1–3)</td>
+                <td>混合召回后经 Cross-Encoder 重排，最终被压缩进大模型生成上下文并分配显式引用槽位的极窄过滤窗口。</td>
+              </tr>
+              <tr>
+                <td class="font-semibold text-ink-950">SSE 流式拦截<br /><span class="text-[11px] font-normal text-ink-500">Stream Interception</span></td>
+                <td class="font-mono text-[11.5px] text-inst-navy">text/event-stream</td>
+                <td>在真实浏览器会话协议层解析服务器推送流，记录可识别的参考域名与检索词（Query Fan-out），检索结果与回答实际引用分开统计。</td>
+              </tr>
+              <tr>
+                <td class="font-semibold text-ink-950">抓取-引荐比<br /><span class="text-[11px] font-normal text-ink-500">Crawl-to-Refer Ratio</span></td>
+                <td class="font-mono text-[11.5px] text-inst-navy">Pages : 1 Click</td>
+                <td>AI 平台每向出版商回流 1 次真实人类访问所消耗的爬虫页面抓取次数（如 ClaudeBot 20,583:1 vs OpenAI 1,255:1）。</td>
+              </tr>
+              <tr>
+                <td class="font-semibold text-ink-950">Content Signals</td>
+                <td class="font-mono text-[11.5px] text-inst-navy">robots.txt Extension</td>
+                <td>Cloudflare 2026 年推广的机器可读授权扩展指令，用于在 <code class="font-mono text-xs">robots.txt</code> 中独立声明 <code class="font-mono text-xs">search</code>、<code class="font-mono text-xs">ai-input</code> 与 <code class="font-mono text-xs">ai-train</code> 权限。</td>
+              </tr>
+              <tr>
+                <td class="font-semibold text-ink-950">暗流量溢出<br /><span class="text-[11px] font-normal text-ink-500">Homepage Dark Funnel</span></td>
+                <td class="font-mono text-[11.5px] text-inst-navy">Direct / Branded Lift</td>
+                <td>用户在 AI 对话获知品牌后直接访问官网首页（占 ChatGPT 引荐 60%）或转而搜索品牌词，导致常规 Referrer 统计出现系统性漏算。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- P04 (透镜 A)：宏观驱动与供需结构迁徙 -->
+      <!-- ================================================================ -->
+      <section id="p04" class="sheet p-7 sm:p-11">
+        <div class="flex items-center justify-between border-b border-ink-200 pb-2 mb-6 text-[11px] font-mono text-ink-500">
+          <span>LENS A · MACRO &amp; DEMAND STRUCTURE</span>
+          <span>P04 / MARKET MIGRATION</span>
+        </div>
+
+        <h2 class="font-serif text-2xl sm:text-[26px] font-bold text-ink-950 leading-snug mb-5">
+          入口碎片化与零点击剪刀差：95 亿月活下传统自然点击腰斩至 8%，中国原生 App 达 5.46 亿 MAU
+        </h2>
+
+        <div class="thesis-box mb-7">
+          <p class="text-xs sm:text-[13.5px] font-semibold text-ink-950">
+            核心判断：传统搜索“10 条蓝链”的流量分配机制已发生结构性萎缩——AI 摘要使自然结果点击率从 15.0% 降至 8.0%，而获得 AI 引荐流量的网站比例在 20 个月内从 39.7% 跃升至 79.2%，竞争焦点全面收缩至对话窗内的 Top-1 推荐位。
+          </p>
+        </div>
+
+        <!-- Exhibit 1 & Exhibit 2 双精密矢量图 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+          <!-- Exhibit 1: 精密分组柱状图（带坐标轴与网格线） -->
+          <div class="avoid-break">
+            <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+              <div class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 1 · Zero-Click Compression</div>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">AI 摘要触发后自然点击率腰斩（-46.7%），摘要内链点击仅 ~1%</h3>
+              <p class="text-[11px] text-ink-500">单位：%（基于 68,879 次真实 Google 搜索行为日志样本）</p>
+            </div>
+
+            <svg viewBox="0 0 440 230" class="w-full h-auto mt-2">
+              <!-- Y 轴网格线 (0%, 5%, 10%, 15%, 20%) -->
+              <g stroke="#E5E2DC" stroke-width="1" stroke-dasharray="3 3">
+                <line x1="48" y1="30" x2="420" y2="30" />
+                <line x1="48" y1="70" x2="420" y2="70" />
+                <line x1="48" y1="110" x2="420" y2="110" />
+                <line x1="48" y1="150" x2="420" y2="150" />
+              </g>
+              <!-- 基线 (0%) -->
+              <line x1="48" y1="190" x2="420" y2="190" stroke="#111111" stroke-width="1.2" />
+              <!-- Y 轴刻度文字 -->
+              <g font-family="JetBrains Mono, monospace" font-size="10" fill="#666666" text-anchor="end">
+                <text x="42" y="34">20%</text>
+                <text x="42" y="74">15%</text>
+                <text x="42" y="114">10%</text>
+                <text x="42" y="154">5%</text>
+                <text x="42" y="194">0%</text>
+              </g>
+
+              <!-- 柱 1: 15.0% (y=70, h=120) -->
+              <rect x="82" y="70" width="66" height="120" fill="#0F2C59" class="chart-hover"
+                data-tip="无 AI 摘要自然结果点击率：15.0%（对照组基准，Pew Research 2025.07 发布 / 2025.03 样本）" />
+              <text x="115" y="62" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#111111">15.0%</text>
+              <text x="115" y="207" text-anchor="middle" font-size="10.5" fill="#2B2B2B">无 AI 摘要</text>
+              <text x="115" y="220" text-anchor="middle" font-size="9.5" fill="#666666">自然结果点击率</text>
+
+              <!-- 柱 2: 8.0% (y=126, h=64) -->
+              <rect x="200" y="126" width="66" height="64" fill="#A62639" class="chart-hover"
+                data-tip="出现 AI 摘要时自然结果点击率：8.0%（较对照组骤降 46.7%）" />
+              <text x="233" y="118" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#A62639">8.0%</text>
+              <text x="233" y="207" text-anchor="middle" font-size="10.5" fill="#2B2B2B">出现 AI 摘要</text>
+              <text x="233" y="220" text-anchor="middle" font-size="9.5" fill="#666666">自然结果点击率</text>
+
+              <!-- 跌幅注释引线 -->
+              <path d="M152 74 L196 122" stroke="#A62639" stroke-width="1" stroke-dasharray="2 2" fill="none" />
+              <text x="180" y="92" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600" fill="#A62639">-46.7%</text>
+
+              <!-- 柱 3: 1.0% (y=182, h=8) -->
+              <rect x="318" y="182" width="66" height="8" fill="#8A9BA8" class="chart-hover"
+                data-tip="AI 摘要内部引用来源链接的直接点击率：约 1.0%（强零点击特征）" />
+              <text x="351" y="174" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#595959">~1.0%</text>
+              <text x="351" y="207" text-anchor="middle" font-size="10.5" fill="#2B2B2B">AI 摘要内部</text>
+              <text x="351" y="220" text-anchor="middle" font-size="9.5" fill="#666666">来源链接点击率</text>
+            </svg>
+            <div class="text-[11px] text-ink-400 border-t border-ink-100 pt-2 mt-2">
+              Source: Pew Research Center (Jul 2025, Mar 2025 sample; widely re-cited Jun 2026), n = 68,879 Google searches.
+            </div>
+          </div>
+
+          <!-- Exhibit 2: 结构性背离比例堆叠图 -->
+          <div class="avoid-break">
+            <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+              <div class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 2 · Share Divergence</div>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">结构性背离：ChatGPT 访问份额稀释至 53%，却掌控 80.5% 外链引荐</h3>
+              <p class="text-[11px] text-ink-500">单位：%｜对比全球 AI 网页访问份额（2026.05）与 AI 外链引荐份额（2026.09）</p>
+            </div>
+
+            <svg viewBox="0 0 440 230" class="w-full h-auto mt-2">
+              <!-- 顶部图例 -->
+              <g font-size="10" fill="#2B2B2B">
+                <rect x="12" y="12" width="10" height="10" fill="#0F2C59" /><text x="27" y="21">ChatGPT</text>
+                <rect x="92" y="12" width="10" height="10" fill="#3B6998" /><text x="107" y="21">Gemini</text>
+                <rect x="165" y="12" width="10" height="10" fill="#1B6B5A" /><text x="180" y="21">Perplexity</text>
+                <rect x="255" y="12" width="10" height="10" fill="#A62639" /><text x="270" y="21">Claude</text>
+                <rect x="325" y="12" width="10" height="10" fill="#C7C4BC" /><text x="340" y="21">其他</text>
+              </g>
+
+              <!-- 序列 1: 全球 AI 网页访问份额 -->
+              <text x="12" y="54" font-size="11" font-weight="600" fill="#111111">全球 AI 网页访问份额（2026.05，ChatGPT 较 2025.06 的 76% 下降 23pp）</text>
+              <g transform="translate(12, 64)">
+                <rect x="0" y="0" width="218" height="34" fill="#0F2C59" class="chart-hover" data-tip="ChatGPT 全球网页访问份额：53%（2025.06 为 76%）" />
+                <text x="109" y="21" text-anchor="middle" font-family="JetBrains Mono" font-size="11" font-weight="600" fill="#FFF">53%</text>
+
+                <rect x="218" y="0" width="115" height="34" fill="#3B6998" class="chart-hover" data-tip="Google Gemini 全球网页访问份额：~28%" />
+                <text x="275" y="21" text-anchor="middle" font-family="JetBrains Mono" font-size="11" font-weight="600" fill="#FFF">28%</text>
+
+                <rect x="333" y="0" width="37" height="34" fill="#A62639" class="chart-hover" data-tip="Claude 访问份额：~9%（移动端 MAU 同比暴涨 1,318%）" />
+                <text x="351" y="21" text-anchor="middle" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#FFF">9%</text>
+
+                <rect x="370" y="0" width="42" height="34" fill="#C7C4BC" class="chart-hover" data-tip="其他平台（Perplexity/DeepSeek 等国际网页端）：~10%" />
+                <text x="391" y="21" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="#2B2B2B">10%</text>
+              </g>
+
+              <!-- 序列 2: 全球 AI 外链引荐浏览量份额 -->
+              <text x="12" y="132" font-size="11" font-weight="600" fill="#111111">全球 AI 外链引荐浏览量份额（2026.09，引荐仍由头部高度集中）</text>
+              <g transform="translate(12, 142)">
+                <rect x="0" y="0" width="331.5" height="34" fill="#0F2C59" class="chart-hover" data-tip="ChatGPT 占 AI 外链引荐份额：80.47%（2025 年为 79.74%）" />
+                <text x="165" y="21" text-anchor="middle" font-family="JetBrains Mono" font-size="11" font-weight="600" fill="#FFF">80.47%</text>
+
+                <rect x="331.5" y="0" width="45" height="34" fill="#3B6998" class="chart-hover" data-tip="Google Gemini 引荐份额：10.94%（较 2025.04 的 2.31% 增长近 5 倍）" />
+                <text x="354" y="21" text-anchor="middle" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#FFF">10.9%</text>
+
+                <rect x="376.5" y="0" width="24" height="34" fill="#1B6B5A" class="chart-hover" data-tip="Perplexity 引荐份额：5.84%（较 2025.04 的 12.07% 收窄）" />
+                <rect x="400.5" y="0" width="11.5" height="34" fill="#C7C4BC" class="chart-hover" data-tip="其他 AI 平台引荐份额：2.75%" />
+              </g>
+              <text x="388" y="191" text-anchor="end" font-family="JetBrains Mono" font-size="9.5" fill="#1B6B5A">Perplexity 5.84%</text>
+
+              <!-- 底部刻度 -->
+              <line x1="12" y1="205" x2="424" y2="205" stroke="#D8D5CE" stroke-width="1" />
+              <g font-family="JetBrains Mono" font-size="9.5" fill="#767676">
+                <text x="12" y="219">0%</text>
+                <text x="115" y="219" text-anchor="middle">25%</text>
+                <text x="218" y="219" text-anchor="middle">50%</text>
+                <text x="321" y="219" text-anchor="middle">75%</text>
+                <text x="424" y="219" text-anchor="end">100%</text>
+              </g>
+            </svg>
+            <div class="text-[11px] text-ink-400 border-t border-ink-100 pt-2 mt-2">
+              Source: Similarweb (May 2026); StatCounter AI Referral Share (Oct 2026).
+            </div>
+          </div>
+        </div>
+
+        <!-- Exhibit 3: 中国原生 App 梯队三线表 -->
+        <div class="avoid-break">
+          <div class="border-t-2 border-ink-950 pt-2.5 mb-2 flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <span class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 3 · China Native AI Ecosystem</span>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">中国 AI 原生 App 月活突破 5.46 亿（+82.1% YoY），生态信源呈强封闭割裂</h3>
+            </div>
+            <span class="text-[11px] font-mono text-ink-500">截至 2026 年 9 月</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="booktabs">
+              <thead>
+                <tr>
+                  <th>平台名称</th>
+                  <th class="num">2026.09 MAU</th>
+                  <th class="num">月人均使用次数</th>
+                  <th class="num">月人均时长（分）</th>
+                  <th>检索索引与信源偏好特征</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="font-semibold text-ink-950">豆包（字节跳动）</td>
+                  <td class="num font-semibold text-ink-950">4.19 亿</td>
+                  <td class="num">72.0</td>
+                  <td class="num">132.5</td>
+                  <td>高频消费与轻办公决策入口，强依赖字节系内容生态与结构化短答案</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-ink-950">千问（阿里巴巴）</td>
+                  <td class="num font-semibold text-ink-950">1.58 亿</td>
+                  <td class="num text-ink-400">N/A</td>
+                  <td class="num text-ink-400">N/A</td>
+                  <td>绑定电商履约与阿里系知识库，商业选型转化链路最短</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-ink-950">DeepSeek</td>
+                  <td class="num font-semibold text-ink-950">1.23 亿</td>
+                  <td class="num">65.9</td>
+                  <td class="num font-semibold text-inst-navy">136.7</td>
+                  <td>单用户粘性时长第一，强依赖高逻辑密度技术文档与公开行业白皮书</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-ink-950">腾讯元宝</td>
+                  <td class="num text-ink-700">第一梯队尾端</td>
+                  <td class="num">38.7</td>
+                  <td class="num">78.6</td>
+                  <td>独家深度绑定微信公众号生态与权威中文媒体，公域独立站权重偏弱</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold text-ink-950">Kimi（月之暗面）</td>
+                  <td class="num text-ink-700">长文本核心</td>
+                  <td class="num text-ink-400">N/A</td>
+                  <td class="num text-ink-400">N/A</td>
+                  <td>单次联网回答引用广度高，偏好无登录墙的公开研报与长文档</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="text-[11px] text-ink-400 mt-2">
+            Source: QuestMobile《2026 年三季度 AI 应用市场发展报告》（2026 年 10 月）；注：SE Ranking 同期监测显示全球获得 AI 引荐流量的网站占比由 2025.01 的 39.7% 升至 2026.09 的 79.2%。
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- P05 (透镜 B1 · 技术核心)：端到端系统架构与信号流拆解 -->
+      <!-- ================================================================ -->
+      <section id="p05" class="sheet p-7 sm:p-11">
+        <div class="flex items-center justify-between border-b border-ink-200 pb-2 mb-6 text-[11px] font-mono text-ink-500">
+          <span>LENS B1 · END-TO-END SYSTEM ARCHITECTURE (TECH CORE)</span>
+          <span>P05 / SIGNAL FLOW</span>
+        </div>
+
+        <h2 class="font-serif text-2xl sm:text-[26px] font-bold text-ink-950 leading-snug mb-5">
+          混合检索与重排截断：1–3 个极窄引用槽位下的端到端 AI 搜索信号流与确定性干预节点
+        </h2>
+
+        <div class="thesis-box mb-6">
+          <p class="text-xs sm:text-[13.5px] font-semibold text-ink-950">
+            核心判断：企业无法直接修改大模型的参数权重，但在 6 段端到端 RAG 搜索链路中，节点 01（爬虫准入）、节点 02（HTML 分块）与节点 06（SSE 协议归因）可以通过日志和页面测试进行核查，但无法保证品牌进入最终引用列表。
+          </p>
+        </div>
+
+        <!-- Exhibit 4: IEEE / 工程蓝图风端到端信号流图 -->
+        <div class="border-t-2 border-ink-950 pt-2.5 mb-4">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <span class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 4 · End-to-End RAG &amp; Citation Pipeline</span>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">AI 联网搜索 6 段信号流：实线框为企业确定性可控节点，虚线框为平台侧概率黑盒</h3>
+            </div>
+            <span class="no-print text-[11px] font-mono text-inst-navy">点击节点检视输入/机制/工程权衡 ↓</span>
+          </div>
+        </div>
+
+        <!-- 蓝图节点序列 -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-4" id="archFlow">
+          <button type="button" data-node="n1" class="bp-node active text-left p-3 border-[1.5px] border-inst-navy bg-white">
+            <div class="text-[10px] font-mono text-inst-navy font-semibold">01 · DETERMINISTIC</div>
+            <div class="text-xs font-bold text-ink-950 mt-1">爬虫准入与 WAF</div>
+            <div class="text-[10.5px] font-mono text-ink-500 mt-1">HTTP 200 / DNS</div>
+          </button>
+          <button type="button" data-node="n2" class="bp-node text-left p-3 border-[1.5px] border-inst-navy bg-white">
+            <div class="text-[10px] font-mono text-inst-navy font-semibold">02 · DETERMINISTIC</div>
+            <div class="text-xs font-bold text-ink-950 mt-1">DOM 清洗与分块</div>
+            <div class="text-[10.5px] font-mono text-ink-500 mt-1">SSR / Table / Chunk</div>
+          </button>
+          <button type="button" data-node="n3" class="bp-node text-left p-3 border-[1.5px] border-dashed border-ink-400 bg-ink-50">
+            <div class="text-[10px] font-mono text-ink-500 font-semibold">03 · BLACK-BOX</div>
+            <div class="text-xs font-bold text-ink-950 mt-1">查询改写与召回</div>
+            <div class="text-[10.5px] font-mono text-ink-500 mt-1">BM25 + Dense Vec</div>
+          </button>
+          <button type="button" data-node="n4" class="bp-node text-left p-3 border-[1.5px] border-dashed border-ink-400 bg-ink-50">
+            <div class="text-[10px] font-mono text-ink-500 font-semibold">04 · BLACK-BOX</div>
+            <div class="text-xs font-bold text-ink-950 mt-1">交叉重排与时效</div>
+            <div class="text-[10.5px] font-mono text-ink-500 mt-1">Cross-Encoder</div>
+          </button>
+          <button type="button" data-node="n5" class="bp-node text-left p-3 border-[1.5px] border-dashed border-inst-crimson bg-white">
+            <div class="text-[10px] font-mono text-inst-crimson font-semibold">05 · BOTTLENECK</div>
+            <div class="text-xs font-bold text-ink-950 mt-1">接地与槽位截断</div>
+            <div class="text-[10.5px] font-mono text-inst-crimson mt-1">Top 1–3 Slots</div>
+          </button>
+          <button type="button" data-node="n6" class="bp-node text-left p-3 border-[1.5px] border-inst-navy bg-white">
+            <div class="text-[10px] font-mono text-inst-navy font-semibold">06 · OBSERVABLE</div>
+            <div class="text-xs font-bold text-ink-950 mt-1">SSE 流式与归因</div>
+            <div class="text-[10.5px] font-mono text-ink-500 mt-1">EventStream Audit</div>
+          </button>
+        </div>
+
+        <!-- 节点工程参数检视器 -->
+        <div id="nodeInspector" class="border border-ink-950 bg-ink-50 p-4 mb-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ink-200 pb-2 mb-3">
+            <div id="niTitle" class="text-xs sm:text-sm font-bold text-ink-950 font-mono">NODE 01｜爬虫准入与 WAF 路由（确定性可控边界）</div>
+            <span id="niBadge" class="text-[11px] font-mono px-2 py-0.5 bg-inst-navy text-white">可控度：100% 确定性干预</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+            <div>
+              <div class="font-mono text-[10.5px] uppercase text-ink-500 font-semibold mb-1">Input / 输入形态</div>
+              <p id="niInput" class="text-ink-900 leading-relaxed">来自 OAI-SearchBot、PerplexityBot、Claude-SearchBot、Googlebot 的实时 HTTP GET 请求及反向 DNS 指纹。</p>
+            </div>
+            <div>
+              <div class="font-mono text-[10.5px] uppercase text-ink-500 font-semibold mb-1">Mechanism / 处理机制</div>
+              <p id="niMech" class="text-ink-900 leading-relaxed">CDN 边缘节点解析 robots.txt 与 WAF Bot Fight 规则，决定返回 HTTP 200 裸文档或触发 403 / JS Challenge 阻断。</p>
+            </div>
+            <div>
+              <div class="font-mono text-[10.5px] uppercase text-inst-crimson font-semibold mb-1">Trade-off / 工程代价</div>
+              <p id="niTradeoff" class="text-ink-900 leading-relaxed">一刀切封禁可节省 89.4% 训练带宽，但误杀实时搜索爬虫将直接导致品牌在 AI 联网回答中归零。</p>
+            </div>
+            <div>
+              <div class="font-mono text-[10.5px] uppercase text-inst-pine font-semibold mb-1">Audit Probe / 可审计动作</div>
+              <p id="niProbe" class="text-ink-900 leading-relaxed">抽查近 7 天源站访问日志中搜索爬虫的 HTTP 200 占比；严禁用伪造 UA 的 curl 替代真实 WAF 安全日志。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 完整 6 节点对照三线表（保障静态阅读与打印零信息缺失） -->
+        <div class="overflow-x-auto">
+          <table class="booktabs">
+            <thead>
+              <tr>
+                <th style="width: 17%;">链路阶段</th>
+                <th style="width: 14%;">可控属性</th>
+                <th style="width: 33%;">典型失效瓶颈（Where It Breaks）</th>
+                <th style="width: 36%;">企业确定性工程干预抓手</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="font-semibold">01. 爬虫准入</td>
+                <td class="font-mono text-inst-navy font-semibold">确定性可控</td>
+                <td>Cloudflare 默认 Bot Fight 拦截与误配 Disallow</td>
+                <td>训练/搜索分流（Allow OAI-SearchBot）+ 源站 200 告警</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">02. DOM 分块</td>
+                <td class="font-mono text-inst-navy font-semibold">确定性可控</td>
+                <td>重度 CSR 渲染超时、参数表图片化、DOM 噪音过大</td>
+                <td>核心商业页 SSR/SSG + 标准 HTML <code class="font-mono text-xs">&lt;table&gt;</code> + 120–180 词段落</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">03–04. 召回重排</td>
+                <td class="font-mono text-ink-500">概率性黑盒</td>
+                <td>内容超 12 个月未刷新遭时效降权；站内外事实口径冲突</td>
+                <td>季度真实数据更新 + 权威第三方评测事实对齐</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">05. 接地截断</td>
+                <td class="font-mono text-inst-crimson font-semibold">极窄瓶颈</td>
+                <td>上下文压缩仅向用户展示 1–3 个高事实密度引用槽位</td>
+                <td>剥离空洞形容词，植入可核验数值、价格阶梯与认证编号</td>
+              </tr>
+              <tr>
+                <td class="font-semibold">06. SSE 归因</td>
+                <td class="font-mono text-inst-navy font-semibold">可观测闭环</td>
+                <td>UI 折叠隐藏真实出处；商用 API 与消费级网页链路不一致</td>
+                <td>真实浏览器会话 SSE 拦截 + 14–21 天固定词集受控复测</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- P06 (透镜 B2 · 技术核心)：底层机制、工程权衡与多代际演进 -->
+      <!-- ================================================================ -->
+      <section id="p06" class="sheet p-7 sm:p-11">
+        <div class="flex items-center justify-between border-b border-ink-200 pb-2 mb-6 text-[11px] font-mono text-ink-500">
+          <span>LENS B2 · MECHANISMS, TRADE-OFFS &amp; EVOLUTION (TECH CORE)</span>
+          <span>P06 / EMPIRICAL EVIDENCE</span>
+        </div>
+
+        <h2 class="font-serif text-2xl sm:text-[26px] font-bold text-ink-950 leading-snug mb-5">
+          5% 外科手术式改造完胜大面积重写：四代搜索范式演进、AgentGEO 实证与协议迷思证伪
+        </h2>
+
+        <div class="thesis-box mb-7">
+          <p class="text-xs sm:text-[13.5px] font-semibold text-ink-950">
+            核心判断：2026 年 12 月最新 AgentGEO 实证彻底推翻了“全量模板重写”与“堆砌协议文件”两大伪捷径——仅精准修改 5% 核心事实与清洗高噪音 HTML，即可驱动跨模型引用率跃升 +7.7pp 至 +29.1pp。
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-8">
+          <!-- Exhibit 5: 出版级哑铃图（Dumbbell Chart，麦肯锡/经济学人标配） -->
+          <div class="lg:col-span-7 avoid-break">
+            <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+              <div class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 5 · Controlled Optimization Lift (Dumbbell Chart)</div>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">5% 精准事实改造与 HTML 去噪带来 +7.7pp 至 +29.1pp 显著引用跃升</h3>
+              <p class="text-[11px] text-ink-500">单位：%｜空心灰点 = 改造前基线引用率，实心蓝/绿点 = 精准优化后引用率</p>
+            </div>
+
+            <svg viewBox="0 0 460 250" class="w-full h-auto mt-2">
+              <!-- X 轴网格线 (20%, 40%, 60%, 80%, 100%) -> 映射 x: 140..440 (宽 300, 0..100%) -->
+              <g stroke="#E5E2DC" stroke-width="1" stroke-dasharray="2 3">
+                <line x1="200" y1="22" x2="200" y2="212" />
+                <line x1="260" y1="22" x2="260" y2="212" />
+                <line x1="320" y1="22" x2="320" y2="212" />
+                <line x1="380" y1="22" x2="380" y2="212" />
+                <line x1="440" y1="22" x2="440" y2="212" />
+              </g>
+              <line x1="140" y1="212" x2="445" y2="212" stroke="#111111" stroke-width="1" />
+              <g font-family="JetBrains Mono" font-size="9.5" fill="#666666" text-anchor="middle">
+                <text x="140" y="226">0%</text>
+                <text x="200" y="226">20%</text>
+                <text x="260" y="226">40%</text>
+                <text x="320" y="226">60%</text>
+                <text x="380" y="226">80%</text>
+                <text x="440" y="226">100%</text>
+              </g>
+
+              <!-- 行 1: 高噪音 HTML 清洗 38.1% (254.3) -> 67.2% (341.6) -->
+              <text x="132" y="45" text-anchor="end" font-size="10.5" font-weight="600" fill="#111111">高噪音 HTML 清洗</text>
+              <line x1="254.3" y1="41" x2="341.6" y2="41" stroke="#1B6B5A" stroke-width="3" />
+              <circle cx="254.3" cy="41" r="4.5" fill="#FFFFFF" stroke="#666666" stroke-width="2" />
+              <circle cx="341.6" cy="41" r="5" fill="#1B6B5A" class="chart-hover" data-tip="高噪音 HTML 结构清洗：引用率由 38.1% 升至 67.2%（+29.1 个百分点）" />
+              <text x="246" y="44" text-anchor="end" font-family="JetBrains Mono" font-size="9.5" fill="#666666">38.1</text>
+              <text x="351" y="44" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#1B6B5A">67.2% (+29.1pp)</text>
+
+              <!-- 行 2: GPT-4.1-mini 56.6% (309.8) -> 79.5% (378.5) -->
+              <text x="132" y="83" text-anchor="end" font-size="10.5" font-weight="600" fill="#111111">GPT-4.1-mini (5%)</text>
+              <line x1="309.8" y1="79" x2="378.5" y2="79" stroke="#0F2C59" stroke-width="3" />
+              <circle cx="309.8" cy="79" r="4.5" fill="#FFFFFF" stroke="#666666" stroke-width="2" />
+              <circle cx="378.5" cy="79" r="5" fill="#0F2C59" class="chart-hover" data-tip="GPT-4.1-mini 仅修改 5% 核心事实：引用率 56.6% → 79.5%（+22.9pp）" />
+              <text x="301" y="82" text-anchor="end" font-family="JetBrains Mono" font-size="9.5" fill="#666666">56.6</text>
+              <text x="387" y="82" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#0F2C59">79.5% (+22.9)</text>
+
+              <!-- 行 3: 简化营销行话 56.6% (309.8) -> 71.1% (353.3) -->
+              <text x="132" y="121" text-anchor="end" font-size="10.5" font-weight="600" fill="#111111">简化晦涩营销行话</text>
+              <line x1="309.8" y1="117" x2="353.3" y2="117" stroke="#3B6998" stroke-width="3" />
+              <circle cx="309.8" cy="117" r="4.5" fill="#FFFFFF" stroke="#666666" stroke-width="2" />
+              <circle cx="353.3" cy="117" r="5" fill="#3B6998" class="chart-hover" data-tip="单一最强文本策略——简化营销行话：56.6% → 71.1%（+14.5pp）" />
+              <text x="301" y="120" text-anchor="end" font-family="JetBrains Mono" font-size="9.5" fill="#666666">56.6</text>
+              <text x="362" y="120" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#3B6998">71.1% (+14.5)</text>
+
+              <!-- 行 4: Claude Haiku 4.5 42.4% (267.2) -> 54.8% (304.4) -->
+              <text x="132" y="159" text-anchor="end" font-size="10.5" font-weight="600" fill="#111111">Claude Haiku 4.5</text>
+              <line x1="267.2" y1="155" x2="304.4" y2="155" stroke="#0F2C59" stroke-width="3" />
+              <circle cx="267.2" cy="155" r="4.5" fill="#FFFFFF" stroke="#666666" stroke-width="2" />
+              <circle cx="304.4" cy="155" r="5" fill="#0F2C59" class="chart-hover" data-tip="Claude Haiku 4.5 精准改造：42.4% → 54.8%（+12.4pp）" />
+              <text x="259" y="158" text-anchor="end" font-family="JetBrains Mono" font-size="9.5" fill="#666666">42.4</text>
+              <text x="313" y="158" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#0F2C59">54.8% (+12.4)</text>
+
+              <!-- 行 5: GPT-4.1 77.0% (371.0) -> 84.7% (394.1) -->
+              <text x="132" y="197" text-anchor="end" font-size="10.5" font-weight="600" fill="#111111">GPT-4.1 (高基线)</text>
+              <line x1="371.0" y1="193" x2="394.1" y2="193" stroke="#0F2C59" stroke-width="3" />
+              <circle cx="371.0" cy="193" r="4.5" fill="#FFFFFF" stroke="#666666" stroke-width="2" />
+              <circle cx="394.1" cy="193" r="5" fill="#0F2C59" class="chart-hover" data-tip="GPT-4.1 高基线精准改造：77.0% → 84.7%（+7.7pp）" />
+              <text x="362" y="196" text-anchor="end" font-family="JetBrains Mono" font-size="9.5" fill="#666666">77.0</text>
+              <text x="403" y="196" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#0F2C59">84.7%</text>
+            </svg>
+            <div class="text-[11px] text-ink-400 border-t border-ink-100 pt-2">
+              Source: Search Engine Land / AgentGEO Study (Dec 7, 2026); Princeton GEO (KDD 2024) 另证统计数据与引语可提振归因 28%–43%。
+            </div>
+          </div>
+
+          <!-- 右栏：实证证伪与工程权衡 -->
+          <div class="lg:col-span-5 space-y-5">
+            <div class="border-t-2 border-inst-crimson pt-2.5">
+              <div class="text-[11px] font-mono font-semibold text-inst-crimson uppercase">Empirical Falsification · 两大伪捷径证伪</div>
+              <div class="mt-2.5 space-y-3 text-xs sm:text-[13px] text-ink-700 leading-relaxed">
+                <p>
+                  <strong class="text-ink-950">1. <code class="font-mono text-xs">/llms.txt</code> 商业搜索零收益：</strong>Ahrefs（2026.06）追踪 137,210 个活跃域名，28% 已部署但 <strong>97% 整月收到零次抓取</strong>，Google 官方明确表示 AI 功能忽略该文件。
+                </p>
+                <p>
+                  <strong class="text-ink-950">2. 堆砌 JSON-LD 无独立因果增益：</strong>Ahrefs 对 1,885 个新增 Schema 页面受控实验显示，ChatGPT 引用仅 +2.2%、AI Mode +2.4%，<strong>统计学上与零无异</strong>。这一实证亦印证了《这就是GEO：在AI流量红利中抢占先机》的核心判断：将 GEO 窄化为技术补丁或短期曝光手段必然失效，核心在于构建机器可验证的长期“信任资产”。
+                </p>
+              </div>
+            </div>
+
+            <div class="border-t border-ink-200 pt-3">
+              <div class="text-[11px] font-mono font-semibold text-ink-500 uppercase">Engineering Trade-offs · 关键工程权衡</div>
+              <ul class="mt-2 space-y-2 text-xs text-ink-700 leading-relaxed">
+                <li><strong class="text-ink-950">全量重写代价：</strong>修改 5 倍篇幅的模板化重写，在 10 个测试品类中竟有 <strong>5 个引用率反降</strong>（破坏原检索锚点）。</li>
+                <li><strong class="text-ink-950">Markdown 内容协商：</strong>Cloudflare（2026.02）实测向 Agent 返回 Markdown 可降 <strong>80% Token 消耗</strong>（16,180→3,150），代价是需维护双格式缓存管线。</li>
+                <li><strong class="text-ink-950">语义分块密度：</strong>H1→H2→H3 严格层级使引用率 +40%，120–180 词段落比 &lt;50 词碎片高 +70%。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- Exhibit 6: 四代范式演进三线表 -->
+        <div class="avoid-break">
+          <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+            <span class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 6 · Generational Evolution Matrix</span>
+            <h3 class="text-sm font-bold text-ink-950 mt-0.5">四代搜索优化范式架构对照与旧路径失效机理</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="booktabs">
+              <thead>
+                <tr>
+                  <th style="width: 18%;">范式代际</th>
+                  <th style="width: 22%;">底层排序机制</th>
+                  <th style="width: 24%;">典型干预手段</th>
+                  <th style="width: 36%;">2026 年失效原因 / 引入的新工程代价</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="font-semibold">Gen 1 传统 SEO</td>
+                  <td>倒排索引 + PageRank</td>
+                  <td>关键词密度、外链建设</td>
+                  <td>普林斯顿 GEO 证明关键词堆砌导致 AI 可见度反降 ~10%</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold">Gen 2 语义 SEO</td>
+                  <td>意图匹配 + 实体图谱</td>
+                  <td>长尾集群 + Schema 标记</td>
+                  <td>AIO 挤压自然点击率至 8%，单靠 Schema 无统计显著引用增幅</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold">Gen 3 早期社区 RAG</td>
+                  <td>泛社区舆情高加权</td>
+                  <td>批量铺设 Reddit/论坛贴</td>
+                  <td>2026 Q3 ChatGPT 引用 Reddit 跌至 1/43，水军 ROI 归零</td>
+                </tr>
+                <tr class="bg-ink-50">
+                  <td class="font-semibold text-inst-navy">Gen 4 白帽 GEO</td>
+                  <td class="font-medium text-ink-950">混合检索 + 事实密度重排</td>
+                  <td class="font-medium text-ink-950">SSR + 5% 精准改造 + 保鲜</td>
+                  <td>代价：需研发/内容/法务协同，每 12 个月强制数据刷新与多引擎复测</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- P07 (透镜 C)：跨引擎分化与多口径穿透 -->
+      <!-- ================================================================ -->
+      <section id="p07" class="sheet p-7 sm:p-11">
+        <div class="flex items-center justify-between border-b border-ink-200 pb-2 mb-6 text-[11px] font-mono text-ink-500">
+          <span>LENS C · CROSS-ENGINE DIVERGENCE &amp; MULTI-CALIBER</span>
+          <span>P07 / FRAGMENTATION</span>
+        </div>
+
+        <h2 class="font-serif text-2xl sm:text-[26px] font-bold text-ink-950 leading-snug mb-5">
+          跨引擎域名重合不足 26%：信源偏好割裂、社区权重退潮与多机构流量口径差异穿透
+        </h2>
+
+        <div class="thesis-box mb-7">
+          <p class="text-xs sm:text-[13.5px] font-semibold text-ink-950">
+            核心判断：61.9% 的查询在不同 AI 引擎中返回完全不同的品牌推荐，三平台一致率仅 17%。同时，全网 AI 引荐均值（0.32%）与高权威站实测（1.61%）相差 5 倍，根源在于样本分母与 60% 首页暗流量的统计边界差异。
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+          <!-- Exhibit 7: 水平对比条形图（官网引用占比 vs 跨引擎重合度） -->
+          <div class="avoid-break">
+            <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+              <div class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 7 · Domain Preference &amp; Overlap</div>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">三大引擎官网引用偏好相差 31pp，跨平台域名重合普遍低于 26%</h3>
+              <p class="text-[11px] text-ink-500">单位：%｜上半区：品牌官网占总引用比；下半区：引擎间引用域名重合率</p>
+            </div>
+
+            <svg viewBox="0 0 440 235" class="w-full h-auto mt-2">
+              <!-- X 轴网格 (0, 20, 40, 60%) -> x: 145..415 (宽 270, 0..60% => 4.5px/%) -->
+              <g stroke="#E5E2DC" stroke-width="1" stroke-dasharray="2 3">
+                <line x1="235" y1="15" x2="235" y2="205" />
+                <line x1="325" y1="15" x2="325" y2="205" />
+                <line x1="415" y1="15" x2="415" y2="205" />
+              </g>
+              <line x1="145" y1="15" x2="145" y2="205" stroke="#111111" stroke-width="1" />
+
+              <!-- 上半区：官网占比 -->
+              <text x="138" y="34" text-anchor="end" font-size="10.5" fill="#111111">Google AIO 官网占比</text>
+              <rect x="145" y="22" width="269.1" height="17" fill="#0F2C59" class="chart-hover" data-tip="Google AI Overviews 品牌官网引用占比：59.8%（平均域龄 17 年）" />
+              <text x="419" y="34" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#111111">59.8%</text>
+
+              <text x="138" y="61" text-anchor="end" font-size="10.5" fill="#111111">ChatGPT 官网占比</text>
+              <rect x="145" y="49" width="201.1" height="17" fill="#3B6998" class="chart-hover" data-tip="ChatGPT Search 品牌官网引用占比：44.7%（平均域龄 17 年）" />
+              <text x="351" y="61" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#111111">44.7%</text>
+
+              <text x="138" y="88" text-anchor="end" font-size="10.5" fill="#111111">Perplexity 官网占比</text>
+              <rect x="145" y="76" width="130.0" height="17" fill="#8A9BA8" class="chart-hover" data-tip="Perplexity 品牌官网引用占比：28.9%（平均域龄 14 年，逐句溯源 78%）" />
+              <text x="280" y="88" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#111111">28.9%</text>
+
+              <!-- 分隔线 -->
+              <line x1="10" y1="108" x2="430" y2="108" stroke="#D8D5CE" stroke-width="1" />
+
+              <!-- 下半区：重合度 -->
+              <text x="138" y="132" text-anchor="end" font-size="10.5" fill="#111111">ChatGPT ∩ Perplexity</text>
+              <rect x="145" y="120" width="113.3" height="17" fill="#595959" class="chart-hover" data-tip="ChatGPT 与 Perplexity 引用域名重合率：25.19%（SE Ranking 2025.04）" />
+              <text x="263" y="132" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#2B2B2B">25.19%</text>
+
+              <text x="138" y="159" text-anchor="end" font-size="10.5" fill="#111111">ChatGPT ∩ Google AIO</text>
+              <rect x="145" y="147" width="95.7" height="17" fill="#595959" class="chart-hover" data-tip="ChatGPT 与 Google AIO 引用域名重合率：21.26%" />
+              <text x="246" y="159" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#2B2B2B">21.26%</text>
+
+              <text x="138" y="186" text-anchor="end" font-size="10.5" fill="#111111">AIO ∩ AI Mode (同系)</text>
+              <rect x="145" y="174" width="76.5" height="17" fill="#A62639" class="chart-hover" data-tip="Google 内部 AIO 与 AI Mode 域名重合率仅 13.7%–17.0%" />
+              <text x="227" y="186" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#A62639">13.7–17.0%</text>
+
+              <g font-family="JetBrains Mono" font-size="9.5" fill="#666666" text-anchor="middle">
+                <text x="145" y="220">0%</text>
+                <text x="235" y="220">20%</text>
+                <text x="325" y="220">40%</text>
+                <text x="415" y="220">60%</text>
+              </g>
+            </svg>
+            <div class="text-[11px] text-ink-400 border-t border-ink-100 pt-2">
+              Source: OtterlyAI (1M+ citations, Feb 2026); SE Ranking (Apr 2025 overlap study); Ahrefs (2026) 另证仅 38% AIO 引用页位于同词传统 Top-10。
+            </div>
+          </div>
+
+          <!-- 右栏：2026 H2 社区信源退潮与模型洗牌 -->
+          <div class="avoid-break">
+            <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+              <div class="text-[11px] font-mono font-semibold text-inst-crimson uppercase">Exhibit 8 · 2026 H2 Algorithmic Inflection</div>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">2026 下半年三大信源洗牌：泛社区退潮与 B2B 官网反超</h3>
+            </div>
+
+            <div class="divide-y divide-ink-200 border-b border-ink-950 text-xs sm:text-[13px]">
+              <div class="py-3.5 flex justify-between items-baseline gap-4">
+                <div>
+                  <div class="font-semibold text-ink-950">ChatGPT 引用 Reddit 频率骤降</div>
+                  <div class="text-ink-500 text-xs mt-0.5">2026.03 至 2026.09 半年内跌幅近九成，纯社区铺量红利终结</div>
+                </div>
+                <div class="font-mono text-base font-bold text-inst-crimson whitespace-nowrap">1/5 → 1/43</div>
+              </div>
+              <div class="py-3.5 flex justify-between items-baseline gap-4">
+                <div>
+                  <div class="font-semibold text-ink-950">ChatGPT 引用 Wikipedia 频率收窄</div>
+                  <div class="text-ink-500 text-xs mt-0.5">泛百科词条权重压缩，转向实时可核验的一手文档与垂类信源</div>
+                </div>
+                <div class="font-mono text-base font-bold text-ink-950 whitespace-nowrap">1/7 → 1/35</div>
+              </div>
+              <div class="py-3.5 flex justify-between items-baseline gap-4">
+                <div>
+                  <div class="font-semibold text-ink-950">Gemini 3 推送引发 Google AIO 域名洗牌</div>
+                  <div class="text-ink-500 text-xs mt-0.5">原引用域名近半数跌出，独立引用域名总数收窄 14%</div>
+                </div>
+                <div class="font-mono text-base font-bold text-inst-navy whitespace-nowrap">46.3% 跌出</div>
+              </div>
+              <div class="py-3.5 flex justify-between items-baseline gap-4">
+                <div>
+                  <div class="font-semibold text-ink-950">B2B 领域官网对比页反超中介媒体</div>
+                  <div class="text-ink-500 text-xs mt-0.5">相较传统 Google，ChatGPT 官网 +3.0pp、对比页 +11.1pp，论坛 -7.9pp</div>
+                </div>
+                <div class="font-mono text-base font-bold text-inst-pine whitespace-nowrap">+11.1pp</div>
+              </div>
+            </div>
+            <div class="text-[11px] text-ink-400 mt-2">
+              Source: Ahrefs (Oct 2026); SE Ranking (Feb 2026); Zenith B2B Citation Study (2026).
+            </div>
+          </div>
+        </div>
+
+        <!-- Exhibit 9: 多机构统计口径并列穿透表 -->
+        <div class="avoid-break">
+          <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+            <span class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 9 · Multi-Caliber Traffic Reconciliation</span>
+            <h3 class="text-sm font-bold text-ink-950 mt-0.5">多机构 AI 流量占比相差 5 倍的统计边界拆解（同框并列，严禁平均）</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="booktabs">
+              <thead>
+                <tr>
+                  <th style="width: 28%;">机构口径 / 样本源</th>
+                  <th class="num" style="width: 18%;">量化读数</th>
+                  <th style="width: 54%;">统计分母与边界差异穿透</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="font-semibold">SE Ranking 全网网站均值 (2026.11)</td>
+                  <td class="num font-semibold">~0.32%</td>
+                  <td>分母包含海量低密度长尾站及 73% 存在抓取障碍的站点，拉低均值；但覆盖面已达 79.2%。</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold">美国联邦政府网站实测 (2026.10)</td>
+                  <td class="num font-semibold text-inst-navy">1.61% (ChatGPT)</td>
+                  <td>高权威、高事实密度公信力站点，单一 ChatGPT 引荐已超过 Yahoo 与 DuckDuckGo 之和。</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold">Similarweb 首页暗流量口径 (2026.09)</td>
+                  <td class="num font-semibold text-inst-crimson">60.0% 落地首页</td>
+                  <td>六成 ChatGPT 引荐直接落地品牌首页而非内页，大量 AI 促成访问被常规统计归为 Direct。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- P08 (透镜 G)：细分垂直行业技术门槛与渗透差异 -->
+      <!-- ================================================================ -->
+      <section id="p08" class="sheet p-7 sm:p-11">
+        <div class="flex items-center justify-between border-b border-ink-200 pb-2 mb-6 text-[11px] font-mono text-ink-500">
+          <span>LENS G · VERTICAL SECTOR BENCHMARKS</span>
+          <span>P08 / INDUSTRY DISPARITY</span>
+        </div>
+
+        <h2 class="font-serif text-2xl sm:text-[26px] font-bold text-ink-950 leading-snug mb-5">
+          事实密度制造 5 倍跨行业落差：零售、B2B SaaS、旅游、金融与专业服务 2026 Q4 基准
+        </h2>
+
+        <div class="thesis-box mb-7">
+          <p class="text-xs sm:text-[13.5px] font-semibold text-ink-950">
+            核心判断：89.4% 的 AI 爬虫只为训练不带流量，迫使 25% 头部站点封禁训练爬虫；同时，正如《这就是GEO：在AI流量红利中抢占先机》所指出的“幻想一劳永逸、忽视持续演进与反馈”是企业最大陷阱——在 WAF 静默误杀与 73% 引用页需 12 个月内刷新的双重约束下，缺乏持续遥测的站点必然反复失血。
+          </p>
+        </div>
+
+        <!-- Exhibit 10: 四大商业赛道月度引荐量与同比增速图 -->
+        <div class="avoid-break mb-8">
+          <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+            <div class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 10 · High-Value Sector AI Referrals</div>
+            <h3 class="text-sm font-bold text-ink-950 mt-0.5">四大高商业价值赛道月度 AI 引荐流量全部录得 115%–237% 同比高增长</h3>
+            <p class="text-[11px] text-ink-500">单位：百万次/月（柱长）与同比增长率（右侧标注）｜数据源：Similarweb (2026)</p>
+          </div>
+
+          <svg viewBox="0 0 680 175" class="w-full h-auto mt-2">
+            <!-- X 轴网格 (0, 10M, 20M, 30M, 40M, 50M) -> x: 160..560 (宽 400 => 8px/M) -->
+            <g stroke="#E5E2DC" stroke-width="1" stroke-dasharray="2 3">
+              <line x1="240" y1="12" x2="240" y2="148" />
+              <line x1="320" y1="12" x2="320" y2="148" />
+              <line x1="400" y1="12" x2="400" y2="148" />
+              <line x1="480" y1="12" x2="480" y2="148" />
+              <line x1="560" y1="12" x2="560" y2="148" />
+            </g>
+            <line x1="160" y1="12" x2="160" y2="148" stroke="#111111" stroke-width="1.2" />
+
+            <!-- 零售 46.8M -> 374.4px -->
+            <text x="150" y="34" text-anchor="end" font-size="11.5" font-weight="600" fill="#111111">零售与电商平台</text>
+            <rect x="160" y="20" width="374.4" height="20" fill="#0F2C59" class="chart-hover" data-tip="零售与电商：月引荐 4,680 万次（+237.3% YoY），AI 爬虫占比 28.1% 居全行业第一" />
+            <text x="542" y="34" font-family="JetBrains Mono" font-size="11" font-weight="600" fill="#111111">46.8M <tspan fill="#1B6B5A">(+237.3%)</tspan></text>
+
+            <!-- 旅游 44.5M -> 356px -->
+            <text x="150" y="68" text-anchor="end" font-size="11.5" font-weight="600" fill="#111111">旅游、酒旅与本地</text>
+            <rect x="160" y="54" width="356" height="20" fill="#3B6998" class="chart-hover" data-tip="旅游与本地生活：月引荐 4,450 万次（+115.6% YoY），显式引用率 ~23% 全行业最高" />
+            <text x="524" y="68" font-family="JetBrains Mono" font-size="11" font-weight="600" fill="#111111">44.5M <tspan fill="#1B6B5A">(+115.6%)</tspan></text>
+
+            <!-- 金融 19.1M -> 152.8px -->
+            <text x="150" y="102" text-anchor="end" font-size="11.5" font-weight="600" fill="#111111">金融与合规服务</text>
+            <rect x="160" y="88" width="152.8" height="20" fill="#5B7C99" class="chart-hover" data-tip="金融服务：月引荐 1,910 万次（+236.5% YoY），强依赖牌照与 E-E-A-T 背书" />
+            <text x="321" y="102" font-family="JetBrains Mono" font-size="11" font-weight="600" fill="#111111">19.1M <tspan fill="#1B6B5A">(+236.5%)</tspan></text>
+
+            <!-- 消费电子 17.1M -> 136.8px -->
+            <text x="150" y="136" text-anchor="end" font-size="11.5" font-weight="600" fill="#111111">消费电子与 DTC 硬件</text>
+            <rect x="160" y="122" width="136.8" height="20" fill="#8A9BA8" class="chart-hover" data-tip="消费电子：月引荐 1,710 万次（+215.4% YoY），依赖实测参数与视频评测联动" />
+            <text x="305" y="136" font-family="JetBrains Mono" font-size="11" font-weight="600" fill="#111111">17.1M <tspan fill="#1B6B5A">(+215.4%)</tspan></text>
+
+            <g font-family="JetBrains Mono" font-size="9.5" fill="#666666" text-anchor="middle">
+              <text x="160" y="164">0</text>
+              <text x="240" y="164">10M</text>
+              <text x="320" y="164">20M</text>
+              <text x="400" y="164">30M</text>
+              <text x="480" y="164">40M</text>
+              <text x="560" y="164">50M</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Exhibit 11: 可筛选七大行业三线表 -->
+        <div>
+          <div class="border-t-2 border-ink-950 pt-2.5 mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 11 · Cross-Industry Benchmark Table</span>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">七大垂直行业 AI 爬虫密度、引用基准与高权重资产形态</h3>
+            </div>
+            <div class="no-print flex flex-wrap items-center gap-2 text-xs">
+              <div class="flex border border-ink-200 divide-x divide-ink-200" id="sectorFilters">
+                <button type="button" data-sector="all" class="sector-btn px-2.5 py-1 bg-inst-navy text-white font-medium cursor-pointer">全部</button>
+                <button type="button" data-sector="high" class="sector-btn px-2.5 py-1 bg-white text-ink-700 hover:bg-ink-50 cursor-pointer">高增速</button>
+                <button type="button" data-sector="b2b" class="sector-btn px-2.5 py-1 bg-white text-ink-700 hover:bg-ink-50 cursor-pointer">B2B 决策</button>
+                <button type="button" data-sector="ymyl" class="sector-btn px-2.5 py-1 bg-white text-ink-700 hover:bg-ink-50 cursor-pointer">YMYL 合规</button>
+              </div>
+              <input id="sectorSearch" type="text" placeholder="检索行业/资产..." class="border border-ink-200 px-2.5 py-1 text-xs w-36 focus:outline-none focus:border-inst-navy" />
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="booktabs" id="sectorTable">
+              <thead>
+                <tr>
+                  <th style="width: 19%;">行业赛道</th>
+                  <th style="width: 31%;">爬虫占比 / 引用率 / 引荐基准</th>
+                  <th style="width: 12%;">事实密度</th>
+                  <th style="width: 38%;">高引用核心资产形态与破局抓手</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-tags="high">
+                  <td class="font-semibold text-ink-950">零售与跨境电商</td>
+                  <td>爬虫占比 <strong class="font-mono">28.1%</strong>（第 1）；引荐 4,680 万/月</td>
+                  <td class="font-mono text-inst-pine font-semibold">极高</td>
+                  <td>SKU 规格 HTML 表格、透明价格区间、多型号横向对比矩阵</td>
+                </tr>
+                <tr data-tags="high b2b">
+                  <td class="font-semibold text-ink-950">B2B SaaS / 软件</td>
+                  <td>爬虫占比 <strong class="font-mono">13.6%</strong>（第 2）；74% AI Mode 选 Top-1</td>
+                  <td class="font-mono text-inst-pine font-semibold">高</td>
+                  <td>竞品对比页（VS Page）、API 文档、透明定价阶梯、SOC2 认证页</td>
+                </tr>
+                <tr data-tags="high">
+                  <td class="font-semibold text-ink-950">消费电子 / DTC</td>
+                  <td>月引荐 <strong class="font-mono">1,710 万</strong>（+215.4% YoY）</td>
+                  <td class="font-mono text-inst-pine font-semibold">高</td>
+                  <td>实验室跑分/续航硬参数、传感器规格表、YouTube 实测联动</td>
+                </tr>
+                <tr data-tags="high">
+                  <td class="font-semibold text-ink-950">旅游与本地生活</td>
+                  <td>提示词引用率 <strong class="font-mono">~23%</strong>（第 1）；引荐 4,450 万</td>
+                  <td class="font-mono text-inst-pine font-semibold">极高</td>
+                  <td>实时可用性、精确地理实体与结构化房型/设施事实库</td>
+                </tr>
+                <tr data-tags="b2b">
+                  <td class="font-semibold text-ink-950">汽车与工业 B2B</td>
+                  <td>汽车引用率 <strong class="font-mono">~20%</strong>；工业 B2B 属低竞争蓝海</td>
+                  <td class="font-mono text-inst-navy font-semibold">中高</td>
+                  <td>非 PDF 锁死的 HTML 规格书（Datasheet）、合规标准与选型表</td>
+                </tr>
+                <tr data-tags="ymyl high">
+                  <td class="font-semibold text-ink-950">金融与医疗 YMYL</td>
+                  <td>金融引荐 <strong class="font-mono">1,910 万</strong>；法医疗 AIO 触发 22.2%</td>
+                  <td class="font-mono text-ink-700 font-semibold">强审查</td>
+                  <td>强 E-E-A-T：执业资质署名、监管牌照编号、临床/学术原始出处</td>
+                </tr>
+                <tr data-tags="b2b">
+                  <td class="font-semibold text-ink-950">专业服务（咨询/律所）</td>
+                  <td>提示词引用率 <strong class="font-mono text-inst-crimson">&lt;4%</strong>（全行业最低）</td>
+                  <td class="font-mono text-inst-crimson font-semibold">偏低</td>
+                  <td>缺乏标准参数，需依靠原创量化基准报告与署名实证案例破局</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="text-[11px] text-ink-400 mt-2">
+            Source: Similarweb Industry Report (2026); Cloudflare Radar Sector AI Crawler Share (2026); Growth Memo (Apr 2026).
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- P09 (透镜 F · 技术核心)：竞争格局与真伪护城河鉴伪 -->
+      <!-- ================================================================ -->
+      <section id="p09" class="sheet p-7 sm:p-11">
+        <div class="flex items-center justify-between border-b border-ink-200 pb-2 mb-6 text-[11px] font-mono text-ink-500">
+          <span>LENS F · COMPETITIVE LANDSCAPE &amp; MOAT VERIFICATION (TECH CORE)</span>
+          <span>P09 / DUE DILIGENCE</span>
+        </div>
+
+        <h2 class="font-serif text-2xl sm:text-[26px] font-bold text-ink-950 leading-snug mb-5">
+          AI 可见度工具四象限与真伪 GEO 鉴伪：为何纯 API 采样与伪协议工具正在误导企业预算
+        </h2>
+
+        <div class="thesis-box mb-7">
+          <p class="text-xs sm:text-[13.5px] font-semibold text-ink-950">
+            核心判断：2026 年“ai visibility tools”搜索需求暴涨 266%，但超半数工具仍依赖脱离消费级联网链路的商用 API 采样；真正可审计的技术护城河必须同时具备“真实登录会话 SSE 拦截”与“源站爬虫日志遥测”。
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <!-- Exhibit 12: 精密四象限散点定位图 -->
+          <div class="lg:col-span-5 avoid-break">
+            <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+              <div class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 12 · Competitive Positioning</div>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">2026 GEO 监测工具四象限矩阵</h3>
+              <p class="text-[11px] text-ink-500">X 轴：真实买家视角还原度 ｜ Y 轴：跨引擎与归因广度</p>
+            </div>
+
+            <svg viewBox="0 0 360 300" class="w-full h-auto border border-ink-200 bg-white mt-2">
+              <!-- 右上象限极淡底色 -->
+              <rect x="180" y="20" width="160" height="125" fill="#F0F4F8" />
+              <!-- 边框与十字轴 -->
+              <rect x="20" y="20" width="320" height="250" fill="none" stroke="#111111" stroke-width="1" />
+              <line x1="180" y1="20" x2="180" y2="270" stroke="#8A8A8A" stroke-width="1" stroke-dasharray="3 3" />
+              <line x1="20" y1="145" x2="340" y2="145" stroke="#8A8A8A" stroke-width="1" stroke-dasharray="3 3" />
+
+              <!-- 象限角标 -->
+              <text x="332" y="34" text-anchor="end" font-family="JetBrains Mono" font-size="8.5" font-weight="600" fill="#0F2C59">TRUE MOAT</text>
+              <text x="28" y="262" font-family="JetBrains Mono" font-size="8.5" font-weight="600" fill="#A62639">LOW CREDIBILITY</text>
+
+              <!-- 轴标签 -->
+              <text x="180" y="13" text-anchor="middle" font-size="9.5" font-weight="600" fill="#111111">高跨引擎覆盖与业务归因广度 ▲</text>
+              <text x="340" y="287" text-anchor="end" font-size="9.5" font-weight="600" fill="#111111">高真实买家还原与工程深度 ▶</text>
+
+              <!-- 气泡 1: 右上 -->
+              <circle cx="272" cy="74" r="18" fill="#0F2C59" opacity="0.9" class="chart-hover" data-tip="真实会话 SSE 拦截 + 源站日志遥测：100% 还原买家所见与折叠出处，可审计归因" />
+              <text x="272" y="105" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0F2C59">真实会话 SSE + 源站遥测</text>
+
+              <!-- 气泡 2: 左上 -->
+              <circle cx="96" cy="78" r="15" fill="#3B6998" opacity="0.85" class="chart-hover" data-tip="传统 SEO 套件延伸：多采用批量 API 采样，规模大但与真实网页端联网链路存在偏差" />
+              <text x="96" y="106" text-anchor="middle" font-size="9.5" font-weight="600" fill="#2B2B2B">传统 SEO 套件 (API)</text>
+
+              <!-- 气泡 3: 右下 -->
+              <circle cx="264" cy="205" r="13" fill="#666666" opacity="0.85" class="chart-hover" data-tip="云端无头浏览器脚本：可看网页端，但数据中心 IP 极易触发验证码与限流封控" />
+              <text x="264" y="231" text-anchor="middle" font-size="9.5" font-weight="600" fill="#2B2B2B">无头爬虫 (易受风控)</text>
+
+              <!-- 气泡 4: 左下 -->
+              <circle cx="96" cy="205" r="16" fill="#A62639" opacity="0.88" class="chart-hover" data-tip="伪 GEO 包装：兜售 llms.txt 一键生成或社区水军发稿，已被 2026 实证证伪" />
+              <text x="96" y="234" text-anchor="middle" font-size="9.5" font-weight="600" fill="#A62639">伪 GEO (水军/llms.txt)</text>
+            </svg>
+          </div>
+
+          <!-- Exhibit 13: 真伪技术壁垒鉴伪三线表 -->
+          <div class="lg:col-span-7">
+            <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+              <div class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 13 · Technical Verification Criteria</div>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">真工程壁垒 vs 伪技术包装鉴伪判据（采购技术尽调对照）</h3>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="booktabs">
+                <thead>
+                  <tr>
+                    <th style="width: 18%;">鉴伪维度</th>
+                    <th style="width: 41%; color: #A62639;">伪技术包装（高预算损耗风险）</th>
+                    <th style="width: 41%; color: #0F2C59;">真工程壁垒（可审计交付）</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="font-semibold">采集信源</td>
+                    <td>仅调用商用 API（默认不走消费级网页联网检索），数据与买家所见严重脱节</td>
+                    <td>真实已登录浏览器会话 + 解析回答数据，补充可识别的来源链接</td>
+                  </tr>
+                  <tr>
+                    <td class="font-semibold">反风控架构</td>
+                    <td>云端机房 IP 并发硬抓，频繁触发 Turnstile 验证码与残缺快照</td>
+                    <td>前置会话健康预检 + 拟人化防限流时间窗口调度，支持断点续传</td>
+                  </tr>
+                  <tr>
+                    <td class="font-semibold">内容方法论</td>
+                    <td>兜售一键部署 <code class="font-mono text-xs">llms.txt</code> 或批量 AI 生成水文铺社区</td>
+                    <td>竞品高引用 URL 差距分析 + 5% 外科手术式事实与 HTML 表格改造</td>
+                  </tr>
+                  <tr>
+                    <td class="font-semibold">效果验收</td>
+                    <td>单次截屏“报喜不报忧”，刻意混淆口头提及与可点击出处</td>
+                    <td>锁定同套 6 阶段提示词，14–21 天多轮受控复测 + 首页增量归因</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- P10 (透镜 H · 技术核心)：架构脆弱性、对抗博弈与痛点穿透 -->
+      <!-- ================================================================ -->
+      <section id="p10" class="sheet p-7 sm:p-11">
+        <div class="flex items-center justify-between border-b border-ink-200 pb-2 mb-6 text-[11px] font-mono text-ink-500">
+          <span>LENS H · VULNERABILITY &amp; ADVERSARIAL DEFENSE (TECH CORE)</span>
+          <span>P10 / INFRASTRUCTURE RISK</span>
+        </div>
+
+        <h2 class="font-serif text-2xl sm:text-[26px] font-bold text-ink-950 leading-snug mb-5">
+          73% 站点的隐形断层：20,583:1 抓取不对称、Cloudflare 混合新政与跨周期模型漂移防御
+        </h2>
+
+        <div class="thesis-box mb-7">
+          <p class="text-xs sm:text-[13.5px] font-semibold text-ink-950">
+            核心判断：89.4% 的 AI 爬虫只为训练不带流量，迫使 25% 头部站点封禁训练爬虫；但 2026 年 Cloudflare 新政与 WAF 默认规则已造成大面积静默误杀，叠加 73% 引用页需 12 个月内更新的时效红线，缺乏持续遥测的站点必然反复失血。
+          </p>
+        </div>
+
+        <!-- Exhibit 14 & 15 双图 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+          <div class="avoid-break">
+            <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+              <div class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 14 · Crawler Purpose &amp; Asymmetry</div>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">89.4% AI 爬虫流向训练，ClaudeBot 抓取-引荐比高达 20,583:1</h3>
+            </div>
+            <svg viewBox="0 0 430 140" class="w-full h-auto mt-2">
+              <text x="0" y="16" font-size="10.5" font-weight="600" fill="#111111">全网 AI 爬虫流量用途构成（Cloudflare Radar 2025–2026 Q3）</text>
+              <g transform="translate(0, 26)">
+                <rect x="0" y="0" width="384.4" height="28" fill="#1D1D1D" class="chart-hover" data-tip="模型训练与混合用途爬虫占比：89.4%（不直接带来实时引荐流量）" />
+                <text x="192" y="18" text-anchor="middle" font-family="JetBrains Mono" font-size="11" font-weight="600" fill="#FFF">训练 / 混合用途 89.4%</text>
+                <rect x="384.4" y="0" width="34.4" height="28" fill="#0F2C59" class="chart-hover" data-tip="实时搜索索引爬虫占比：8.0%（直接决定 AI 搜索引用）" />
+                <rect x="418.8" y="0" width="11.2" height="28" fill="#1B6B5A" class="chart-hover" data-tip="用户即时请求抓取：2.2%" />
+              </g>
+              <text x="430" y="68" text-anchor="end" font-family="JetBrains Mono" font-size="9.5" fill="#0F2C59">搜索索引 8.0% ｜ 用户即时 2.2%</text>
+
+              <!-- 抓取引荐比对照 -->
+              <line x1="0" y1="82" x2="430" y2="82" stroke="#D8D5CE" stroke-width="1" />
+              <text x="0" y="102" font-size="10.5" fill="#595959">ClaudeBot 抓取-引荐比（每回流 1 点击）</text>
+              <text x="430" y="102" text-anchor="end" font-family="JetBrains Mono" font-size="13" font-weight="700" fill="#A62639">20,583 : 1</text>
+
+              <text x="0" y="128" font-size="10.5" fill="#595959">OpenAI 整体抓取-引荐比（每回流 1 点击）</text>
+              <text x="430" y="128" text-anchor="end" font-family="JetBrains Mono" font-size="13" font-weight="700" fill="#0F2C59">1,255 : 1</text>
+            </svg>
+            <div class="text-[11px] text-ink-400 border-t border-ink-100 pt-2">
+              Source: Cloudflare Radar (2025–2026 Q3); Presenc AI (May 2026).
+            </div>
+          </div>
+
+          <div class="avoid-break">
+            <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+              <div class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 15 · Middle-Path Governance</div>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">头部站点转向“中间路线”：封训练放搜索，但 73% 仍存隐形障碍</h3>
+            </div>
+            <div class="space-y-3 mt-3 text-xs sm:text-[13px]">
+              <div class="flex justify-between border-b border-ink-100 pb-2">
+                <span class="text-ink-700">Top 10,000 域名屏蔽训练爬虫 <code class="font-mono text-xs">GPTBot</code></span>
+                <span class="font-mono font-bold text-ink-950">17.6%</span>
+              </div>
+              <div class="flex justify-between border-b border-ink-100 pb-2">
+                <span class="text-ink-700">Top 10,000 域名屏蔽搜索爬虫 <code class="font-mono text-xs">OAI-SearchBot</code></span>
+                <span class="font-mono font-bold text-inst-navy">6.6%</span>
+              </div>
+              <div class="flex justify-between border-b border-ink-100 pb-2">
+                <span class="text-ink-700">受测站点存在阻碍 AI 抓取的技术障碍（OtterlyAI）</span>
+                <span class="font-mono font-bold text-inst-crimson">73.0%</span>
+              </div>
+              <p class="text-xs text-ink-600 leading-relaxed pt-1">
+                <strong>隐形误杀机理：</strong>2026.07 与 2026.09 Cloudflare 连续收紧混合爬虫默认拦截，大量站点虽在 <code class="font-mono">robots.txt</code> 放行搜索爬虫，却被 WAF 的 JS Challenge 在边缘节点静默拦截。
+              </p>
+            </div>
+            <div class="text-[11px] text-ink-400 border-t border-ink-100 pt-2 mt-3">
+              Source: Majestic Million (Jun 2026, n = 7,870); OtterlyAI (2026).
+            </div>
+          </div>
+        </div>
+
+        <!-- Exhibit 16: 四大架构脆弱性三线表 -->
+        <div class="avoid-break">
+          <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+            <span class="text-[11px] font-mono font-semibold text-inst-crimson uppercase">Exhibit 16 · Vulnerability &amp; Defense Matrix</span>
+            <h3 class="text-sm font-bold text-ink-950 mt-0.5">企业级 AI 搜索四大系统性脆弱点与工程容错防御机制</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="booktabs">
+              <thead>
+                <tr>
+                  <th style="width: 20%;">系统性脆弱点</th>
+                  <th style="width: 40%;">底层技术成因</th>
+                  <th style="width: 40%;">可落地工程防御机制</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="font-semibold">1. CDN/WAF 静默误杀</td>
+                  <td>Bot Fight Mode 对微软 Azure IP 段触发 JS Challenge；Google Search Console AI 退出开关误开</td>
+                  <td>审计 CDN Security Analytics，建立源站日志每日 HTTP 200 vs 403/429 自动告警</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold">2. 跨周期模型漂移</td>
+                  <td>底层模型每 3–6 个月大迭代（如 Gemini 3 致 46.3% 域名跌出 AIO）引发排名剧烈重洗</td>
+                  <td>建立固定提示词集的周度连续序列回归基线，剥离单次随机波动与结构性滑坡</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold">3. 时效衰减失血</td>
+                  <td>Seer Interactive（47,097 条样本）显示 73% 引用页 &lt;1 年更新、87% &lt;2 年更新</td>
+                  <td>对 Top-20 核心商业页实施季度实质数据刷新，严禁仅改发布日期不改内容</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold">4. 定价与参数幻觉</td>
+                  <td>官网将价格做进图片或藏于登录墙后，迫使模型抓取过时的第三方论坛旧贴</td>
+                  <td>公开透明的 SSR HTML 定价与规格表，同步清理高权重站外渠道的过期描述</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- P11 (透镜 I)：2027 拐点与可审计技术验收框架 -->
+      <!-- ================================================================ -->
+      <section id="p11" class="sheet p-7 sm:p-11">
+        <div class="flex items-center justify-between border-b border-ink-200 pb-2 mb-6 text-[11px] font-mono text-ink-500">
+          <span>LENS I · 2027 INFLECTIONS &amp; AUDITABLE RFP FRAMEWORK</span>
+          <span>P11 / ACTIONABLE CHECKLIST</span>
+        </div>
+
+        <h2 class="font-serif text-2xl sm:text-[26px] font-bold text-ink-950 leading-snug mb-5">
+          面向 2027 的技术演进拐点与可审计验收红线：企业级 GEO 尽调与 RFP 合同标准
+        </h2>
+
+        <div class="thesis-box mb-7">
+          <p class="text-xs sm:text-[13.5px] font-semibold text-ink-950">
+            核心判断：2027 年 AI 搜索治理将步入“Content Signals 权限分级 + Markdown 轻量化交付 + 首页自报财务归因”三轨并行期。技术与采购决策层必须以可复核的源站日志与受控复测增量为合同验收底线。
+          </p>
+        </div>
+
+        <!-- 2027 三阶段演进时间线（极简横线排版） -->
+        <div class="grid grid-cols-1 md:grid-cols-3 border-t-2 border-b border-ink-950 divide-y md:divide-y-0 md:divide-x divide-ink-200 mb-8">
+          <div class="py-4 md:pr-5">
+            <div class="font-mono text-[11px] text-inst-navy font-semibold">PHASE 1 · 2026 Q4 – 2027 Q1</div>
+            <div class="font-bold text-sm text-ink-950 mt-1">爬虫分流与基线确立</div>
+            <p class="text-xs text-ink-600 mt-1.5 leading-relaxed">全面落地 <code class="font-mono">Content-Signal</code> 策略，区分训练与搜索爬虫；建立 30–60 条 6 阶段买家意图跨引擎基线。</p>
+          </div>
+          <div class="py-4 md:px-5">
+            <div class="font-mono text-[11px] text-inst-navy font-semibold">PHASE 2 · 2027 Q2 – Q3</div>
+            <div class="font-bold text-sm text-ink-950 mt-1">多模态接地与轻量化交付</div>
+            <p class="text-xs text-ink-600 mt-1.5 leading-relaxed">技术文档站评估 Markdown 内容协商以降低 80% 抓取开销；图文、视频与 HTML 参数表形成跨模态一致背书。</p>
+          </div>
+          <div class="py-4 md:pl-5">
+            <div class="font-mono text-[11px] text-inst-navy font-semibold">PHASE 3 · 2027 Q4+</div>
+            <div class="font-bold text-sm text-ink-950 mt-1">AI ROI 财务级闭环</div>
+            <p class="text-xs text-ink-600 mt-1.5 leading-relaxed">打通 Top-1 引用位、首页 AI/Direct 增量与表单自报归因，淘汰无商业转化的虚荣提及指标。</p>
+          </div>
+        </div>
+
+        <!-- Exhibit 17: 机构级可勾选 Technical Due Diligence Checklist -->
+        <div class="mb-8">
+          <div class="border-t-2 border-ink-950 pt-2.5 mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 17 · Technical Due Diligence Checklist</span>
+              <h3 class="text-sm font-bold text-ink-950 mt-0.5">企业官网 AI 引用就绪度 8 项技术尽调自查表（支持现场勾选核算）</h3>
+            </div>
+            <div class="font-mono text-xs text-ink-950 border border-ink-950 px-2.5 py-1 bg-ink-50">
+              AUDIT SCORE: <strong id="auditScore" class="text-inst-navy">0 / 8 (0%)</strong>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 border-t border-b border-ink-200 divide-y divide-ink-200 text-xs" id="auditChecklist">
+            <label class="flex items-start gap-2.5 py-3 pr-4 cursor-pointer hover:bg-ink-50">
+              <input type="checkbox" class="audit-cb mt-0.5 accent-[#0F2C59]" />
+              <span><strong>01. 搜索爬虫显式放行：</strong><code class="font-mono">robots.txt</code> 明确 Allow <code class="font-mono">OAI-SearchBot</code>、<code class="font-mono">PerplexityBot</code>、<code class="font-mono">Claude-SearchBot</code>。</span>
+            </label>
+            <label class="flex items-start gap-2.5 py-3 md:pl-4 cursor-pointer hover:bg-ink-50">
+              <input type="checkbox" class="audit-cb mt-0.5 accent-[#0F2C59]" />
+              <span><strong>02. WAF/CDN 零静默拦截：</strong>近 30 天安全日志核验搜索爬虫均返回 HTTP 200，无 403/JS Challenge。</span>
+            </label>
+            <label class="flex items-start gap-2.5 py-3 pr-4 cursor-pointer hover:bg-ink-50">
+              <input type="checkbox" class="audit-cb mt-0.5 accent-[#0F2C59]" />
+              <span><strong>03. 裸 HTML 可读性：</strong>无 JS 抓取 Top-5 核心商业页，定价、结论与参数表直接位于源码中。</span>
+            </label>
+            <label class="flex items-start gap-2.5 py-3 md:pl-4 cursor-pointer hover:bg-ink-50">
+              <input type="checkbox" class="audit-cb mt-0.5 accent-[#0F2C59]" />
+              <span><strong>04. 黄金段落与层级：</strong>核心 H2 下配备 40–60 词正面回答，段落 120–180 词且层级严密。</span>
+            </label>
+            <label class="flex items-start gap-2.5 py-3 pr-4 cursor-pointer hover:bg-ink-50">
+              <input type="checkbox" class="audit-cb mt-0.5 accent-[#0F2C59]" />
+              <span><strong>05. 5% 事实密度升级：</strong>用可核验数值、HTML <code class="font-mono">&lt;table&gt;</code> 与认证编号替代主观营销词。</span>
+            </label>
+            <label class="flex items-start gap-2.5 py-3 md:pl-4 cursor-pointer hover:bg-ink-50">
+              <input type="checkbox" class="audit-cb mt-0.5 accent-[#0F2C59]" />
+              <span><strong>06. 12 个月保鲜机制：</strong>核心落地页与基准报告均在近 12 个月内完成实质数据刷新。</span>
+            </label>
+            <label class="flex items-start gap-2.5 py-3 pr-4 cursor-pointer hover:bg-ink-50">
+              <input type="checkbox" class="audit-cb mt-0.5 accent-[#0F2C59]" />
+              <span><strong>07. 真实会话 SSE 基线：</strong>已完成 30+ 通用买家意图提示词的多引擎真实网页端基线采集。</span>
+            </label>
+            <label class="flex items-start gap-2.5 py-3 md:pl-4 cursor-pointer hover:bg-ink-50">
+              <input type="checkbox" class="audit-cb mt-0.5 accent-[#0F2C59]" />
+              <span><strong>08. 首页与自报 ROI 归因：</strong>已追踪首页 AI Referrer 增量并在线索表单部署 AI 来源自报字段。</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Exhibit 18: RFP 合同红线三线表 -->
+        <div class="avoid-break">
+          <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+            <span class="text-[11px] font-mono font-semibold text-inst-crimson uppercase">Exhibit 18 · Contractual Acceptance Redlines</span>
+            <h3 class="text-sm font-bold text-ink-950 mt-0.5">可直接写入企业采购合同（RFP）的三项 GEO 技术验收红线</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="booktabs">
+              <thead>
+                <tr>
+                  <th style="width: 22%;">验收维度</th>
+                  <th style="width: 39%;">强制交付物（Handoff Artifacts）</th>
+                  <th style="width: 39%;">不合格一票否决红线</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="font-semibold">基线与复测真实性</td>
+                  <td>带时间戳的连续监测序列 + 原始 SSE 引用 URL 清单</td>
+                  <td>仅交付单次截屏或纯 API 跑分，无法核验真实出处 URL</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold">改造精度控制</td>
+                  <td>页面 Diff 变更记录（聚焦 5%–15% 事实与结构升级）</td>
+                  <td>批量铺设 AI 低质水文，或以部署 <code class="font-mono text-xs">llms.txt</code> 充当主交付物</td>
+                </tr>
+                <tr>
+                  <td class="font-semibold">受控增量验证</td>
+                  <td>重抓后 14–21 天同词复测报告（每词 3 次采样均值）</td>
+                  <td>中途篡改提示词措辞制造虚假增长，或混淆提及与引用</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- P12 (末页)：方法论、信源交叉印证与合规声明 -->
+      <!-- ================================================================ -->
+      <section id="p12" class="sheet p-7 sm:p-11">
+        <div class="flex items-center justify-between border-b border-ink-200 pb-2 mb-6 text-[11px] font-mono text-ink-500">
+          <span>METHODOLOGY, SOURCES &amp; DISCLOSURE</span>
+          <span>P12 / GOVERNANCE</span>
+        </div>
+
+        <h2 class="font-serif text-2xl sm:text-[26px] font-bold text-ink-950 leading-snug mb-6">
+          研究方法论、第三方信源交叉印证矩阵与机构级免责声明
+        </h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-b border-ink-200 py-5 mb-7 text-xs sm:text-[13px] text-ink-700 leading-relaxed">
+          <div>
+            <div class="font-mono text-[11px] uppercase tracking-wider text-ink-950 font-semibold mb-2">方法论与零虚构红线</div>
+            <p class="mb-2">
+              1. <strong>数据来源说明：</strong>本报告全部流量、份额、MAU、引用重合率、实证增幅与爬虫比例均直接溯源至 2024–2026 年公开可核验的第三方研究机构与同行评审论文，不同研究的样本和统计口径可能不同。
+            </p>
+            <p>
+              2. <strong>局限性提示：</strong>大语言模型联网检索具备概率性波动，且基础模型与 CDN 反爬策略处于高频迭代周期，本报告基准代表 2026 年 Q4 时点截面状态。
+            </p>
+          </div>
+          <div class="md:border-l md:border-ink-200 md:pl-6">
+            <div class="font-mono text-[11px] uppercase tracking-wider text-ink-950 font-semibold mb-2">重要免责声明（Disclosure）</div>
+            <p>
+              本报告由 BrandCiteLab Research Lab 汇编发布，仅供企业技术战略、增长与采购决策参考，不构成任何证券投资建议或软件采购承诺。企业在调整 <code class="font-mono text-xs">robots.txt</code>、CDN 防火墙策略及内容版权授权声明前，应结合自身法务与信息安全团队意见独立评估。
+            </p>
+          </div>
+        </div>
+
+        <!-- Exhibit 19: 第三方信源交叉印证表 -->
+        <div>
+          <div class="border-t-2 border-ink-950 pt-2.5 mb-2">
+            <span class="text-[11px] font-mono font-semibold text-inst-navy uppercase">Exhibit 19 · Primary &amp; Third-Party Source Register</span>
+            <h3 class="text-sm font-bold text-ink-950 mt-0.5">本报告核心引用第三方权威信源清单</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="booktabs">
+              <thead>
+                <tr>
+                  <th style="width: 24%;">研究机构 / 作者</th>
+                  <th style="width: 44%;">报告 / 实证研究名称</th>
+                  <th class="num" style="width: 14%;">发布时间</th>
+                  <th style="width: 18%;">支撑章节</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td class="font-semibold">Similarweb</td><td>AI Search Stats: Market Share, Referral &amp; Citation Data</td><td class="num">2026.05–09</td><td class="font-mono text-[11.5px]">P01, P04, P07, P08</td></tr>
+                <tr><td class="font-semibold">QuestMobile</td><td>《2026 年三季度 AI 应用市场发展报告》</td><td class="num">2026.10</td><td class="font-mono text-[11.5px]">P01, P04</td></tr>
+                <tr><td class="font-semibold">Ahrefs</td><td>AI Overviews Branded Study / llms.txt &amp; Schema 实验 / Reddit 衰减</td><td class="num">2026.06–10</td><td class="font-mono text-[11.5px]">P06, P07, P09</td></tr>
+                <tr><td class="font-semibold">Search Engine Land</td><td>AgentGEO Cross-Model Citation Optimization Study</td><td class="num">2026.12</td><td class="font-mono text-[11.5px]">P02, P06</td></tr>
+                <tr><td class="font-semibold">Cloudflare Radar</td><td>AI Crawler Traffic, Markdown for Agents &amp; Content Signals</td><td class="num">2025–2026 Q3</td><td class="font-mono text-[11.5px]">P06, P08, P10, P11</td></tr>
+                <tr><td class="font-semibold">Pew Research Center</td><td>Do People Click on Links in Google AI Summaries? (n=68,879)</td><td class="num">2025.07</td><td class="font-mono text-[11.5px]">P04</td></tr>
+                <tr><td class="font-semibold">SE Ranking</td><td>Cross-Platform Domain Overlap (2025.04) &amp; Gemini 3 / Traffic (2026)</td><td class="num">2025.04–2026.11</td><td class="font-mono text-[11.5px]">P04, P07, P10</td></tr>
+                <tr><td class="font-semibold">OtterlyAI / Seer Interactive</td><td>1M+ Citation Economy Report / 47,097 条内容时效性实证</td><td class="num">2026.02–07</td><td class="font-mono text-[11.5px]">P07, P10</td></tr>
+                <tr><td class="font-semibold">StatCounter / Growth Memo / BrightEdge</td><td>AI 引荐份额 / 185 项高客单 Top-1 转化 / 跨引擎分化</td><td class="num">2026.04–10</td><td class="font-mono text-[11.5px]">P01, P04, P07</td></tr>
+                <tr><td class="font-semibold">Princeton (Aggarwal et al.)</td><td>GEO: Generative Engine Optimization (ACM SIGKDD 2024)</td><td class="num">2024</td><td class="font-mono text-[11.5px]">P06</td></tr>
+                <tr><td class="font-semibold">中文行业参考专著（人民邮电出版社 / 微信读书）</td><td>《这就是GEO：在AI流量红利中抢占先机》</td><td class="num">2026</td><td class="font-mono text-[11.5px]">P02, P06, P10</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="mt-8 pt-4 border-t border-ink-200 flex flex-wrap justify-between gap-2 text-[11px] font-mono text-ink-400">
+          <span>© 2026 BrandCiteLab Research Lab. All rights reserved.</span>
+          <span>END OF REPORT · P12 / P12</span>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ==================== 极简原生交互脚本（零外部依赖） ==================== -->
+  <script>
+    (function () {
+      // 1. 阅读进度与左侧目录联动
+      const progressBar = document.getElementById('readProgress');
+      const progressText = document.getElementById('progressText');
+      const sections = document.querySelectorAll('section.sheet');
+      const tocLinks = document.querySelectorAll('.toc-link');
+      const mobileNav = document.getElementById('mobileNav');
+
+      function onScroll() {
+        const scrollTop = window.scrollY;
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+        const pct = maxScroll > 0 ? Math.min(100, Math.max(0, Math.round((scrollTop / maxScroll) * 100))) : 0;
+        if (progressBar) progressBar.style.width = pct + '%';
+        if (progressText) progressText.textContent = pct + '%';
+
+        let activeId = 'p01';
+        sections.forEach((sec) => {
+          if (sec.getBoundingClientRect().top <= 140) activeId = sec.id;
+        });
+        tocLinks.forEach((link) => {
+          link.classList.toggle('active', link.dataset.toc === activeId);
+        });
+        if (mobileNav && document.activeElement !== mobileNav) {
+          mobileNav.value = '#' + activeId;
+        }
+      }
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+
+      if (mobileNav) {
+        mobileNav.addEventListener('change', (e) => {
+          const target = document.querySelector(e.target.value);
+          if (target) target.scrollIntoView({ behavior: 'smooth' });
+        });
+      }
+
+      // 2. 精密 SVG 图表轻量 Hover Tooltip
+      const tooltip = document.getElementById('chartTooltip');
+      document.querySelectorAll('.chart-hover').forEach((el) => {
+        el.style.cursor = 'crosshair';
+        el.addEventListener('mouseenter', (e) => {
+          const msg = el.getAttribute('data-tip');
+          if (!msg || !tooltip) return;
+          tooltip.textContent = msg;
+          tooltip.style.opacity = '1';
+        });
+        el.addEventListener('mousemove', (e) => {
+          if (!tooltip) return;
+          const x = Math.min(window.innerWidth - 275, e.clientX + 14);
+          const y = Math.max(12, e.clientY - 38);
+          tooltip.style.left = x + 'px';
+          tooltip.style.top = y + 'px';
+        });
+        el.addEventListener('mouseleave', () => {
+          if (tooltip) tooltip.style.opacity = '0';
+        });
+      });
+
+      // 3. P05 蓝图架构节点检视器
+      const nodeSpecs = {
+        n1: {
+          title: 'NODE 01｜爬虫准入与 WAF 路由（确定性可控边界）',
+          badge: '可控度：100% 确定性干预',
+          badgeBg: 'bg-inst-navy',
+          input: '来自 OAI-SearchBot、PerplexityBot、Claude-SearchBot、Googlebot 的实时 HTTP GET 请求及反向 DNS 指纹。',
+          mech: 'CDN 边缘节点解析 robots.txt 与 WAF Bot Fight 规则，决定返回 HTTP 200 裸文档或触发 403 / JS Challenge 阻断。',
+          tradeoff: '一刀切封禁可节省 89.4% 训练带宽，但误杀实时搜索爬虫将直接导致品牌在 AI 联网回答中归零。',
+          probe: '抽查近 7 天源站访问日志中搜索爬虫的 HTTP 200 占比；严禁用伪造 UA 的 curl 替代真实 WAF 安全日志。'
+        },
+        n2: {
+          title: 'NODE 02｜DOM 清洗与语义分块（确定性可控边界）',
+          badge: '可控度：100% 确定性干预',
+          badgeBg: 'bg-inst-navy',
+          input: '源站返回的原始 HTML 字节流（AI 搜索爬虫普遍不等待重度客户端 JS 异步水合）。',
+          mech: '解析器剥离导航与脚本噪音，按 H1→H2→H3 层级与标准 HTML <table> 切分 120–180 词语义分块（Chunks）。',
+          tradeoff: '全站改 SSR 研发成本高，但仅对营销页实施 SSG/SSR 即可覆盖 80% 获客意图；清洗 DOM 可使引用率 38.1%→67.2%。',
+          probe: '使用无 JS 的 curl 抓取核心定价与对比页，核验关键数值与结论是否直接位于原始 HTML 源码中。'
+        },
+        n3: {
+          title: 'NODE 03｜查询改写与混合召回（平台侧概率黑盒）',
+          badge: '可控度：平台黑盒 · 间接影响',
+          badgeBg: 'bg-ink-700',
+          input: '买家的自然语言多轮复杂提问（含预算、规模、部署形态等约束条件）。',
+          mech: '平台将单次提问拆解（Query Fan-out）为多条子查询，并行执行 BM25 关键词检索与稠密向量召回。',
+          tradeoff: '扩大召回面会同步引入过时或低质语料噪声，导致部分传统 SEO 高排名页面落选（仅 38% AIO 引用在 Top-10）。',
+          probe: '通过 SSE 流式拦截捕获平台内部发出的改写检索词，反推页面缺失的买家意图 H2 标题。'
+        },
+        n4: {
+          title: 'NODE 04｜交叉重排与时效衰减（平台侧概率黑盒）',
+          badge: '可控度：平台黑盒 · 间接影响',
+          badgeBg: 'bg-ink-700',
+          input: '混合召回输出的数十至上百个候选网页分块及来源域名域龄/权威信号。',
+          mech: 'Cross-Encoder 交叉编码器结合实体权威度、站内外事实一致性与更新时间进行精细重排打分。',
+          tradeoff: '强时效权重（73% 引用页 <1 年更新）会快速淘汰长期不维护的文章，倒逼企业承担季度数据刷新成本。',
+          probe: '审计 Top-20 核心商业页近 12 个月实质内容更新记录，核对站外高权重评测中的定价与参数是否冲突。'
+        },
+        n5: {
+          title: 'NODE 05｜RAG 接地与 1–3 槽位截断（核心瓶颈）',
+          badge: '瓶颈节点：极窄槽位竞争',
+          badgeBg: 'bg-inst-crimson',
+          input: '重排后进入生成模型上下文窗口的极少数高置信度分块。',
+          mech: '模型在生成答案时执行事实接地（Grounding），仅将事实密度最高、最易核验的 1–3 个信源绑定为显式引用。',
+          tradeoff: '模型上下文窗口扩大但前端交互槽位极度收敛，74% 高客单 AI Mode 买家最终直接采购 Top-1 推荐。',
+          probe: '对比竞品高引用页与我方页面，执行 5% 外科手术式事实密度升级，严禁破坏原锚点的全量重写。'
+        },
+        n6: {
+          title: 'NODE 06｜SSE 流式输出与受控复测（可观测归因）',
+          badge: '可控度：可审计业务闭环',
+          badgeBg: 'bg-inst-pine',
+          input: '真实已登录浏览器环境下的 AI 回答流（text/event-stream）与官网首页访问/表单数据。',
+          mech: '提取可识别的引用链接，对照网站访问变化和客户自报来源。',
+          tradeoff: '单次测试存在模型概率波动，需锁定提示词集执行 14–21 天多轮采样，以周期成本换取统计置信度。',
+          probe: '导出带时间戳的连续监测序列与原始引用 URL 列表，严格区分口头提及与附官网出处引用。'
+        }
+      };
+
+      const archBtns = document.querySelectorAll('#archFlow .bp-node');
+      archBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const spec = nodeSpecs[btn.dataset.node];
+          if (!spec) return;
+          archBtns.forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById('niTitle').textContent = spec.title;
+          const badge = document.getElementById('niBadge');
+          badge.textContent = spec.badge;
+          badge.className = 'text-[11px] font-mono px-2 py-0.5 text-white ' + spec.badgeBg;
+          document.getElementById('niInput').textContent = spec.input;
+          document.getElementById('niMech').textContent = spec.mech;
+          document.getElementById('niTradeoff').textContent = spec.tradeoff;
+          document.getElementById('niProbe').textContent = spec.probe;
+        });
+      });
+
+      // 4. P08 行业三线表过滤与检索
+      const sectorBtns = document.querySelectorAll('.sector-btn');
+      const sectorSearch = document.getElementById('sectorSearch');
+      const sectorRows = document.querySelectorAll('#sectorTable tbody tr');
+      let currentSector = 'all';
+
+      function applySectorFilter() {
+        const q = (sectorSearch ? sectorSearch.value : '').trim().toLowerCase();
+        sectorRows.forEach((row) => {
+          const tags = row.dataset.tags || '';
+          const matchTag = currentSector === 'all' || tags.includes(currentSector);
+          const matchQ = !q || row.textContent.toLowerCase().includes(q);
+          row.classList.toggle('hidden', !(matchTag && matchQ));
+        });
+      }
+
+      sectorBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentSector = btn.dataset.sector;
+          sectorBtns.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('bg-inst-navy', active);
+            b.classList.toggle('text-white', active);
+            b.classList.toggle('bg-white', !active);
+            b.classList.toggle('text-ink-700', !active);
+          });
+          applySectorFilter();
+        });
+      });
+      if (sectorSearch) sectorSearch.addEventListener('input', applySectorFilter);
+
+      // 5. P11 技术尽调 Checklist 实时计分
+      const cbs = document.querySelectorAll('.audit-cb');
+      const scoreEl = document.getElementById('auditScore');
+      function updateScore() {
+        const checked = Array.from(cbs).filter((c) => c.checked).length;
+        const pct = Math.round((checked / cbs.length) * 100);
+        if (scoreEl) scoreEl.textContent = checked + ' / ' + cbs.length + ' (' + pct + '%)';
+      }
+      cbs.forEach((cb) => cb.addEventListener('change', updateScore));
+    })();
+  </script>
+{% endraw %}
+</div>
+{% endblock %}

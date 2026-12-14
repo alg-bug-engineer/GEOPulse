@@ -21,7 +21,7 @@ export const TopBar: React.FC = () => {
   const latestBatch = batches[0]
   const cycleText = latestBatch
     ? `第 ${latestBatch.cycleNumber} 轮 · ${
-        latestBatch.finishedAt ? latestBatch.finishedAt.slice(5, 16).replace('T', ' ') : '运行中'
+        {running:'运行中',paused:'已暂停',queued:'排队中',partial:'部分完成',completed:'已完成',aborted:'已中止'}[latestBatch.status] || '历史记录'
       }`
     : hasProject
     ? '尚无采集记录'

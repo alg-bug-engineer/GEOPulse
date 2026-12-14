@@ -1,4 +1,4 @@
-from assessment import evaluate_records
+from assessment import evaluate_records, legacy_record_key, record_key
 
 import json
 import os
@@ -181,6 +181,18 @@ def init_db() -> None:
                 PRIMARY KEY (user_id, id)
             );
 
+            CREATE TABLE IF NOT EXISTS snapshot_shares (
+                share_id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                snapshot_id TEXT NOT NULL,
+                public_json TEXT,
+                frozen_at INTEGER NOT NULL,
+                revoked_at INTEGER,
+                FOREIGN KEY (user_id, snapshot_id) REFERENCES snapshots(user_id, id) ON DELETE CASCADE
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_active_share
+                ON snapshot_shares(user_id, snapshot_id) WHERE revoked_at IS NULL;
+
             CREATE TABLE IF NOT EXISTS brands (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -204,6 +216,30 @@ def init_db() -> None:
                 created_at INTEGER NOT NULL,
                 UNIQUE (user_id, snapshot_id, record_idx)
             );
+
+            CREATE TABLE IF NOT EXISTS analysis_requests (
+                id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                request_id TEXT NOT NULL,
+                legacy INTEGER NOT NULL,
+                feature TEXT NOT NULL,
+                input_hash TEXT NOT NULL,
+                snapshot_id TEXT,
+                evidence_key TEXT,
+                attached INTEGER NOT NULL DEFAULT 0,
+                points INTEGER NOT NULL CHECK (points > 0),
+                price_version TEXT NOT NULL,
+                state TEXT NOT NULL CHECK (state IN ('reserved','settled','released','unknown')),
+                result_json TEXT,
+                error_code INTEGER,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                UNIQUE (user_id, request_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_analysis_input
+                ON analysis_requests(user_id, feature, input_hash, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_analysis_snapshot
+                ON analysis_requests(user_id, snapshot_id, state);
 
             CREATE TABLE IF NOT EXISTS action_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -334,8 +370,46 @@ def init_db() -> None:
             """
         )
 
+        from payment_events import init_payment_schema
+        from workspace_schema import init_workspace_schema
+        conn.execute("BEGIN IMMEDIATE")
+        init_payment_schema(conn)
+        import credit_ledger
+        credit_ledger.init_schema(conn)
+        init_workspace_schema(conn)
+        import hosted_jobs
+        hosted_jobs.init_schema(conn)
+        import provider_secrets
+        import release_controls
+        release_controls.init_schema(conn)
+        provider_secrets.migrate(conn)
+
         # Idempotent column migrations for pre-existing production DBs
         _ensure_column(conn, "snapshots", "assessment_json", "TEXT NOT NULL DEFAULT '{}'")
+        _ensure_column(conn, "action_items", "analysis_id", "INTEGER REFERENCES analysis_requests(id)")
+        _ensure_column(conn, "analysis_requests", "matrix_lang", "TEXT")
+        _ensure_column(conn, "credit_logs", "analysis_id", "INTEGER REFERENCES analysis_requests(id)")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_settlement ON credit_logs(analysis_id)")
+        # An old share_id alone cannot prove which revision or fields were approved.
+        # Keep the owner’s revocation handle but never serve a mutable fallback.
+        conn.execute("""
+            INSERT INTO snapshot_shares (share_id, user_id, snapshot_id, frozen_at)
+            SELECT share_id, user_id, id, ? FROM snapshots WHERE share_id IS NOT NULL
+            ON CONFLICT(share_id) DO NOTHING
+        """, (int(time.time()),))
+        _ensure_column(conn, "snapshots", "assessment_version", "INTEGER NOT NULL DEFAULT 1")
+        for row in conn.execute("""
+            SELECT user_id, id, records_json, assessment_json FROM snapshots
+            WHERE assessment_version = 1 AND assessment_json <> '{}'
+        """):
+            reviews = json.loads(row["assessment_json"])
+            for record in json.loads(row["records_json"]):
+                old = legacy_record_key(record)
+                if old in reviews:
+                    reviews.setdefault(record_key(record), reviews[old])
+            conn.execute("UPDATE snapshots SET assessment_json=? WHERE user_id=? AND id=?",
+                         (json.dumps(reviews, ensure_ascii=False), row["user_id"], row["id"]))
+        conn.execute("UPDATE snapshots SET assessment_version=2 WHERE assessment_version=1")
         _ensure_column(conn, "users", "google_sub", "TEXT")
         _ensure_column(conn, "users", "auth_provider", "TEXT NOT NULL DEFAULT 'email'")
         _ensure_column(conn, "users", "plan_expires_at", "INTEGER")

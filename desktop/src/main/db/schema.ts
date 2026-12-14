@@ -1,6 +1,4 @@
 export const DB_SCHEMA_SQL = `
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS projects (
     id                  TEXT PRIMARY KEY,
@@ -16,6 +14,24 @@ CREATE TABLE IF NOT EXISTS projects (
     created_at          TEXT NOT NULL,
     updated_at          TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS hosted_requests (
+    requestId TEXT PRIMARY KEY,
+    workspace TEXT NOT NULL,
+    project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    conversation TEXT REFERENCES conversations(id) ON DELETE CASCADE,
+    evidence INTEGER,
+    query TEXT,
+    digest TEXT NOT NULL,
+    feature TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    points INTEGER NOT NULL,
+    expires INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    created TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hosted_by_project ON hosted_requests(workspace,project,created);
 
 CREATE TABLE IF NOT EXISTS prompts (
     id                  TEXT PRIMARY KEY,
@@ -155,3 +171,49 @@ CREATE INDEX IF NOT EXISTS idx_cite_proj_plat_ch ON citations(project_id, platfo
 CREATE INDEX IF NOT EXISTS idx_prompts_proj ON prompts(project_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_llm_usage_created ON llm_usage_logs(created_at DESC);
 `;
+
+export const PATROL_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS patrol_plans (
+    batch_id TEXT PRIMARY KEY REFERENCES batches(id) ON DELETE CASCADE,
+    project_json TEXT NOT NULL, options_json TEXT NOT NULL, rules_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS patrol_tasks (
+    id TEXT PRIMARY KEY, batch_id TEXT NOT NULL REFERENCES patrol_plans(batch_id) ON DELETE CASCADE,
+    slot INTEGER NOT NULL, platform_key TEXT NOT NULL, platform TEXT NOT NULL,
+    sample_no INTEGER NOT NULL DEFAULT 1, account_id TEXT NOT NULL, prompt_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending', error_code TEXT,
+    latest_attempt_id TEXT, active_attempt_id TEXT,
+    UNIQUE(batch_id,slot,platform_key,sample_no)
+);
+CREATE TABLE IF NOT EXISTS patrol_attempts (
+    id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES patrol_tasks(id) ON DELETE CASCADE,
+    attempt_no INTEGER NOT NULL, state TEXT NOT NULL, error_code TEXT, conversation_url TEXT,
+    conversation_id TEXT UNIQUE REFERENCES conversations(id) ON DELETE SET NULL,
+    started_at TEXT NOT NULL, finished_at TEXT, UNIQUE(task_id,attempt_no)
+);
+CREATE TABLE IF NOT EXISTS evidence_revisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL, digest TEXT NOT NULL, evidence_json TEXT NOT NULL,
+    created_at TEXT NOT NULL, UNIQUE(conversation_id,revision)
+);
+CREATE TABLE IF NOT EXISTS assessment_revisions (
+    id INTEGER PRIMARY KEY,
+    evidence_id INTEGER NOT NULL REFERENCES evidence_revisions(id) ON DELETE CASCADE,
+    source TEXT NOT NULL, revision INTEGER NOT NULL, result_json TEXT NOT NULL,
+    created_at TEXT NOT NULL, UNIQUE(evidence_id,source,revision)
+);
+CREATE INDEX IF NOT EXISTS assessment_order ON assessment_revisions(evidence_id,id);
+CREATE INDEX IF NOT EXISTS idx_legacy_prompt ON conversations(batch_id,platform_key,prompt_text);
+CREATE VIEW IF NOT EXISTS effective_conversations AS
+    SELECT c.*, t.slot AS task_slot, p.project_json AS frozen_brand,
+      p.batch_id IS NULL AND EXISTS (
+        SELECT 1 FROM conversations other WHERE other.batch_id=c.batch_id
+          AND other.platform_key=c.platform_key AND other.prompt_text=c.prompt_text AND other.id<>c.id
+      ) AS ambiguous_legacy
+    FROM conversations c
+    LEFT JOIN patrol_plans p ON p.batch_id=c.batch_id
+    LEFT JOIN patrol_attempts a ON a.conversation_id=c.id
+    LEFT JOIN patrol_tasks t ON t.id=a.task_id
+    WHERE p.batch_id IS NULL OR t.active_attempt_id=a.id;
+`

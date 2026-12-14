@@ -1,69 +1,14 @@
 import { describe, it, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import { build } from 'vite'
+import { createHarness } from './harness.mjs'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const desktopDir = path.resolve(__dirname, '..')
-
-let diagnosis
-let parseHits
-let VaultDatabase
-let LlmRouter
-let tmpDir
-
+let diagnosis, parseHits, VaultDatabase, LlmRouter, PatrolEngine, streamExcerpt, dueToday, createScheduler, tmpDir, cleanup
 before(async () => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'geopulse-db-test-'))
-  fs.symlinkSync(path.join(desktopDir, 'node_modules'), path.join(tmpDir, 'node_modules'))
-  const electronMockFile = path.join(tmpDir, 'electron-mock.mjs')
-  fs.writeFileSync(
-    electronMockFile,
-    `export const net = { fetch: async (...args) => {const r=await globalThis.fetch(...args);return r instanceof Response ? r : Response.json(await r.json())} }; export const app = { getPath: () => ${JSON.stringify(tmpDir)} }\nexport const safeStorage = { isEncryptionAvailable: () => false, encryptString: (s) => Buffer.from(s), decryptString: (b) => b.toString('utf8') }\n`
-  )
-
-  await build({
-    configFile: false,
-    logLevel: 'silent',
-    build: {
-      outDir: tmpDir,
-      emptyOutDir: false,
-      ssr: path.join(desktopDir, 'src/main/db/database.ts'),
-      rollupOptions: {
-        output: { format: 'es', entryFileNames: 'database.mjs' }
-      }
-    }
-  })
-  await build({
-    configFile: false,
-    logLevel: 'silent',
-    resolve: { alias: { electron: electronMockFile } },
-    build: {
-      outDir: tmpDir,
-      emptyOutDir: false,
-      ssr: path.join(desktopDir, 'src/main/llm/llm-router.ts'),
-      rollupOptions: {
-        output: { format: 'es', entryFileNames: 'llm-router.mjs' }
-      }
-    }
-  })
-  await build({configFile:false,logLevel:'silent',build:{outDir:tmpDir,emptyOutDir:false,
-    ssr:path.join(desktopDir,'src/main/search.ts'),rollupOptions:{output:{format:'es',entryFileNames:'search.mjs'}}}})
-  await build({configFile:false,logLevel:'silent',build:{outDir:tmpDir,emptyOutDir:false,
-    ssr:path.join(desktopDir,'src/main/export/diagnosis.ts'),rollupOptions:{output:{format:'es',entryFileNames:'diagnosis.mjs'}}}})
-  diagnosis=(await import(pathToFileURL(path.join(tmpDir,'diagnosis.mjs')).href)).diagnosis
-  parseHits=(await import(pathToFileURL(path.join(tmpDir,'search.mjs')).href)).parseHits
-  VaultDatabase = (await import(pathToFileURL(path.join(tmpDir, 'database.mjs')).href)).VaultDatabase
-  LlmRouter = (await import(pathToFileURL(path.join(tmpDir, 'llm-router.mjs')).href)).LlmRouter
+  ;({diagnosis, parseHits, VaultDatabase, LlmRouter, PatrolEngine, streamExcerpt, dueToday, createScheduler, tmpDir, cleanup} = await createHarness())
 })
-
-after(() => {
-  if (tmpDir) {
-    fs.rmSync(tmpDir, { recursive: true, force: true })
-  }
-})
+after(() => cleanup?.())
 
 describe('VaultDatabase production behavior', () => {
   it('starts completely empty with zero demo projects, accounts, or conversations', () => {
@@ -416,22 +361,8 @@ describe('VaultDatabase production behavior', () => {
 })
 
 it('runs different platforms concurrently, drains paused work and prevents overlapping batches', async () => {
-  fs.writeFileSync(path.join(tmpDir, 'worker-mock.mjs'), 'export const BrowserWindow = {}, session = {}, Notification = {}')
-  for (const name of ['patrol-engine', 'schedule']) {
-    await build({
-      configFile: false, logLevel: 'silent',
-      resolve: { alias: { electron: path.join(tmpDir, 'worker-mock.mjs') } },
-      build: {
-        outDir: tmpDir, emptyOutDir: false,
-        ssr: path.join(desktopDir, 'src/main/capture', name + '.ts'),
-        rollupOptions: { output: { format: 'es', entryFileNames: name + '.mjs' } }
-      }
-    })
-  }
-  const { PatrolEngine, streamExcerpt } = await import(pathToFileURL(path.join(tmpDir, 'patrol-engine.mjs')).href)
   assert.equal(streamExcerpt(['data: {"access_token":"secret"}\ndata: {"delta":"hello"}']), 'data: {"delta":"hello"}')
   assert.equal(streamExcerpt(['{"unrelated":true}']), '')
-  const { dueToday, createScheduler } = await import(pathToFileURL(path.join(tmpDir, 'schedule.mjs')).href)
   const vault = new VaultDatabase(path.join(tmpDir, 'parallel.sqlite'))
   const projectId = vault.upsertProject({name: '测试'}).id
   vault.bulkUpsertPrompts(projectId, ['问题一','问题二'].map(text => ({text, enabled: true})))
@@ -590,6 +521,7 @@ it('counts the requests sent before stopping and keeps the completed copy withou
   globalThis.fetch=async()=>Response.json({choices:[{message:{content:++requests===1?'提纲':article}}]})
   try{
     const router=new LlmRouter(vault)
+    router.selectProvider('openai')
     router.saveProvider('openai','unit-test','gpt-4o-mini')
     const project=vault.upsertProject({name:'纸舟'})
     const work=vault.upsertWorkItem({title:'儿童书桌',why:'高度调节',projectId:project.id})

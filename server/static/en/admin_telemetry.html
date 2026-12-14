@@ -19,6 +19,7 @@
       <span class="adm-top-crumb">Site telemetry & operations</span>
     </div>
     <div class="adm-top-right">
+      <a href="/admin/pilot" class="adm-top-link">Pilot operations</a>
       <a href="/llms.txt" target="_blank" class="adm-top-link">llms.txt ↗</a>
       <a href="/sitemap.xml" target="_blank" class="adm-top-link">sitemap.xml ↗</a>
       <span id="adm-email" class="adm-email-chip">-</span>
@@ -334,7 +335,7 @@
       $("adm-users-tbody").innerHTML = users.length
         ? users.map((u) => {
           const isPro = u.plan === "pro";
-          const expText = isPro && u.planExpiresAt ? `Expires ${BCL.formatTs(u.planExpiresAt)}` : (isPro ? "Lifetime Pro" : "-");
+          const expText = isPro && u.planExpiresAt ? `Expires ${BCL.formatTs(u.planExpiresAt)}` : (isPro ? "No expiry recorded" : "-");
           return `
             <tr>
               <td>

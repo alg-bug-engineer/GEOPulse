@@ -391,7 +391,7 @@ export const StudioView: React.FC = () => {
             <div className="p-3.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-[12px] font-semibold">品牌事实库 · 全项目</span>
-                {!llmConfig?.hasAnyKey && (
+                {!llmConfig?.selectedHasKey && (
                   <button onClick={() => setView('llm')} className="text-[11px] text-amber-600 hover:underline">
                     去配 Key →
                   </button>

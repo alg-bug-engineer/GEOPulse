@@ -442,6 +442,30 @@
     };
   }
 
+  // Persist only a digest and an opaque ID. An ambiguous network retry reuses
+  // the same request. Explicitly running again after success gets a fresh ID.
+  async function analyze(kind, input) {
+    const data = new TextEncoder().encode(JSON.stringify([state.me.user.id, kind, input]));
+    const digest = await crypto.subtle.digest("SHA-256", data);
+    const key = "bcl_analysis:" + Array.from(new Uint8Array(digest)).join(".");
+    const requestId = sessionStorage.getItem(key) || crypto.randomUUID();
+    sessionStorage.setItem(key, requestId);
+    try {
+      const result = await BCL.api("/api/analyze/" + kind, {
+        method: "POST", body: JSON.stringify({ ...input, requestId })
+      });
+      sessionStorage.removeItem(key);
+      return result;
+    } catch (err) {
+      if (err.requestId && ["reserved", "unknown"].includes(err.analysisState)) {
+        sessionStorage.setItem(key, err.requestId);
+      } else if (err.status && err.status !== 504 && err.status !== 500) {
+        sessionStorage.removeItem(key);
+      }
+      throw err;
+    }
+  }
+
   $("btn-ai-matrix").onclick = async () => {
     const category = $("bf-category").value.trim();
     if (!category) return BCL.toast("请先填写产品或服务类别", true);
@@ -449,15 +473,12 @@
     btn.disabled = true;
     $("bf-status").textContent = "正在调用云端大模型生成 6 阶段短提问…";
     try {
-      const res = await BCL.api("/api/analyze/matrix", {
-        method: "POST",
-        body: JSON.stringify({
-          category,
-          audience: $("bf-audience").value.trim(),
-          brand: $("bf-name").value.trim(),
-          competitors: $("bf-competitors").value.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
-          lang: window.bclLang
-        })
+      const res = await analyze("matrix", {
+        category,
+        audience: $("bf-audience").value.trim(),
+        brand: $("bf-name").value.trim(),
+        competitors: $("bf-competitors").value.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+        lang: window.bclLang
       });
       const qs = (res.value?.questions || [])
         .map((q) => ({ text: stripPromptPrefix(q.prompt || ""), stage: (q.stage || "").trim() }))
@@ -522,7 +543,14 @@
       $("run-detail-title").textContent = `${detail.brand} · ${detail.dateLabel}`;
       $("run-detail-meta").textContent = BCLAssessment.summary(detail.assessment);
 
-      $("btn-share-run").classList.remove("hidden");
+      if (detail.unverifiedReviewCount) {
+        $("run-detail-meta").textContent += " · 部分历史归因无法核验，已与当前回答分开保存。";
+      }
+      if (detail.shareNeedsReview) {
+        $("run-detail-meta").textContent += " · 旧分享版本无法核验，请先在分享管理中撤销旧链接。";
+      }
+      $("btn-share-run").classList.toggle("hidden", Boolean(detail.shareNeedsReview || detail.shareId)
+        || state.me.user.plan !== "pro");
 
       if (detail.shareId) {
         const fullUrl = location.origin + "/r/" + detail.shareId;
@@ -569,19 +597,16 @@
         btn.disabled = true;
         btn.textContent = "归因诊断中…";
         try {
-          const res = await BCL.api("/api/analyze/review", {
-            method: "POST",
-            body: JSON.stringify({
-              lang: window.bclLang,
-              target: snap.brand,
-              competitors: snap.competitors || [],
-              question: rec.prompt,
-              platform: rec.platform,
-              answer: rec.answer,
-              citations: rec.citations || [],
-              snapshotId: snap.id,
-              recordIdx: idx
-            })
+          const res = await analyze("review", {
+            lang: window.bclLang,
+            target: snap.brand,
+            competitors: snap.competitors || [],
+            question: rec.prompt,
+            platform: rec.platform,
+            answer: rec.answer,
+            citations: rec.citations || [],
+            snapshotId: snap.id,
+            recordIdx: idx
           });
           box.innerHTML = BCL.renderReviewHTML(res);
           box.classList.remove("hidden");
@@ -604,7 +629,10 @@
   $("btn-share-run").onclick = async () => {
     if (!state.selectedSnapId) return;
     try {
-      const res = await BCL.api(`/api/snapshots/${encodeURIComponent(state.selectedSnapId)}/share`, { method: "POST" });
+      const id = state.selectedSnapId;
+      const res = await BCL.api(`/api/snapshots/${encodeURIComponent(id)}/share`, { method: "POST" });
+      if (state.selectedSnapId !== id) return;
+      $("btn-share-run").classList.add("hidden");
       const fullUrl = location.origin + res.shareUrl;
       $("run-share-url").innerHTML = `只读报告已生成：<a href="${BCL.esc(fullUrl)}" target="_blank">${BCL.esc(fullUrl)}</a>`;
       $("run-share-banner").classList.remove("hidden");
@@ -653,6 +681,7 @@
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <span class="tag ${a.status === "done" ? "tag-accent" : "tag-comp"}">${a.status === "done" ? "已完成" : "待整改"}</span>
+            ${a.verifiedEvidence === false ? '<span class="tag tag-muted">旧版依据未核验</span>' : ""}
             <strong>${BCL.esc(a.target)}</strong>
             ${a.brand ? `<span class="tag tag-muted">${BCL.esc(a.brand)}</span>` : ""}
           </div>
@@ -710,15 +739,18 @@
     }
     tbody.innerHTML = state.shares.map((s) => {
       const fullUrl = location.origin + s.shareUrl;
+      const pct = n => n == null ? "—" : n + "%";
+      const link = s.needsReview ? "旧版本无法核验，已停止公开。请撤销后重新分享。"
+        : `<a href="${BCL.esc(fullUrl)}" target="_blank" class="mono tc-link-btn" style="font-size:12px;padding:0;">${BCL.esc(s.shareUrl)}</a>`;
       return `
         <tr>
           <td><strong>${BCL.esc(s.brand)}</strong><div class="muted" style="font-size:12px;">${BCL.esc(s.platforms.join(", "))}</div></td>
           <td>${BCL.esc(s.dateLabel)}</td>
-          <td class="num">${s.mentionRate}% / ${s.top1Rate}%</td>
-          <td><a href="${BCL.esc(fullUrl)}" target="_blank" class="mono tc-link-btn" style="font-size:12px;padding:0;">${BCL.esc(s.shareUrl)}</a></td>
+          <td class="num">${pct(s.mentionRate)} / ${pct(s.top1Rate)}</td>
+          <td>${link}</td>
           <td>
             <div style="display:flex;gap:8px;">
-              <button class="tc-link-btn btn-cp-sh" data-url="${BCL.esc(fullUrl)}">复制</button>
+              ${s.needsReview ? "" : `<button class="tc-link-btn btn-cp-sh" data-url="${BCL.esc(fullUrl)}">复制</button>`}
               <button class="tc-link-btn is-danger btn-rev-sh" data-id="${BCL.esc(s.snapshotId)}">撤销</button>
             </div>
           </td>
@@ -736,6 +768,7 @@
       b.onclick = async () => {
         await BCL.api(`/api/snapshots/${encodeURIComponent(b.dataset.id)}/share`, { method: "DELETE" });
         BCL.toast("已撤销分享链接");
+        if (state.selectedSnapId === b.dataset.id) await openSnapshot(b.dataset.id);
         loadShares();
       };
     });
@@ -766,12 +799,6 @@
       $("set-compare").classList.toggle("hidden", isPro);
       $("set-plan-title").textContent = isPro ? "我的 Pro 权益" : "套餐与订阅";
     }
-    if ($("btn-upgrade-pro")) {
-      $("btn-upgrade-pro").textContent = isPro ? "续费 Pro 包月 · $29" : "升级 Pro 包月 · $29";
-    }
-    if ($("btn-buy-pass")) {
-      $("btn-buy-pass").textContent = isPro ? "续费 30 天卡 ¥199 · 微信/支付宝" : "30 天卡 ¥199 · 微信/支付宝";
-    }
     if ($("set-plan-badge")) {
       $("set-plan-badge").textContent = isPro ? "PRO" : "FREE";
       $("set-plan-badge").classList.toggle("cx-chip-primary", true);
@@ -787,20 +814,24 @@
     const isPro = state.me.user.plan === "pro";
     const cap = isPro ? 200 : 5;
     if ($("topbar-credits")) {
-      $("topbar-credits").textContent = credits <= cap ? `${credits} / ${cap}` : `${credits} 次`;
+      $("topbar-credits").textContent = credits + " 点";
     }
     if ($("sb-credits-bar")) {
       const pct = Math.min(100, Math.max(0, Math.round((credits / cap) * 100)));
       $("sb-credits-bar").style.width = `${pct}%`;
     }
     if ($("set-credits-text")) {
-      $("set-credits-text").textContent = isPro ? `Pro 周期余量 ${credits} 次` : `剩余 ${credits} 次云端 AI 诊断`;
+      $("set-credits-text").textContent = "账户余额 " + credits + " 点";
     }
   }
 
   async function loadBillingStatus() {
     try {
-      const data = await BCL.api("/api/billing/status");
+      const [data, catalog] = await Promise.all([
+        BCL.api("/api/billing/status"),
+        BCL.api("/api/billing/products", {cache:"no-store"}).catch(() => null)
+      ]);
+      renderBilling(data, catalog);
       if (state.me) {
         state.me.user.plan = data.plan;
         state.me.user.planExpiresAt = data.planExpiresAt;
@@ -820,13 +851,13 @@
               <td class="num muted">${BCL.formatTs(o.created_at)}</td>
               <td class="mono">${BCL.esc(o.provider)}${o.external_order_id ? " · " + BCL.esc(o.external_order_id) : ""}</td>
               <td>${BCL.esc(o.order_type)}</td>
-              <td class="num">${o.amount_cents ? (o.amount_cents / 100).toFixed(2) + " " + BCL.esc(o.currency) : "兑换码"}</td>
-              <td><span class="tag tag-accent">${BCL.esc(o.status)}</span></td>
+              <td class="num">${o.amount_cents ? (o.amount_cents / 100).toFixed(2) + " " + BCL.esc(o.currency) : o.provider === "admin" ? "人工赠送" : "兑换码"}</td>
+              <td><span class="tag tag-accent">${BCL.esc(o.status)}</span>${o.reversed_cents ? " · " + "已冲正 " + (o.reversed_cents / 100).toFixed(2) + " " + BCL.esc(o.currency) : ""}</td>
             </tr>`).join("")
           : `<tr><td colspan="5" class="muted" style="text-align:center;padding:18px;">暂无订单记录</td></tr>`;
       }
     } catch {
-      // ignore if endpoint unavailable
+      $("billing-products").textContent = "无法获取账单，请稍后重试。";
     }
   }
 
@@ -874,26 +905,47 @@
     }
   };
 
-  if ($("btn-upgrade-pro")) {
-    $("btn-upgrade-pro").onclick = async () => {
-      try {
-        const res = await BCL.api("/api/billing/checkout", { method: "POST", body: JSON.stringify({ planCode: "pro_monthly" }) });
-        if (res.checkoutUrl) location.href = res.checkoutUrl;
-      } catch (err) {
-        BCL.toast(err.message, true);
-      }
-    };
-  }
-
-  if ($("btn-buy-pass")) {
-    $("btn-buy-pass").onclick = async () => {
-      try {
-        const res = await BCL.api("/api/billing/checkout", { method: "POST", body: JSON.stringify({ planCode: "pro_pass_30d" }) });
-        if (res.checkoutUrl) location.href = res.checkoutUrl;
-      } catch (err) {
-        BCL.toast(err.message, true);
-      }
-    };
+  function renderBilling(data, catalog) {
+    const container = $("billing-products");
+    container.replaceChildren();
+    const names = {pro_monthly:"Pro 月付", pro_annual:"Pro 年付", pro_pass_30d:"30 天卡",
+      pro_pass_90d:"90 天卡", credit_pack_100:"增购额度"};
+    const kinds = {trial:"体验", legacy:"原余额", subscription:"订阅", admin:"人工赠送", redeem:"兑换", purchase:"增购"};
+    const buckets = (data.balance?.buckets || []).map(b => kinds[b.kind] + " " + b.available +
+      (b.retained ? " · " + "到期暂停使用" + " " + b.retained : ""));
+    $("set-buckets").textContent = [...buckets, "冻结 " + (data.balance?.reserved || 0)].join(" · ");
+    const sub = data.subscription;
+    const notes = [];
+    if (sub?.status === "canceled") notes.push("已取消自动续费，已付周期内继续使用。");
+    if (sub?.status === "expired") notes.push("权益已到期，仍可导出本地历史和撤销报告。");
+    if (data.nextGrant) notes.push("下次发放 " + data.nextGrant.points + " 点" + " · " + BCL.formatTs(data.nextGrant.grant_at));
+    $("set-validity").textContent = notes.join(" ");
+    if (!catalog) container.textContent = "无法获取商品，请稍后重试。";
+    else if (!catalog.items.length) container.textContent = "暂未开放新购。已有时长卡和兑换码仍可使用。";
+    else if (!data.canPurchase) container.textContent = "仅受邀账号可购买。";
+    else for (const p of catalog.items) {
+      if (!names[p.planCode]) continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = p.provider === catalog.preferred ? "btn btn-primary" : "btn btn-outline";
+      b.style.cssText = "white-space:normal;height:auto;min-height:38px;padding:9px 14px;text-align:left;width:100%;";
+      const credits = p.creditsPerPeriod + " 点";
+      const grant = p.periods === 12 ? "每月 " + credits + " × 12" : p.planCode === "pro_monthly" ? "每月 " + credits : "一次发放 " + credits;
+      b.textContent = [names[p.planCode],p.currency+" "+(p.amountCents/100).toFixed(2),grant,p.provider].join(" · ");
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const res = await BCL.api("/api/billing/checkout", {method:"POST", body:JSON.stringify({
+            provider:p.provider, planCode:p.planCode, amountCents:p.amountCents, currency:p.currency
+          })});
+          if (res.checkoutUrl) location.href = res.checkoutUrl;
+        } catch (err) {
+          BCL.toast(err.message,true);
+          await loadBillingStatus();
+        } finally { b.disabled = false; }
+      };
+      container.append(b);
+    }
   }
 
   if ($("btn-redeem-code")) {

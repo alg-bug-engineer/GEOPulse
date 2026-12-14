@@ -14,6 +14,10 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+function decision(row:{mentioned:boolean;recommended:boolean;misidentified:boolean}) {
+  return row.misidentified ? '品牌误判' : row.recommended ? '已推荐' : row.mentioned ? '仅提及' : '未提及'
+}
+
 export const ConversationDrawer: React.FC = () => {
   const {
     activeConvDetail,
@@ -63,6 +67,8 @@ export const ConversationDrawer: React.FC = () => {
     setBusy(true)
     try {
       await fn()
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '保存失败，请重新打开问答', 'error')
     } finally {
       setBusy(false)
     }
@@ -83,6 +89,9 @@ export const ConversationDrawer: React.FC = () => {
                 {conv.stage}
               </span>
               <StatusBadge conv={conv} />
+              {conv.ambiguousLegacy && <span className="text-xs text-amber-700">旧批次同题多条，题位待核对</span>}
+              {conv.historicalAttempt && <span className="text-xs text-zinc-500">历史尝试 · 不计入统计</span>}
+              {conv.needsReview && <span className="text-xs text-amber-700 dark:text-amber-400">待复核</span>}
               {conv.humanAudited && (
                 <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-accent border border-blue-200 dark:border-blue-900">
                   已人工校准
@@ -177,7 +186,29 @@ export const ConversationDrawer: React.FC = () => {
                 </details>
               )}
 
-              {/* 人工审计与备注 */}
+              {conv.status==='success' && (
+                <section className="text-xs leading-6 space-y-1">
+                  <strong>当前生效 · {decision(conv)}（{conv.humanAudited ? '人工复核' : conv.assessmentSource==='model' ? '模型判读' : conv.assessmentSource==='legacy' ? '历史判读' : '本地规则'}）</strong>
+                  <span className="text-zinc-500 ml-2">证据版本 {conv.evidenceRevision}</span>
+                  {conv.machineAssessment && <p className="text-zinc-500">
+                    最近自动判读 · {decision(conv.machineAssessment)} · {conv.machineAssessment.assessmentVersion}
+                    {conv.humanAudited && '，保留人工结论'}
+                  </p>}
+                  {!!conv.pastNotes?.length && (
+                    <details className="text-zinc-500">
+                      <summary className="cursor-pointer">旧证据备注（不影响当前判读）</summary>
+                      {conv.pastNotes.map((n,i)=><p key={i}>版本 {n.revision} · {n.note}</p>)}
+                    </details>
+                  )}
+                  {conv.fallbackReason && <p className="text-amber-700 dark:text-amber-400">{conv.fallbackReason}</p>}
+                  {conv.needsReview && <p className="text-amber-700 dark:text-amber-400">原文、来源或自动判断需要核对。请根据当前证据重新判定。</p>}
+                  {conv.humanAudited && !conv.historicalAttempt && (
+                    <button className="text-accent" disabled={busy}
+                      onClick={()=>runAction(()=>saveHumanAudit(conv.id,{mode:'revoke'}))}>撤销人工结论，采用自动判读</button>
+                  )}
+                </section>
+              )}
+              {!conv.historicalAttempt && conv.status==='success' && (
               <div className="p-3.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="text-[11.5px] font-semibold text-zinc-700 dark:text-zinc-200">人工复核判定</div>
@@ -221,7 +252,7 @@ export const ConversationDrawer: React.FC = () => {
                     保存备注
                   </button>
                 </div>
-              </div>
+              </div>)}
             </>
           )}
 
@@ -340,7 +371,7 @@ export const ConversationDrawer: React.FC = () => {
           </button>
           <div className="flex items-center gap-2">
             <button
-              disabled={busy}
+              disabled={busy || conv.historicalAttempt || conv.status!=='success'}
               onClick={() => runAction(() => reEvaluateConv(conv.id))}
               className="h-8 px-3 rounded border border-zinc-200 dark:border-zinc-700 text-[11.5px] hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
             >

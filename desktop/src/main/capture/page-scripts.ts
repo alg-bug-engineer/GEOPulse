@@ -11,6 +11,9 @@ export function buildFetchSseObserverScript(sseUrlPatterns: string[]): string {
     window.__GP_FETCH_HOOKED__ = true;
     const origFetch = window.fetch;
     window.fetch = async function (...args) {
+      // Bind the stream to the turn in which the request began, even when
+      // headers arrive after the next question has already started.
+      const bodies = window.__GP_SSE_BODIES__;
       const res = await origFetch.apply(this, args);
       try {
         const reqUrl = typeof args[0] === 'string' ? args[0] : (args[0]?.url || args[0]?.href || '');
@@ -22,7 +25,6 @@ export function buildFetchSseObserverScript(sseUrlPatterns: string[]): string {
             try {
               const reader = cloned.body.getReader();
               const decoder = new TextDecoder('utf-8');
-              const bodies = window.__GP_SSE_BODIES__;
               const index = bodies.push('') - 1;
               let acc = '';
               while (true) {
@@ -130,10 +132,15 @@ export interface PageAdapterRule {
   captchaPatterns: string[]
 }
 
-export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: string): string {
+// Stage the composer first. The main process journals the attempt before invoking
+// submit, so a crash in page preparation is distinguishable from an unknown send.
+export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: string, useNewChat = true): string {
   return `(async () => {
     const adapter = ${JSON.stringify(adapter)};
     const promptText = ${JSON.stringify(promptText)};
+    const fresh = ${JSON.stringify(useNewChat)};
+    const expected = new URL(adapter.url);
+    if (location.origin !== expected.origin) return {ok:false,code:'WRONG_ORIGIN',error:'页面已跳转，未向其他站点发送问题'};
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     const isVisible = (el) => {
@@ -257,12 +264,14 @@ export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: st
     const changedReply = (baseline, prompt) => {
       for (const [selector, before] of baseline) {
         const now = lastReply(selector);
-        if (now.blocks && !doubaoQuestionMatches(now.node, prompt)) {
-          if (before.count || before.path === now.path || !/^\\/chat\\/\\d+$/.test(now.path) ||
-              lastRendered('[data-testid="send_message"]') || !doubaoComplete(now.node)) {
-            continue;
-          }
+        if (!now.node || (now.blocks && !doubaoQuestionMatches(now.node, prompt))) continue;
+        if (adapter.key === 'deepseek') {
+          const turns = [...document.querySelectorAll('.ds-message')].filter(rendered);
+          const question = turns.at(-2), reply = turns.at(-1);
+          if (!reply?.contains(now.node) || question?.innerText.trim() !== prompt.trim() ||
+              !reply.querySelector('.ds-assistant-message-main-content')?.contains(now.node)) continue;
         }
+        if (['doubao','deepseek'].includes(adapter.key) && now.node === before.node) continue;
         if (now.text && now.text !== prompt && (now.count > before.count || (now.count === before.count && now.text !== before.text))) {
           return now;
         }
@@ -271,6 +280,10 @@ export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: st
     };
 
     const checkAvailability = () => {
+      if (/\\/(?:login|sign-in|signin)(?:\\/|$)/i.test(location.pathname) ||
+          queryFirstVisible(['input[autocomplete="one-time-code"]', 'input[type="password"]'])) {
+        return { code:'LOGIN_REQUIRED', error:'平台要求登录' };
+      }
       if (adapter.key === 'kimi') {
         const cap = [...document.querySelectorAll('.modal-container .body,[role="alert"],[role="dialog"]')].find(
           (el) => isVisible(el) && /too many people are chatting|使用人数过多|访问人数较多|使用人数较多|繁忙|满载/i.test(el.innerText)
@@ -411,68 +424,106 @@ export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: st
       await sleep(500);
     }
     if (!inputEl) {
-      return { ok: false, code: 'INPUT_UNAVAILABLE', error: '未在 ' + adapter.name + ' 找到可见输入框，请确认登录态' };
+      return { ok: false, code: 'INPUT_UNAVAILABLE', error: '未在 ' + adapter.name + ' 找到可见输入框，请确认登录状态，若已登录请到系统与数据检查平台规则' };
     }
 
     const selectors = adapter.key === 'doubao' ? [doubaoTurn] : [...new Set([...adapter.messageSelectors, ...semanticReplies])];
     const baseline = new Map(selectors.map((sel) => [sel, lastReply(sel)]));
 
+    // Loading a home URL alone does not guarantee that a SPA opened a new chat.
+    const hasPriorTurn = () => {
+      if (adapter.key === 'doubao') return !!lastRendered('[data-testid="send_message"],[data-testid="receive_message"]');
+      if (adapter.key === 'deepseek') return !!lastRendered('.ds-message');
+      return selectors.some(sel => lastReply(sel).count > 0);
+    };
+    const wrongSession = () => fresh && (hasPriorTurn() ||
+      (['doubao', 'deepseek'].includes(adapter.key) && location.pathname.replace(/\\/$/, '') !== expected.pathname.replace(/\\/$/, '')));
+    const stale = {ok:false,code:'SESSION_NOT_EMPTY',error:'未确认空白新会话，已停止本题发送'};
+    if (wrongSession()) return stale;
     await setInputValue(inputEl, promptText);
-    const sendBtn = findSendBtn(inputEl);
-    if (adapter.key === 'kimi' && sendBtn) {
-      sendBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-    } else if (sendBtn) {
-      sendBtn.click();
-    } else {
-      for (const type of ['keydown', 'keypress', 'keyup']) {
-        inputEl.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+    const submit = () => {
+      const blocked = checkAvailability();
+      if (blocked) return {ok:false,...blocked};
+      if (wrongSession()) return stale;
+      if (!inputEl.isConnected || (inputEl.value ?? inputEl.innerText ?? '').trim() !== promptText.trim()) {
+        return {ok:false,code:'PROMPT_MISMATCH',error:'输入框内容与原题不符，已停止发送'};
       }
-    }
-
-    // 2. 等待回答生成结束（最多 180 秒）
-    const start = Date.now();
-    let lastText = '';
-    let stableSince = 0;
-    let lastProgress = start;
-    while (Date.now() - start < 180000) {
-      await sleep(900);
-      const avail = checkAvailability();
-      if (avail) return { ok: false, ...avail };
-
-      const { node: latestNode, text: currentText, blocks } = changedReply(baseline, promptText);
-      const hasContent = Boolean(currentText);
-      if (hasContent && currentText !== lastText) {
-        lastProgress = Date.now();
-      }
-      const isGenerating = Boolean(queryFirstVisible(adapter.stopBtnSelectors));
-      if (!hasContent && !isGenerating && Date.now() - lastProgress >= 65000) break;
-      if (!hasContent) {
-        stableSince = 0;
-        lastText = '';
-        continue;
-      }
-      const complete = blocks ? doubaoComplete(latestNode) : currentText.length > 8;
-      const progressOnly = currentText.length < 100 && /^(我先|让我先|我来先|正在)(联网|查询|核对|搜索|检索|查一查|查一下)/.test(currentText.trim()) && !/[。！？][^\\s]/.test(currentText.trim());
-      if (complete && !progressOnly && currentText === lastText && !isGenerating) {
-        if (!stableSince) stableSince = Date.now();
-        if (Date.now() - stableSince >= 4500) {
-          return {
-            ok: true,
-            data: {
-              searchSummary: blocks ? latestNode.innerText.match(/搜索\\s*\\d+\\s*个关键词[，,]\\s*参考\\s*\\d+\\s*篇资料/)?.[0] : undefined,
-              answer: currentText,
-              citations: mergeCitations(latestNode, blocks),
-              conversationUrl: getConversationUrl(),
-              fetchSseBodies: Array.isArray(window.__GP_SSE_BODIES__) ? window.__GP_SSE_BODIES__.slice() : []
-            }
-          };
-        }
+      const sendBtn = findSendBtn(inputEl);
+      if (adapter.key === 'kimi' && sendBtn) {
+        sendBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+      } else if (sendBtn) {
+        sendBtn.click();
       } else {
-        lastText = currentText;
-        stableSince = 0;
+        for (const type of ['keydown', 'keypress', 'keyup']) {
+          inputEl.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+        }
       }
-    }
+      return {ok:true};
+    };
+    const read = async () => {
+      // 2. 等待回答生成结束（最多 180 秒）
+      const start = Date.now();
+      let lastText = '';
+      let stableSince = 0;
+      let lastProgress = start;
+      while (Date.now() - start < 180000) {
+        await sleep(900);
+        const avail = checkAvailability();
+        if (avail) return { ok: false, ...avail };
 
-    return { ok: false, code: 'RESPONSE_TIMEOUT', error: adapter.name + ' 等待回答超时', data: {partialAnswer:lastText, fetchSseBodies:window.__GP_SSE_BODIES__ || []} };
+        const { node: latestNode, text: currentText, blocks } = changedReply(baseline, promptText);
+        const hasContent = Boolean(currentText);
+        if (hasContent && currentText !== lastText) {
+          lastProgress = Date.now();
+        }
+        const isGenerating = Boolean(queryFirstVisible(adapter.stopBtnSelectors));
+        if (!hasContent && !isGenerating && Date.now() - lastProgress >= 65000) break;
+        if (!hasContent) {
+          stableSince = 0;
+          lastText = '';
+          continue;
+        }
+        const complete = blocks ? doubaoComplete(latestNode) : currentText.length > 8;
+        const progressOnly = currentText.length < 100 && /^(我先|让我先|我来先|正在)(联网|查询|核对|搜索|检索|查一查|查一下)/.test(currentText.trim()) && !/[。！？][^\\s]/.test(currentText.trim());
+        if (complete && !progressOnly && currentText === lastText && !isGenerating) {
+          if (!stableSince) stableSince = Date.now();
+          if (Date.now() - stableSince >= 4500) {
+            return {
+              ok: true,
+              data: {
+                searchSummary: blocks ? latestNode.innerText.match(/搜索\\s*\\d+\\s*个关键词[，,]\\s*参考\\s*\\d+\\s*篇资料/)?.[0] : undefined,
+                answer: currentText,
+                citations: mergeCitations(latestNode, blocks),
+                conversationUrl: getConversationUrl(),
+                fetchSseBodies: Array.isArray(window.__GP_SSE_BODIES__) ? window.__GP_SSE_BODIES__.slice() : []
+              }
+            };
+          }
+        } else {
+          lastText = currentText;
+          stableSince = 0;
+        }
+      }
+
+      return { ok: false, code: 'RESPONSE_TIMEOUT', error: adapter.name + ' 等待回答超时', data: {partialAnswer:lastText, fetchSseBodies:window.__GP_SSE_BODIES__ || []} };
+    };
+    window.__GP_PATROL__ = {submit, read};
+    return {ok:true};
   })()`
 }
+
+export const submitPromptScript = `(() => {
+  const staged = window.__GP_PATROL__;
+  if (!staged?.submit) return {ok:false,code:'PAGE_CHANGED',error:'提交前页面已变化'};
+  const {submit, read} = staged;
+  delete staged.submit;
+  const result = submit();
+  if (result.ok) staged.answer = read();
+  return result;
+})()`
+
+export const collectAnswerScript = `(async () => {
+  const pending = window.__GP_PATROL__?.answer;
+  if (!pending) throw Error('提交后页面已变化，需核对原会话');
+  try { return await pending; } finally { delete window.__GP_PATROL__; }
+})()`

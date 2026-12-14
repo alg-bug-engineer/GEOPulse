@@ -1,3 +1,17 @@
+{
+	# Proxy failures may include the original request in the runtime log.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+				resp_headers delete
+			}
+		}
+	}
+}
+
 www.brandcitelab.com {
 	redir https://brandcitelab.com{uri} permanent
 }
@@ -17,7 +31,16 @@ brandcitelab.com {
 			roll_keep 10
 			roll_keep_for 720h
 		}
-		format json
+		# Keep public page paths for crawler statistics. Strip private routes,
+		# queries, escaped suffixes, referrers and redirects before writing.
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp `(?i)^/+(api|r|auth|admin|app|login)(/|[?]|$).*|[?%].*` [redacted]
+				request>headers>Referer delete
+				resp_headers delete
+			}
+		}
 	}
 
 	reverse_proxy 127.0.0.1:8000

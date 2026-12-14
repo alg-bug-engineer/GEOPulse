@@ -334,7 +334,7 @@ async function ensureScriptsInjected(tabId, pName) {
         files: ["content.js"]
       });
     } catch {
-      throw new Error(`${pName} 脚本注入失败，请确认网页可正常访问`);
+      throw new Error(`${pName} 页面未能正常加载，请打开平台网页检查登录状态后重试`);
     }
     for (let i = 0; i < 15; i++) {
       await sleep(450);
@@ -641,7 +641,7 @@ async function runPlatformPipeline(platformKey, indexOffset, config, adapterOver
         const summary = evaluation.mentioned
           ? (evaluation.rank === 1 ? "最先出场" : `排在${evaluation.beforeCompetitors.join("/")}后(第${evaluation.rank}位)`)
           : "未提及";
-        const modeTag = res.data.usedSSE ? "页面正文 + 流信号" : "页面正文";
+        const modeTag = res.data.usedSSE ? "页面正文和流式回答" : "页面正文";
         await appendJobLog(`[${pName}] #${i + 1} 完成(${modeTag})：${summary} | 外链 ${record.citations.length} 条`, evaluation.mentioned ? "ok" : "info");
       } else {
         await appendJobLog(`[${pName}] #${i + 1} 采集失败：${res?.error || "未知错误"}`, "err");

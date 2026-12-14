@@ -25,6 +25,8 @@ export const VaultView: React.FC = () => {
     { id: 'mentioned', label: '已提及', count: m?.mentionedCount ?? null },
     { id: 'misidentified', label: '品牌误判', count: m?.misidCount ?? null },
     { id: 'missed', label: '未提及', count: m ? Math.max(0, m.total - m.mentionedCount - m.misidCount) : null },
+    ...(m?.monitoring.ambiguous ? [{id:'legacy',label:'旧题位待核对',count:m.monitoring.ambiguous}] : []),
+    { id: 'pending', label:'待复核', count:m?.monitoring.pending ?? null },
     { id: 'failed', label: '采集异常', count: m?.failedCount ?? null }
   ]
 
@@ -108,6 +110,11 @@ export const VaultView: React.FC = () => {
           className="rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2 py-1.5"
         >
           <option value="ALL">全部结果状态</option>
+          <option value="legacy">旧题位待核对</option>
+          <option value="pending">待复核</option>
+          <option value="natural">未点名提及</option>
+          <option value="blind_recommended">未点名推荐</option>
+          <option value="confused">点名后错认</option>
           <option value="recommended">已推荐</option>
           <option value="mentioned">已提及</option>
           <option value="misidentified">品牌误判</option>
@@ -172,7 +179,7 @@ export const VaultView: React.FC = () => {
                     <div className="flex flex-col items-start gap-1">
                       <StatusBadge conv={c} />
                       <span className="text-[10px] text-zinc-400">
-                        {c.humanAudited ? '已人工复核' : c.status === 'success' ? '自动判读' : '采集状态'}
+                        {c.humanAudited ? '已人工复核' : c.needsReview ? '待复核' : c.status !== 'success' ? '采集状态' : c.assessmentSource==='model' ? '模型判读' : c.assessmentSource==='legacy' ? '历史判读' : '本地规则'}
                       </span>
                     </div>
                   </td>

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
+import { AppUpdatePanel, type useAppUpdates } from '../components/AppUpdates'
 import { useAppStore } from '../store/useAppStore'
 
-export const SettingsView: React.FC = () => {
+export const SettingsView: React.FC<{updates: ReturnType<typeof useAppUpdates>}> = ({updates}) => {
   const {
     systemStatus,
     projects,
@@ -17,6 +18,8 @@ export const SettingsView: React.FC = () => {
   const [defaultHideWatermark, setDefaultHideWatermark] = useState(false)
   const [savingReport, setSavingReport] = useState(false)
   const [purgingLegacy, setPurgingLegacy] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const rules = systemStatus?.adapterRules
 
   const currentProject = projects.find((p) => p.id === currentProjectId) || null
 
@@ -44,7 +47,7 @@ export const SettingsView: React.FC = () => {
   const handlePurgeLegacySeed = async () => {
     if (
       !window.confirm(
-        '确认一键清理早期内置的测试示例项目与重复的「豆包-备用号 #2」？您自行新建的项目、已登录的主账号与已保存的 API Key 将完全保留。'
+        '确认清理旧版示例项目与重复的「豆包-备用号 #2」？您自行新建的项目、已登录的主账号与已保存的 API Key 将完全保留。'
       )
     ) {
       return
@@ -84,14 +87,17 @@ export const SettingsView: React.FC = () => {
       <div>
         <h1 className="text-[17px] font-semibold tracking-tight">系统与本地数据</h1>
         <p className="text-[12px] text-zinc-500 mt-0.5">
-          纯本地生产存储（SQLite WAL + FTS5）、白标报告默认模板、采集适配器规则热更新及全量快照备份。
+          管理本机数据库、离线报告模板与采集规则。项目默认仅存本机。
+          <button className="ml-2 text-accent" onClick={() => setView('cloud')}>管理云账号与项目同步 →</button>
         </p>
       </div>
+
+      <AppUpdatePanel controls={updates} />
 
       {systemStatus?.hasLegacySeedData && (
         <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-center justify-between gap-3 flex-wrap">
           <div className="text-[12px] text-amber-900 dark:text-amber-200 space-y-0.5">
-            <div className="font-semibold">检测到本机保留了早期版本的测试种子数据</div>
+            <div className="font-semibold">本机仍有旧版示例数据</div>
             <div>
               包含旧示例项目（舒途 / BrandCiteLab）或重复的「豆包-备用号 #2」。可一键清理，保留您已登录的主力账号与已配置的 API Key。
             </div>
@@ -101,7 +107,7 @@ export const SettingsView: React.FC = () => {
             onClick={() => void handlePurgeLegacySeed()}
             className="h-8 px-3.5 rounded-md bg-amber-700 hover:bg-amber-800 text-white text-[12px] font-medium shrink-0 cursor-pointer disabled:opacity-50"
           >
-            {purgingLegacy ? '清理中...' : '一键清理旧版测试数据'}
+            {purgingLegacy ? '清理中...' : '清理旧版示例数据'}
           </button>
         </div>
       )}
@@ -112,7 +118,7 @@ export const SettingsView: React.FC = () => {
           <div>
             <h2 className="text-[13.5px] font-semibold">本机运行环境与数据存储</h2>
             <p className="text-[11px] text-zinc-500">
-              买断制纯本地版：数据 100% 落盘在本机 SQLite WAL 数据库，不上传云端
+              问答、稿件和活动记录保存在本机，数据库及备份未整体加密。巡检、外部模型和搜索会向所选服务发送请求。请妥善保管备份和导出文件。
             </p>
           </div>
           <button
@@ -133,7 +139,7 @@ export const SettingsView: React.FC = () => {
           </div>
           <div className="p-3 rounded-md bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-zinc-500">硬件设备指纹</span>
+              <span className="text-zinc-500">设备指纹</span>
               <button
                 onClick={() => {
                   if (!systemStatus?.machineId) return
@@ -155,7 +161,7 @@ export const SettingsView: React.FC = () => {
 
       {/* 报告白标默认配置 */}
       <div className="p-4 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3 text-[12px]">
-        <h2 className="text-[13.5px] font-semibold">报告白标全局默认设置</h2>
+        <h2 className="text-[13.5px] font-semibold">报告署名与水印</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
           <div>
             <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">默认署名机构 / 团队名称</label>
@@ -190,18 +196,34 @@ export const SettingsView: React.FC = () => {
       <div className="p-4 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3 text-[12px]">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
-            <h2 className="text-[13.5px] font-semibold">平台页面选择器与拦截规则包</h2>
+            <h2 className="text-[13.5px] font-semibold">平台采集规则</h2>
             <p className="text-[11px] text-zinc-500">
-              当豆包 / DeepSeek / 元宝 / Kimi 网页前端改版时，可直接导入更新后的规则 JSON，无需等待全量客户端发版
+              登录且具备更新权限时，应用启动后会检查新规则。离线时沿用本机规则。更换规则只影响之后的巡检。
             </p>
           </div>
           <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[11px]">
             v{systemStatus?.adapterRules.version || '—'} ·{' '}
-            {systemStatus?.adapterRules.isCustom ? '自定义规则' : '内置规则'}（
+            {rules?.source === 'remote' ? '签名已验证' : rules?.isCustom ? '手动导入' : '内置规则'}（
             {systemStatus?.adapterRules.platformCount || 0} 平台）
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <p className="text-zinc-500">{rules?.platforms?.map(p => p.name + ' ' + p.version).join('　')}</p>
+        {rules?.message && <p role="status">{rules.message}</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="h-8 px-3 rounded-md border dark:border-zinc-700" disabled={checking} onClick={async () => {
+            setChecking(true)
+            try { await window.geopulse.system.checkRules(); await refreshGlobalMeta() }
+            catch { showToast('检查失败，已保留缓存版本','error') }
+            finally { setChecking(false) }
+          }}>{checking?'正在检查…':'检查规则更新'}</button>
+          {rules?.previous && <button className="h-8 px-3 rounded-md border dark:border-zinc-700" onClick={async()=>{
+            try {await window.geopulse.system.rollbackRules();await refreshGlobalMeta()}
+            catch {showToast('回退未完成，请重新检查规则','error')}
+          }}>回退至 {rules.previous}</button>}
+          <button className="h-8 px-3 rounded-md border dark:border-zinc-700" onClick={async()=>{
+            try{if(await window.geopulse.system.diagnostics())showToast('已导出版本、任务状态与错误数量，不含账号和原文','success')}
+            catch {showToast('无法保存诊断文件，请检查磁盘空间与目录权限','error')}
+          }}>导出脱敏诊断</button>
           <button
             onClick={async () => {
               try {
@@ -243,7 +265,7 @@ export const SettingsView: React.FC = () => {
             }}
             className="h-8 px-3 rounded-md border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
           >
-            全量备份数据库 (.sqlite)
+            备份完整数据库 (.sqlite)
           </button>
           <button
             onClick={async () => {
@@ -270,7 +292,7 @@ export const SettingsView: React.FC = () => {
                 onClick={async () => {
                   const res = await window.geopulse.projects.exportBundle(currentProject.id)
                   if (res.ok && res.filePath) {
-                    showToast(`已导出「${currentProject.name}」完整项目包至 ${res.filePath}`, 'success')
+                    showToast(`已导出「${currentProject.name}」项目包至 ${res.filePath}`, 'success')
                   }
                 }}
                 className="h-8 px-3 rounded-md border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
@@ -288,6 +310,11 @@ export const SettingsView: React.FC = () => {
         </div>
 
         {currentProject && (
+          <p className="text-xs leading-5 text-zinc-500">
+            项目 JSON 包含历史回答原文、引用和人工复核备注。请妥善保管，分享前先核对内容。
+          </p>
+        )}
+        {currentProject && (
           <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[11.5px] text-zinc-500">
               当前项目危险操作（不可撤销）：{currentProject.name}
@@ -297,12 +324,15 @@ export const SettingsView: React.FC = () => {
                 onClick={async () => {
                   if (
                     !window.confirm(
-                      `确认清空「${currentProject.name}」的所有历史批次、对话、信源、项目调用记录与优化任务？（项目定义与提示词库将保留）`
+                      `确认清空「${currentProject.name}」的所有历史批次、对话、信源、项目调用记录与优化任务？（当前巡检将中止，项目定义、提示词库与未来的定时计划将保留）`
                     )
                   ) {
                     return
                   }
                   await window.geopulse.projects.clearHistory(currentProject.id)
+                  if (useAppStore.getState().patrolProgress?.projectId === currentProject.id) {
+                    useAppStore.setState({patrolProgress:null,patrolLogs:[],captchaModalOpen:false})
+                  }
                   await refreshProjectData(currentProject.id)
                   showToast('已清空当前项目历史监测记录', 'info')
                 }}

@@ -101,6 +101,7 @@ def init_analytics_db() -> None:
                 ts INTEGER NOT NULL,
                 day TEXT NOT NULL,
                 user_id INTEGER,
+                request_id TEXT,
                 user_email TEXT NOT NULL DEFAULT '',
                 feature TEXT NOT NULL DEFAULT 'unknown',
                 provider TEXT NOT NULL,
@@ -123,6 +124,13 @@ def init_analytics_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_llm_user ON llm_usage_logs(user_id, ts DESC);
             """
         )
+        # Old calls have no durable request ID. Preserve them without guessing
+        # which credit entry they matched.
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_llm_request'").fetchone():
+            conn.execute("BEGIN IMMEDIATE")
+            if "request_id" not in {row[1] for row in conn.execute("PRAGMA table_info(llm_usage_logs)")}:
+                conn.execute("ALTER TABLE llm_usage_logs ADD COLUMN request_id TEXT")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_llm_request ON llm_usage_logs(user_id, request_id)")
 
 
 @contextmanager
@@ -199,7 +207,8 @@ def is_scanner_probe_path(path: str) -> bool:
 def _should_skip_path(path: str) -> bool:
     return (
         path.startswith("/static/")
-        or path.startswith("/api/admin/")
+        or path.startswith(("/api/admin/", "/api/share/", "/r/", "/api/analyze/requests/",
+                            "/api/v1/public/reports/", "/api/v1/devices/bindings/"))
         or path.startswith("/favicon")
         or is_scanner_probe_path(path)
     )
@@ -308,7 +317,11 @@ def ingest_caddy_log_file(log_path: Path | str | None = None) -> dict:
 
             req = entry.get("request") or {}
             headers = req.get("headers") or {}
-            uri = str(req.get("uri") or "/")
+            uri = str(req.get("uri") or "")
+            if not uri.startswith("/"):
+                # A redacted private route is never a homepage visit.
+                continue
+            uri = uri.removesuffix("[redacted]")
             status = int(entry.get("status") or 200)
             duration_ms = float(entry.get("duration") or 0) * 1000.0
             ts_val = int(float(entry.get("ts") or time.time()))
@@ -455,6 +468,7 @@ def record_llm_usage(
     user_id: int | None = None,
     user_email: str = "",
     ts: int | None = None,
+    request_id: str | None = None,
 ) -> None:
     init_analytics_db()
     ts_val = int(ts or time.time())
@@ -463,15 +477,16 @@ def record_llm_usage(
         conn.execute(
             """
             INSERT INTO llm_usage_logs (
-                ts, day, user_id, user_email, feature, provider, model,
+                ts, day, user_id, request_id, user_email, feature, provider, model,
                 prompt_tokens, completion_tokens, total_tokens,
                 cost_cny, cost_usd, latency_ms, status, error_msg
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 ts_val,
                 day_str,
                 user_id,
+                request_id,
                 (user_email or "")[:120],
                 (feature or "unknown")[:40],
                 (provider or "")[:40],
@@ -550,7 +565,7 @@ def get_llm_usage_summary(days: int = 30) -> dict:
 
         recent = conn.execute(
             """
-            SELECT ts, user_email, feature, provider, model,
+            SELECT ts, user_id, request_id, user_email, feature, provider, model,
                    prompt_tokens, completion_tokens, total_tokens,
                    cost_cny, latency_ms, status, error_msg
             FROM llm_usage_logs

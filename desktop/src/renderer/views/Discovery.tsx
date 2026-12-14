@@ -59,7 +59,7 @@ function summary(r: SearchRun) {
   )
 }
 export function SearchView() {
-  const { projects, currentProjectId, prompts, setView, showToast } = useAppStore()
+  const { projects, currentProjectId, prompts, openHosted, setView, showToast } = useAppStore()
   const p = projects.find((x) => x.id === currentProjectId)
   const [term, edit] = useState(() => sessionStorage.getItem('probe:'+currentProjectId) || p?.name || '')
   useEffect(() => { sessionStorage.removeItem('probe:'+currentProjectId) }, [currentProjectId])
@@ -144,6 +144,7 @@ export function SearchView() {
     <div className="space-y-4 text-xs leading-relaxed">
       <div className={line}>
         <h1 className="text-[17px] font-semibold mr-auto">顾客搜得到 {p.name} 吗？</h1>
+        <button className="text-accent hover:underline" onClick={()=>openHosted('search')}>使用平台额度搜索 →</button>
         <button className={link} onClick={() => setView('brand')}>
           官网与别名 · {p.ownedDomains.join('、') || '请补充官网域名'}
         </button>

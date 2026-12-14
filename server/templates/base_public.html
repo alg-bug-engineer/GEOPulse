@@ -70,13 +70,13 @@
             <span>BrandCiteLab</span>
           </div>
           <p class="muted" style="margin:0 0 10px;max-width:340px;font-size:12.5px;">
-            {{ 'White-hat AI search visibility analytics & verifiable citation workspace. Built for lean SaaS, cross-border DTC brands, and agencies.' if lang == 'en' else 'AI 搜索品牌引用监测与白帽 GEO 决策工作台。坚持真实浏览器会话采集、可核验原文溯源与双轨物理隔离。' }}
+            {{ 'See which brands AI recommends, check the sources and compare results over time.' if lang == 'en' else '查看 AI 推荐了哪些品牌，核对引用来源，比较多轮巡检结果。' }}
           </p>
           <p class="muted" style="margin:0 0 10px;font-size:12.5px;">
             {% if lang == 'en' %}
-              Customer Support: <a href="mailto:zhangqilai682@gmail.com" style="color:var(--ink);font-weight:600;">zhangqilai682@gmail.com</a> (Response within 24 hours)
+              Customer Support: <a href="mailto:zhangqilai682@gmail.com" style="color:var(--ink);font-weight:600;">zhangqilai682@gmail.com</a>
             {% else %}
-              客户支持邮箱：<a href="mailto:zhangqilai682@gmail.com" style="color:var(--ink);font-weight:600;">zhangqilai682@gmail.com</a>（24 小时内响应）
+              客户支持邮箱：<a href="mailto:zhangqilai682@gmail.com" style="color:var(--ink);font-weight:600;">zhangqilai682@gmail.com</a>
             {% endif %}
           </p>
           <a href="{{ '/en/about' if lang == 'en' else '/about' }}" style="font-size:12.5px;font-weight:600;">
@@ -87,6 +87,7 @@
           <strong style="display:block;margin-bottom:10px;color:var(--ink);">{{ 'GEO Research & Channels' if lang == 'en' else 'GEO 观察与内容频道' }}</strong>
           <div style="display:flex;flex-direction:column;gap:7px;">
             <a href="{{ '/en/benchmark' if lang == 'en' else '/benchmark' }}" class="muted">{{ 'Public Industry Benchmark' if lang == 'en' else 'Public Benchmark 公开赛道榜' }}</a>
+            <a href="/reports/2026-q4-ai-citation-benchmark" class="muted">{{ '2026 Q4 AI Search Research (中文)' if lang == 'en' else '2026 Q4 AI 搜索引用研报' }}</a>
             <a href="{{ '/en/reports' if lang == 'en' else '/reports' }}" class="muted">{{ 'GEO Industry Reports' if lang == 'en' else 'GEO 行业研究报告' }}</a>
             <a href="{{ '/en/insights' if lang == 'en' else '/insights' }}" class="muted">{{ 'Articles & Playbooks' if lang == 'en' else 'GEO 实战文章' }}</a>
             <a href="{{ '/en/videos' if lang == 'en' else '/videos' }}" class="muted">{{ 'Video Walkthroughs & Transcripts' if lang == 'en' else 'GEO 视频与逐字稿' }}</a>

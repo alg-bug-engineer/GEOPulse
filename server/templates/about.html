@@ -12,17 +12,19 @@
 
     <div class="prose-article">
       {% if lang == 'en' %}
+      <p>Our public Chrome extension records answers for review in the cloud workspace. Invited teams can use GEOPulse Desktop on Macs with Apple silicon to schedule checks, retry missing questions, review answers and export reports locally.</p>
       <h2>1. Sampling &amp; Verification Methodology</h2>
-      <p>Every metric inside BrandCiteLab is anchored to verbatim AI responses captured inside real browser sessions via SSE stream interception and DOM verification. We reject opaque "black-box scores"—every mention, rank, and recommendation judgment links back to exact source quotes and cited URLs.</p>
+      <p>Review the original answer alongside its sources. A mention alone does not establish a recommendation. Missing answers are recorded separately.</p>
       <h2>2. Two-Track Data Isolation Guarantee</h2>
-      <p>We strictly separate our <strong>Public Benchmark</strong> (Track B, built solely from open generic buyer-intent prompt sets) from every customer's <strong>Private Cloud Vault</strong> (Track A). Your private brand profiles, prompts, and snapshots are never exposed in public rankings or used to train models.</p>
+      <p>We use a separate question set for public rankings. Private brand profiles, questions and saved answers stay out of these rankings.</p>
       <h2>3. Contact &amp; Compliance</h2>
       <p>Operator: BrandCiteLab Independent Studio · Support &amp; Partnerships: <a href="mailto:support@brandcitelab.com">support@brandcitelab.com</a> · Domain: <code>https://brandcitelab.com</code>.</p>
       {% else %}
+      <p>公开版可用 Chrome 插件采集回答，在云端工作台核对引用。受邀团队可在 Apple 芯片 Mac 上使用 GEOPulse Desktop，预约巡检、补采缺项、复核回答并在本机导出报告。</p>
       <h2>1. 采样与可核验方法论</h2>
-      <p>BrandCiteLab 坚持“无原文不归因”。插件端在用户本机真实会话中通过 SSE 网络流拦截与 DOM 还原抓取完整问答与外链；云端大模型严格对照原始回答逐字提取依据，拒绝黑盒打分。</p>
+      <p>核对品牌时，请同时查看原始回答和引用页。仅出现品牌名称不代表 AI 推荐了它。没有采集到回答的问题单独记录为缺项。</p>
       <h2>2. 双轨物理隔离原则</h2>
-      <p>平台从第一天即实行 <strong>Track A（用户私有云空间）</strong> 与 <strong>Track B（Public Benchmark 公开赛道榜）</strong> 的物理与逻辑双轨隔离。公开行业报告与榜单仅基于平台自建公开通用词库采集，绝不采纳任何用户私有监测词或客户快照。</p>
+      <p>公开榜单使用独立题库。私有品牌档案、问题和巡检记录不参与公开排名。</p>
       <h2>3. 联系我们</h2>
       <p>官方域名：<code>https://brandcitelab.com</code> · 商务合作、账号支持与合规反馈邮箱：<a href="mailto:support@brandcitelab.com">support@brandcitelab.com</a>。</p>
       {% endif %}

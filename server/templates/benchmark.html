@@ -38,9 +38,16 @@
       {{ 'Public Benchmark · Open Industry AI Citation Index' if lang == 'en' else '公开行业赛道观察（Public Benchmark）' }}
     </h1>
     <p class="block-subtitle">
-      {{ 'Generated exclusively from BrandCiteLab open generic prompt sets. Zero user private data is ever included.' if lang == 'en' else '由 BrandCiteLab 使用自建公开通用词库定期跑批生成，完全独立于任何用户私有云空间。' }}
+      {{ 'These examples show how to compare mentions, recommendations and citations. They do not represent live market rankings.' if lang == 'en' else '以下示例展示如何比较品牌提及、推荐和引用来源，不代表实时市场排名。' }}
     </p>
   </div>
+
+  <a href="/reports/2026-q4-ai-citation-benchmark" class="feature-stage-card" style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding:18px 24px;margin-bottom:16px;text-decoration:none">
+    <span><span class="block-kicker">BRANDCITELAB RESEARCH · 2026 Q4</span>
+      <strong style="display:block;color:var(--ink);margin-top:6px">{{ 'AI search citations across seven industries and retrieval architecture' if lang == 'en' else '跨行业 AI 搜索品牌引用基准与工程架构研报' }}</strong>
+    </span>
+    <span>{{ 'Read in Chinese' if lang == 'en' else '阅读研报 · 12 节' }} →</span>
+  </a>
 
   <div class="feature-stage-card" style="padding:18px 24px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
     <div>
@@ -48,7 +55,7 @@
         {{ 'Track B · Two-Track Isolation' if lang == 'en' else 'Track B · 双轨隐私隔离' }}
       </span>
       <span class="muted" style="font-size:13px;">
-        {{ 'Zero private user prompts or customer snapshots are ever mixed into public sector rankings.' if lang == 'en' else '完全基于 BrandCiteLab 自建公开行业通用词库采集，与用户私有云空间物理隔离。' }}
+        {{ 'Private questions and answers are excluded.' if lang == 'en' else '示例不包含用户私有问题和回答。' }}
       </span>
     </div>
     <span class="tag tag-muted mono">{{ "Updated:" if lang == "en" else "更新时间：" }} {{ active_sector.updatedAt }}</span>
