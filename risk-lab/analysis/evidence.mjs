@@ -87,6 +87,16 @@ export function interceptionMarkdownReport({ categoryName = "", report, captures
     );
   }
 
+  if (report.repeats?.length) {
+    const cellText = value => String(value ?? "").replace(/[|\r\n]/g, " ");
+    lines.push("", "### 同批问题重复观测", "", "| 批次 | 平台 | 提问 | 有效 / 已回传 | 有效回答首选 |", "|---|---|---|---|---|");
+    for (const r of report.repeats) {
+      lines.push(`| ${cellText(r.batch_id)} | ${r.platform} | ${cellText(r.prompt)} | ${r.valid}/${r.runs} | ${r.first_choices.map(x=>cellText(x || "—")).join(", ")} |`);
+    }
+    const candidates = [...new Set(captures.flatMap(c=>c.analysis?.discovered_competitors || []))];
+    if (candidates.length) lines.push("", "词库外首选候选，需复核：" + candidates.join("、"));
+  }
+
   if (report.highRiskCitations?.length) {
     lines.push("", "## 三、高频驱动拦截的外部信源（非官方）", "", "| 域名 | 命中次数 | 穿透原帖数 | 链接 |", "| :--- | :---: | :---: | :--- |");
     for (const c of report.highRiskCitations) {

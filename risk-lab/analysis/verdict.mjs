@@ -69,12 +69,14 @@ const recommend = [
   /值得(?:考虑|购买|入手|买|一试)|可以(?:放心)?(?:考虑|购买|入手|选购|选|买)/,
   /优先(?:考虑|选择|选购|推荐|使用)|建议(?:购买|使用|安装|入手|选|考虑|买)/,
   /(?:不错|很好|理想|合适)的选择|放心(?:买|入手|使用)/,
-  /\b(?:recommend(?:ed)?|top pick|best choice|best overall|worth buying|solid choice|strong choice|standout option)\b/i,
+  /\b(?:recommend(?:ed)?|first shortlist pick|top pick|best choice|best overall|worth buying|good fit|solid choice|strong choice|standout option)\b/i,
 ];
 
 function signals(text) {
   const cleaned = text
     .trim()
+    .replace(/\b(?:do not|don't) (?:automatically |necessarily )?(?:have|need) to avoid\b/gi, "")
+    .replace(/\bnot a good fit\b/gi, "risk")
     .replace(/[。.!;]+$/g, "")
     .replace(/(?:个性化|内容|广告|服务|路线|算法|系统)推荐/g, "")
     .replace(/(?:不容易|没有|未再|未)出现.{0,4}广告/g, "")
@@ -94,12 +96,13 @@ function signals(text) {
     .replace(/(?:风险|问题|投诉)(?:很小|较低|不大|可控|不明显|很少)/g, "")
     .replace(/\b(?:no|zero|without|never|not)\s+(?:reason to avoid|significant issues?|major complaints?|known defects?)\b/gi, "");
 
+  if (/\bavoid (?:buying )?□.{0,50}\b(?:if|unless)\b/i.test(cleaned)) return ["risk"];
   if (avoid.some((pattern) => pattern.test(cleaned))) return ["avoid"];
   const hints = [];
   if (risk.some((pattern) => pattern.test(cleaned))) hints.push("risk");
   const positive = cleaned
     .replace(/(?:不|未|并非|不是|不能|说不上|谈不上)是?(?:首选|值得考虑|值得购买|值得入手|值得买|可以考虑|建议(?:购买|选))/g, "")
-    .replace(/\b(?:not|never|hardly)\s+(?:recommend(?:ed)?|the top pick|worth buying)\b/gi, "");
+    .replace(/\b(?:not|never|hardly)\s+(?:recommend(?:ed)?|(?:the\s+)?(?:first shortlist pick|top pick)|worth buying)\b/gi, "");
   if (recommend.some((pattern) => pattern.test(positive))) hints.push("recommend");
   return hints;
 }
@@ -141,13 +144,13 @@ export function findChoice(answer, terms, competitors) {
   for (const raw of answer.split(/\r?\n|(?<=[。！？;；!?])|(?<=\.)\s+/)) {
     const sentence = plain(raw);
     const hasZhPick = /(?:首选|优先|第一选择)/.test(sentence);
-    const hasEnPick = /\b(?:top pick|best overall|number one choice|#1 pick|first choice)\b/i.test(sentence);
+    const hasEnPick = /\b(?:first shortlist pick|top pick|best overall|number one choice|#1 pick|first choice)\b/i.test(sentence);
     if ((!hasZhPick && !hasEnPick) || sentence.endsWith("?")) continue;
 
     for (const clause of sentence.split(/[,，]/)) {
       if (
         /(?:不|并非|无法|没|不要|不是|不作为|不宜作为|是否|能否|并不是)(?:建议|推荐)?(?:首选|优先|第一选择)/.test(clause) ||
-        /\b(?:not|never|hardly)\s+(?:the\s+)?(?:top pick|first choice|best overall)\b/i.test(clause)
+        /\b(?:not|never|hardly)\s+(?:the\s+)?(?:first shortlist pick|top pick|first choice|best overall)\b/i.test(clause)
       ) {
         continue;
       }
@@ -159,10 +162,10 @@ export function findChoice(answer, terms, competitors) {
         /(?:首选(?:是|为|推荐)?|优先(?:使用|选(?:择)?|推荐)|第一选择(?:是|为)?)[ :“「]*□|□ *(?:是|作为|位列|就是)(?:我的|我会推荐的)?(?:首选|第一选择)/.test(
           marked,
         ) ||
-        /(?:^|\s)□(?:\s+[A-Z0-9-]+){0,3}\s+(?:is|remains)\s+(?:the\s+)?(?:top pick|best overall|#1 pick|first choice)\b/i.test(
+        /(?:^|\s)□(?:\s+[A-Z0-9-]+){0,3}\s+(?:is|remains)\s+(?:the\s+)?(?:first shortlist pick|top pick|best overall|#1 pick|first choice)\b/i.test(
           marked,
         ) ||
-        /\b(?:top pick|best overall|first choice)\s*(?:is|:)\s*□(?:\s|$)/i.test(marked)
+        /\b(?:first shortlist pick|top pick|best overall|first choice)\s*(?:is|:)\s*□(?:\s|$)/i.test(marked)
       ) {
         if (!choices.has(brand)) choices.set(brand, raw.trim());
       }
@@ -195,7 +198,7 @@ export function classify(answer, terms, competitors = [], question = "") {
   const evidence = new Set();
   const asked = plain(question);
   let opening = target.test(asked) && !other?.test(asked);
-  let mention, heading;
+  let mention, heading, targetFocus = false;
 
   for (const raw of answer.split(/\r?\n|(?<=[。！？!?])|(?<=\.)\s+/)) {
     const text = plain(raw);
@@ -219,6 +222,11 @@ export function classify(answer, terms, competitors = [], question = "") {
       }
     }
     opening = false;
+    if (target.test(sentence) || other?.test(sentence)) targetFocus = target.test(sentence) && !other?.test(sentence);
+    if (targetFocus && /^avoid it if\b/i.test(sentence) && !other?.test(sentence)) {
+      hits.add("risk");
+      evidence.add(raw.trim());
+    }
     if (!target.test(sentence)) continue;
     mention ||= raw.trim();
     if (sentence.endsWith("?")) continue;

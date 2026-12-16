@@ -33,3 +33,13 @@ npm test --prefix risk-lab
 npm run test:ui --prefix risk-lab
 npm run test:mac --prefix risk-lab
 ```
+
+## 扫拖机器人开源项目实采
+
+在仓库根目录执行 `npm run open-projects --prefix risk-lab`。运行时通过 GitHub 公开搜索接口读取 [Python Roborock](https://github.com/Python-roborock/python-roborock)、[Home Assistant Core](https://github.com/home-assistant/core) 和 [Valetudo](https://github.com/Hypfer/Valetudo) 的 Issue。每个项目取最近更新的至多 20 条标题匹配记录，排除 PR。检索模板在 `config/open-projects.json`，工作台的智能扫拖机器人赛道选择 GitHub Issues 后可选用相同模板。
+
+命令使用独立的 `.data/open-projects.sqlite`，保留原文及来源。每次更新 `.data/open-projects-audit.json`，记录查询、时间、链接、品牌和过滤结果。若部分请求失败，命令以非零状态退出，成功项目仍保留。工作台中可通过数据源页面单独采集到当前库。公开 Issue 可能含日志和个人信息，原始库仅供本地使用。
+
+Issue 反映集成和设备使用问题，不能据此推断企业采购意图或故障率。自动提问挖掘跳过 GitHub Issue。无品牌采购问题保留在挖掘池，品牌词库外的英文首选按候选处理，需复核后再维护词库。历史数据可通过重新判读刷新，已锁定记录跳过。
+
+报告按批次、平台、问题和运行序号统计已回传的独立观测。明确未完成的流排除在有效分母外，仅有页面回答时依据采集器的页面提示保留。外部结果未声明流状态时沿用协议默认值，无法独立证明完整性。

@@ -11,7 +11,8 @@
     "test:ui": "npm run build && node scripts/browser.mjs",
     "export": "node scripts/export.mjs",
     "collector": "npm run build:mac && node mac/start.mjs",
-    "test:mac": "npm run build:mac && node scripts/mac-smoke.mjs"
+    "test:mac": "npm run build:mac && node scripts/mac-smoke.mjs",
+    "open-projects": "node scripts/open-projects.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.81.0",

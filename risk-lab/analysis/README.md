@@ -1,6 +1,6 @@
 # AI 决策拦截风险判定引擎 (`analysis/`)
 
-`assessCapture(capture, prompt, brand)`（兼容旧别名 `analyzeRun`）基于助手回答正文与可观测检索/引用证据执行双语（`en-US` + `zh-CN`）决策拦截判读（方法版本 `geo-rules-v3`）：
+`assessCapture(capture, prompt, brand)`（兼容旧别名 `analyzeRun`）基于助手回答正文与可观测检索/引用证据执行双语（`en-US` + `zh-CN`）决策拦截判读（方法版本 `geo-rules-v4`）：
 
 | 拦截状态 (`interception_type`) | 判读口径 |
 | :--- | :--- |

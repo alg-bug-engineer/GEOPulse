@@ -224,6 +224,7 @@ export function createGateway(store, library, emit) {
         queries: captureRow.search_queries,
         results: captureRow.retrieved_results,
         citations: captureRow.cited_sources,
+        stream_complete: captureRow.stream_complete,
         warnings: captureRow.warnings,
       },
       {
@@ -447,6 +448,7 @@ export function createGateway(store, library, emit) {
         }
         if (r.full_analysis) audit(categoryId, r.capture_id, "reassess", JSON.parse(r.full_analysis));
         const captureRow = {
+          stream_complete: Boolean(r.stream_complete),
           raw_answer_markdown: r.raw_answer_markdown,
           search_queries: JSON.parse(r.search_queries),
           retrieved_results: JSON.parse(r.retrieved_results),
@@ -578,6 +580,13 @@ export function createGateway(store, library, emit) {
     }));
 
     const report = summarizeInterception(rows.map((r) => ({ analysis: r.analysis })));
+    report.repeats = [...Map.groupBy(rows, r => JSON.stringify([r.batch_id, r.platform, r.prompt.prompt_id || r.prompt.id || r.prompt.prompt_text])).values()].map(group => {
+      const [first] = group;
+      const distinct = [...new Map(group.map(r => [r.run_index, r])).values()];
+      const summary = summarizeInterception(distinct);
+      return {batch_id:first.batch_id, platform:first.platform, prompt:first.prompt.prompt_text,
+        runs:distinct.length, valid:summary.valid, first_choices:distinct.filter(r=>r.analysis.verdict !== "unknown").map(r=>r.analysis.firstChoice)};
+    });
     return { batches, task_items: taskItems, captures: rows, report };
   }
 

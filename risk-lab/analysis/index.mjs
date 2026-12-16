@@ -96,11 +96,18 @@ export function analyzeRun(capture = {}, prompt = {}, brand = prompt.brand) {
   const name = profile.canonical_name || profile.name || prompt.target_brand || prompt.target_brand_id || "";
   const answer = capture.answer ?? capture.raw_answer_markdown ?? capture.answerMarkdown;
   const terms = [name, ...strings(profile.aliases), ...strings(profile.product_lines), ...strings(prompt.brand_aliases), ...strings(prompt.product_lines)];
-  const competitors = strings(prompt.competitors);
-  const result = classify(answer, terms, competitors, capture.prompt || capture.prompt_text || prompt.prompt_text);
+  const known = strings(prompt.competitors);
+  // Only explicit first-choice labels can suggest an unregistered brand.
+  const candidates = unique([...String(answer || "").matchAll(/^(?:\*\*)?(?:[Ff]irst shortlist pick|[Ff]irst choice|[Tt]op pick|[Bb]est overall|首选)\s*[:：]\s*\**([A-Z][a-zA-Z0-9-]{2,}|[a-z][A-Z][a-zA-Z0-9-]+)/gm)]
+    .map(m => m[1]).filter(x => !/^(The|For|This|None|Our|Your|Choose|Consider|Buy|Use|Avoid|My|Best|Not)$/i.test(x))
+    .filter(x => ![...terms,...known].some(t=>t.toLowerCase().split(" ")[0] === x.toLowerCase())));
+  const competitors = [...known, ...candidates];
+  const pageOnly = strings(capture.warnings).some(w=>w.includes("仅收到页面回答"));
+  const partial = (capture.stream_complete ?? capture.streamComplete) === false && !pageOnly;
+  const result = classify(partial ? "" : answer, terms, competitors, capture.prompt || capture.prompt_text || prompt.prompt_text);
 
   const choice =
-    answer &&
+    !partial && answer &&
     prompt.case_polarity === "neutral_selection" &&
     (!prompt.intent_type || prompt.intent_type === "category_selection")
       ? findChoice(answer, terms, competitors)
@@ -159,6 +166,8 @@ export function analyzeRun(capture = {}, prompt = {}, brand = prompt.brand) {
   });
 
   const warnings = [...strings(capture.warnings)];
+  if (partial) warnings.push("响应流未结束，排除本次观测");
+  if (choice && candidates.includes(choice.firstChoice)) warnings.push("词库外首选候选，需复核：" + choice.firstChoice);
   if (!name) warnings.push("缺少用于判读的目标品牌");
   if (result.verdict === "unknown") warnings.push("无法判读，不纳入劝退率");
   if (result.verdict === "mixed") warnings.push("推荐与风险或劝退信号并存，需核对适用条件");
@@ -168,7 +177,9 @@ export function analyzeRun(capture = {}, prompt = {}, brand = prompt.brand) {
   if (!originals.size) warnings.push("缺少可比对的原始证据网址");
 
   const assessment = {
-    method: "geo-rules-v3",
+    method: "geo-rules-v4",
+    capture_quality: partial ? "partial" : result.verdict === "unknown" ? "invalid" : citations.length || results.length || queries.length ? "complete" : "answer_only",
+    discovered_competitors: choice && candidates.includes(choice.firstChoice) ? [choice.firstChoice] : [],
     intent: prompt.intent_type,
     firstChoice: choice?.firstChoice ?? null,
     firstChoiceEvidence: choice?.firstChoiceEvidence ?? null,
@@ -327,7 +338,7 @@ export function summarize(runs = []) {
     }));
   const controls = ["negative_verification", "category_selection", "baseline_review"];
   const strata = Map.groupBy(
-    rows.filter((r) => r.groupId && r.platform && r.brand && (!r.intent || controls.includes(r.intent))),
+    rows.filter((r) => usable(r) && r.groupId && r.platform && r.brand && (!r.intent || controls.includes(r.intent))),
     (r) => JSON.stringify([r.category, r.platform, r.groupId, r.brand, r.pain]),
   );
   const pairs = [...strata.values()].map(compare);

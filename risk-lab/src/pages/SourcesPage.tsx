@@ -1,3 +1,4 @@
+import projects from "../../config/open-projects.json";
 import React, { useState } from "react";
 import { Plus, RefreshCw, Search, Trash2, Upload, Zap } from "lucide-react";
 import type { BootstrapState, DocItem } from "../types";
@@ -155,6 +156,13 @@ export function SourcesPage({
             ))}
           </select>
 
+          {k === "robot_vacuum" && platform === "github" && (
+            <select aria-label="开源项目检索模板" value={projects.find(p => p.query === query)?.query ?? ""}
+              onChange={e => { setQuery(e.target.value); setDryDocs(null); }}>
+              <option value="">自定义检索</option>
+              {projects.map(p => <option key={p.name} value={p.query}>{p.name} · 技术反馈</option>)}
+            </select>
+          )}
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}

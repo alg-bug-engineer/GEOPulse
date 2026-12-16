@@ -1,0 +1,5 @@
+[
+  {"name":"Python Roborock","query":"repo:Python-roborock/python-roborock Qrevo in:title"},
+  {"name":"Home Assistant Core","query":"repo:home-assistant/core Roborock in:title"},
+  {"name":"Valetudo","query":"repo:Hypfer/Valetudo Roborock in:title"}
+]

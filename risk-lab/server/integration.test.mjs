@@ -226,3 +226,22 @@ test("lossless automatic migration from legacy risk.sqlite when present", async 
   assert.ok(boot.prompts.length >= 15);
   assert.ok(boot.captures.length >= 30);
 });
+
+test("same prompt repeats exclude incomplete streams after gateway replay", async t => {
+  const a=app();
+  t.after(()=>a.close());
+  const p=preparePrompt(a).saved[0];
+  const results=[1,2].map(run_index=>({
+    run_index,prompt_text:p.prompt_text,prompt_code:p.prompt_code,ai_platform:"doubao",
+    raw_answer_markdown:"不推荐百度地图。",stream_complete:run_index===1
+  }));
+  const submit=()=>a.gateway.submitCaptureResults({batch_id:"repeat-check",collector_id:"test",results},{fallbackCategoryId:k});
+  assert.equal(submit().accepted,2);
+  assert.equal(submit().duplicates,2);
+  a.gateway.reassessCategory(k);
+  const {report}=a.gateway.listInterceptionData(k);
+  assert.equal(report.valid,1);
+  assert.equal(report.repeats.length,1);
+  assert.equal(report.repeats[0].runs,2);
+  assert.equal(report.repeats[0].valid,1);
+});

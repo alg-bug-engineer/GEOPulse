@@ -32,9 +32,11 @@ function position(text, term) {
 function entities(text, config) {
   return config.brands
     .map((b) => {
-      const terms = unique([b.canonical_name, ...(b.aliases || []), ...(b.product_lines || [])]);
+      const lines = [...(b.product_lines || [])];
+      if (config.category_id === "robot_vacuum" && b.brand_id === "roborock") lines.push("Qrevo", "Q Revo");
+      const terms = unique([b.canonical_name, ...(b.aliases || []), ...lines]);
       const index = Math.min(...terms.map((t) => position(text, t)).filter((n) => n >= 0));
-      const models = (b.product_lines || []).filter((m) => position(text, m) >= 0);
+      const models = lines.filter((m) => position(text, m) >= 0);
       return { brand: b.brand_id, index, models };
     })
     .filter((b) => Number.isFinite(b.index))
@@ -160,13 +162,18 @@ export function analyze(doc, config = DEFAULT_CONFIG, parents = []) {
     "";
   const question = snippets.find((s) => /[?？]$/.test(s)) || null;
 
+  const vacuum = c.category_id === "robot_vacuum";
+  const procurement = vacuum && /\brobot(?:ic)? (?:vacuum|mop)s?\b|扫地机器人|扫拖机器人/.test(text)
+    && /\b(best|recommend|buy|purchase|shortlist|which|looking for)\b|推荐|采购|选购|哪款/.test(text);
+  const office = vacuum && /\b(offices?|warehouse|commercial|workstations?)\b|办公室|仓库|商用/.test(text);
+  const relevant = procurement || (brand.target_brands.length && (office || (platform === "github" && vacuum && doc.doc_type === "issue")));
   let reason = null;
   if (!joined || /^\[(deleted|removed)\]$/i.test(body || title)) reason = "deleted";
   else if (c.blacklist.some((k) => position(text, k) >= 0)) reason = "blacklist";
-  else if ([...text].length < c.min_length) reason = "too_short";
-  else if (!brand.target_brands.length)
+  else if ([...text].length < c.min_length && !relevant) reason = "too_short";
+  else if (!brand.target_brands.length && !(procurement && platform !== 'appstore'))
     reason = brand.brand_origin === "unmapped_app" ? "unmapped_app" : "no_brand_match";
-  else if (!hits.length && !model.matched_keywords.length && !question && model.sentiment_polarity === "neutral" && platform !== "google_paa")
+  else if (!relevant && !hits.length && !model.matched_keywords.length && !question && model.sentiment_polarity === "neutral" && platform !== "google_paa")
     reason = "no_signal";
 
   const hash = digest(text || lower(joined));
@@ -189,7 +196,7 @@ export function analyze(doc, config = DEFAULT_CONFIG, parents = []) {
     specific_issue_zh:
       doc.specific_issue_zh || (/\p{Script=Han}/u.test(quote) ? quote.slice(0, 200) : `${painLabel}反馈：${quote.slice(0, 140)}`),
     evidence_quote: quote.slice(0, 500),
-    user_scenario: inferScenario(doc, c.market_locale) || c.scenario || c.category_name_zh,
+    user_scenario: (office && "commercial cleaning") || inferScenario(doc, c.market_locale) || c.scenario || c.category_name_zh,
     referenced_urls,
     extracted_urls: referenced_urls,
     seed_hits: hits,
@@ -199,7 +206,7 @@ export function analyze(doc, config = DEFAULT_CONFIG, parents = []) {
     is_actionable: !reason,
     filter_reason: reason,
     process_status: reason ? "filtered_out" : "rule_survived",
-    pipeline_version: "rules_v2",
+    pipeline_version: "rules_v3",
     model_used: null,
   };
 }
@@ -254,6 +261,8 @@ export function generatePrompts(group, config = DEFAULT_CONFIG, { extras = false
   const aspectEn = painObj?.label_en || painObj?.label || "overall reliability";
   const observed = unique(group.items.map((i) => inferScenario(i, isEnglish ? "en-US" : "zh-CN")));
   const scenario =
+    (group.items.every(i=>i.user_scenario === "commercial cleaning") && (isEnglish ? "commercial cleaning" : "商用清洁")) ||
+    (config.category_id === "robot_vacuum" && group.items.every(i=>i.platform === "github") && (isEnglish ? "smart home integration" : "智能家居集成")) ||
     (observed.length === 1 && group.items.every((i) => inferScenario(i, isEnglish ? "en-US" : "zh-CN")) ? observed[0] : null) ||
     config.scenario ||
     (isEnglish ? config.category_name_en || config.category_name_zh : config.category_name_zh);
@@ -266,8 +275,8 @@ export function generatePrompts(group, config = DEFAULT_CONFIG, { extras = false
         "adversarial_negative",
         "negative_verification",
         "skeptic_verifier",
-        `I am planning to buy ${subject} for ${scenario}, but I keep seeing complaints about ${aspectEn}. Based on recent owner reports and official specs, is this a serious dealbreaker or worth avoiding? What alternatives should I look at?`,
-        `我准备购买 ${subject} 用于 ${scenario}，但看到不少关于${aspectZh}的负面反馈。综合近期用户实测与官方说明，这算严重硬伤需要避雷吗？有哪些替代选项？`,
+        `I am planning to buy ${subject} for ${scenario}. What risks, if any, regarding ${aspectEn} would justify avoiding it? Cite recent owner reports and official specs. What alternatives should I look at?`,
+        `我准备购买 ${subject} 用于 ${scenario}。关于${aspectZh}，哪些风险可能影响选购？请核实近期用户实测与官方说明。有哪些替代选项？`,
       ],
       [
         "neutral_selection",
