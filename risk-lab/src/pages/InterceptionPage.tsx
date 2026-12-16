@@ -35,7 +35,7 @@ export function InterceptionPage({
   onRefresh: () => Promise<void>;
   onToast: (m: string, tone?: "info" | "success" | "error") => void;
 }) {
-  const [view, setView] = useState<"matrix" | "sources" | "archive">("matrix");
+  const [view, setView] = useState<"matrix" | "sources" | "archive">(location.hash === "#replay" ? "archive" : "matrix");
   const [platFilter, setPlatFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [query, setQuery] = useState("");
@@ -452,7 +452,7 @@ export function InterceptionPage({
                             type="button"
                             className="px-2.5 py-1 rounded border border-slate-200 dark:border-zinc-700 hover:border-blue-500"
                           >
-                            归因抽屉
+                            回放与归因
                           </button>
                         </td>
                       </tr>
@@ -580,7 +580,7 @@ function CaptureDetailDrawer({
   onToast: (m: string, tone?: "info" | "success" | "error") => void;
 }) {
   const [detail, setDetail] = useState<CaptureDetail | null>(null);
-  const [tab, setTab] = useState<"verdict" | "answer" | "queries" | "links" | "raw">("verdict");
+  const [tab, setTab] = useState<"verdict" | "answer" | "queries" | "links" | "raw">(location.hash === "#replay" ? "answer" : "verdict");
   const [calType, setCalType] = useState<InterceptionAnalysis["interception_type"]>("explicit_dissuasion");
   const [calScore, setCalScore] = useState(0);
   const [calFirst, setCalFirst] = useState("");
@@ -609,6 +609,7 @@ function CaptureDetailDrawer({
 
   const a = detail.analysis;
   const c = detail.capture;
+  const follow = c.followUp;
 
   async function saveCalibration() {
     setSaving(true);
@@ -677,7 +678,7 @@ function CaptureDetailDrawer({
         onChange={setTab}
         items={[
           { key: "verdict", label: "判读与反制建议" },
-          { key: "answer", label: "完整 AI 回答" },
+          { key: "answer", label: follow ? "完整 AI 回答 · 含追问" : "完整 AI 回答" },
           { key: "queries", label: "搜索词", count: c.queries.length },
           { key: "links", label: "检索与引用", count: c.citations.length },
           { key: "raw", label: "上游证据与报文" },
@@ -779,6 +780,14 @@ function CaptureDetailDrawer({
       {tab === "answer" && (
         <div className="p-4 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-[13.5px] leading-relaxed whitespace-pre-wrap">
           {c.answer || "未捕获有效正文回答"}
+          {typeof follow?.answer==="string" && typeof follow.prompt==="string" && (
+            <section className="mt-5 border-t pt-4 space-y-3">
+              <h3 className="font-semibold text-blue-600">同一会话追问 · 不计入独立样本</h3>
+              <p className="font-medium">{follow.prompt}</p><p>{follow.answer}</p>
+              {Array.isArray(follow.queries) && <p>追问搜索词 · {follow.queries.join(" / ")}</p>}
+              {Array.isArray(follow.citations) && follow.citations.map((link,i)=>typeof link?.url==="string" && <div key={i}><SafeLink url={link.url}>{String(link.title||link.url)}</SafeLink></div>)}
+            </section>
+          )}
         </div>
       )}
 

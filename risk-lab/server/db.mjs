@@ -396,6 +396,11 @@ CREATE TABLE IF NOT EXISTS ai_captures (
 CREATE TRIGGER IF NOT EXISTS immutable_capture BEFORE UPDATE ON ai_captures
 BEGIN SELECT RAISE(ABORT, 'AI 采集存档不可篡改'); END;
 
+CREATE TABLE IF NOT EXISTS capture_followups (
+  parent_id TEXT PRIMARY KEY REFERENCES ai_captures(capture_id),
+  payload TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS interception_assessments (
   capture_id TEXT PRIMARY KEY REFERENCES ai_captures(capture_id) ON DELETE CASCADE,
   task_id TEXT NOT NULL,

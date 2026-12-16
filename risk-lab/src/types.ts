@@ -378,6 +378,7 @@ export type CaptureDetail = CaptureSummary & {
     citations: SourceLink[];
     streamComplete: boolean;
     warnings: string[];
+    followUp?: {prompt:string;answer:string;queries?:string[];citations?:{url:string;title?:string}[]} | null;
     raw: unknown;
   };
 };

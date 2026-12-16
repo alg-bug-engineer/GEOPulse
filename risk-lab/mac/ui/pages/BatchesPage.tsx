@@ -86,6 +86,9 @@ export function BatchesPage({
 
   return (
     <div className="space-y-5">
+      <button className="text-sm text-blue-600 dark:text-blue-400" onClick={()=>onNavigate("archives")}>
+        查看已完成的采集回放（{state.tasks.filter(t=>t.capture).length+state.replays.length}） · 其中脚本归档 {state.replays.length} 条 →
+      </button>
       {/* Split Top: Gateway Claim vs Offline JSON Import */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         {/* Left: HTTP Gateway */}

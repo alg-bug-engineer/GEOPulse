@@ -1,3 +1,4 @@
+import { drainReplays } from "./replays.mjs";
 import { collect, inspect, login, COLLECTOR_PLATFORMS, COLLECTOR_PLATFORM_META } from "../collector/index.mjs";
 import { PROTOCOL_VERSION } from "../protocol/schema.mjs";
 import { openCollectorStore, now } from "./store.mjs";
@@ -156,6 +157,10 @@ export function createCollectorService({ dbPath, drivers = {}, emit = () => {} }
       settings,
       accounts,
       tasks,
+      replays: store.all("SELECT record FROM script_replays ORDER BY finished_at DESC").map(({record})=>{
+        const row=JSON.parse(record);
+        return {...row,capture:enrichCaptureWithEvidence(row.capture,row.prompt_snapshot)};
+      }),
       liveRunner: {
         busy,
         queue_paused: settings.queue_paused,
@@ -300,6 +305,7 @@ export function createCollectorService({ dbPath, drivers = {}, emit = () => {} }
         `SELECT result_json FROM local_captures WHERE task_id IN (${placeholders}) ORDER BY rowid DESC`,
         ...taskIds,
       );
+      rows.push(...store.all(`SELECT json_extract(record,'$.capture') AS result_json FROM script_replays WHERE task_id IN (${placeholders})`,...taskIds));
     } else {
       rows = store.all("SELECT result_json FROM local_captures ORDER BY rowid DESC");
     }
@@ -931,6 +937,16 @@ if (process.send && !process.env.RISK_COLLECTOR_LIBRARY_ONLY) {
     },
   });
 
+  const syncReplays=()=>{
+    try{
+      if(drainReplays(svc.store,dir)>0 && process.connected)process.send(svc.snapshot());
+    }catch(e){if(process.connected)process.send(svc.snapshot(e.message))}
+  };
+  if(!process.env.RISK_COLLECTOR_DB || process.env.RISK_DATA_DIR){
+    syncReplays();
+    const poll=setInterval(syncReplays,2000);
+    process.once("disconnect",()=>clearInterval(poll));
+  }
   process.on("message", (msg) => {
     if (msg?.op === "request_export") {
       try {

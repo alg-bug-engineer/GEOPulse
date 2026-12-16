@@ -590,6 +590,20 @@ export function createGateway(store, library, emit) {
     return { batches, task_items: taskItems, captures: rows, report };
   }
 
+  function attachFollowUp(categoryId, taskId, follow) {
+    const parent = one("SELECT capture_id,conversation_url,ai_platform FROM ai_captures WHERE category_id=? AND task_id=?",categoryId,taskId);
+    check(parent && follow.conversationUrl && parent.conversation_url === follow.conversationUrl && parent.ai_platform === follow.platform,"追问与原会话不匹配");
+    check(follow.arm==="follow_up" && follow.prompt?.trim() && follow.answer?.trim(),"追问内容缺失");
+    const payload=json(follow);
+    const old=one("SELECT payload FROM capture_followups WHERE parent_id=?",parent.capture_id);
+    if(old) {
+      check(old.payload===payload,"该会话已有不同的追问，请核对原始归档");
+      return false;
+    }
+    run("INSERT INTO capture_followups(parent_id,payload) VALUES(?,?)",parent.capture_id,payload);
+    return true;
+  }
+
   function getCaptureDetail(categoryId, captureId) {
     const r = one(
       `SELECT c.*, t.prompt_snapshot, t.run_index, a.full_analysis, a.is_locked, a.human_notes
@@ -637,6 +651,7 @@ export function createGateway(store, library, emit) {
         citations: JSON.parse(r.cited_sources),
         streamComplete: Boolean(r.stream_complete),
         warnings: JSON.parse(r.warnings),
+        followUp: JSON.parse(one("SELECT payload FROM capture_followups WHERE parent_id=?",captureId)?.payload ?? "null"),
         raw: JSON.parse(r.raw_archive),
       },
     };
@@ -653,6 +668,7 @@ export function createGateway(store, library, emit) {
     reassessCategory,
     calibrateAssessment,
     listInterceptionData,
+    attachFollowUp,
     getCaptureDetail,
   };
 }

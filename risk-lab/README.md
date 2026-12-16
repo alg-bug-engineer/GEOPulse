@@ -52,3 +52,10 @@ Issue 反映集成和设备使用问题，不能据此推断企业采购意图�
 2. 确认已关闭原桌面应用，且桌面账号分区已登录豆包与 DeepSeek。`npm run study:collect` 将三个相同场景的英文问题分别发送到两个平台的独立会话。需要登录或验证时停止该平台，失败后先核对会话是否已发送。
 3. `npm run study:collect -- --follow` 在两条中性会话进行同题追问。仅支持已归档的原平台地址，并核对上一轮问题。`npm run study:collect -- --follow --recover` 只读回查缺失的 DeepSeek 追问，无重新发送。续问独立归档，不纳入单轮分母。
 4. `npm run study:report` 将六条独立回答通过本地网关入库并重判未锁定记录，导出 report.md、answers.md、evidence.json。后者按正文 URL 或检索序号关联段落，不能自动证明每个陈述正确。人工比对产品页、保修页和经销商页面。使用 `RISK_DB="$PWD/.data/paiseec/study.sqlite" PORT=5197 npm start` 查看独立库中的折叠电动轮椅赛道。
+
+### 回看独立采集与连续追问
+
+- Collector Studio 的「任务中心与领单」顶部可进入「采集归档与穿透」。选择「脚本回放」或搜索批次名称。脚本回放只读，支持筛选导出，不会加入执行队列或自动回传网关。
+- Paiseec 采集和报告脚本通过 `.data/replay-inbox` 原子投递已完成的快照。采集器启动和运行中自动接收，按平台、会话、时间及提问去重。两端若自定义 RISK_DATA_DIR，需使用同一目录。使用自定义 RISK_COLLECTOR_DB 时需显式指定 RISK_DATA_DIR 才开启接收。
+- 历史文件补录可在 risk-lab 下运行 `node --input-type=module -e 'import {syncPaiseec} from "./scripts/paiseec-archive.mjs"; syncPaiseec()'`。不会发起新提问。
+- 数据工作台访问 `/?category=folding_power_chair#replay`，选择中性选型的「回放与归因」。执行 study:report 后，追问作为首轮的关联记录存入 capture_followups，保留原始存档及独立回答分母。当前每条首轮支持一条关联追问。

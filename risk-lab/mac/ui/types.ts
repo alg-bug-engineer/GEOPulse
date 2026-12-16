@@ -173,6 +173,7 @@ export interface CollectorState {
   settings: CollectorSettings;
   accounts: CollectorAccount[];
   tasks: CollectorTask[];
+  replays: CollectorTask[];
   liveRunner: LiveRunnerState;
   gatewayStatus: GatewayStatus | null;
   gatewayBatches: GatewayBatch[];

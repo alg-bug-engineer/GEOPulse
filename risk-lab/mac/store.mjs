@@ -8,6 +8,10 @@ PRAGMA journal_mode=WAL;
 PRAGMA foreign_keys=ON;
 PRAGMA busy_timeout=5000;
 
+CREATE TABLE IF NOT EXISTS script_replays (
+  task_id TEXT PRIMARY KEY, finished_at TEXT NOT NULL, record TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

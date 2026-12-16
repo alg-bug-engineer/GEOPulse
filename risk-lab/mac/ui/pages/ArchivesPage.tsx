@@ -18,13 +18,14 @@ export function ArchivesPage({
   const [evidenceFilter, setEvidenceFilter] = useState("all");
   const [query, setQuery] = useState("");
 
-  const captured = useMemo(() => state.tasks.filter((t) => Boolean(t.capture)), [state.tasks]);
+  const captured = useMemo(() => [...state.replays,...state.tasks.filter((t) => Boolean(t.capture))], [state.replays,state.tasks]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return captured.filter((t) => {
       if (platform !== "all" && t.ai_platform !== platform) return false;
-      if (syncFilter === "pending" && t.submitted) return false;
+      if (syncFilter === "replay" && t.source_mode !== "replay") return false;
+      if (syncFilter === "pending" && (t.submitted || t.source_mode==="replay")) return false;
       if (syncFilter === "synced" && !t.submitted) return false;
       const originHits = countOriginHits(t);
       const officialHits = countOfficialHits(t);
@@ -45,7 +46,7 @@ export function ArchivesPage({
     });
   }, [captured, platform, syncFilter, evidenceFilter, query]);
 
-  const pendingPushIds = captured.filter((t) => !t.submitted).map((t) => t.task_id);
+  const pendingPushIds = captured.filter((t) => !t.submitted && t.source_mode!=="replay").map((t) => t.task_id);
 
   return (
     <div className="space-y-4">
@@ -79,6 +80,7 @@ export function ArchivesPage({
           >
             <option value="all">全部同步状态</option>
             <option value="pending">待回传网关 ({pendingPushIds.length})</option>
+            <option value="replay">脚本回放 ({state.replays.length})</option>
             <option value="synced">已回传网关</option>
           </select>
           <select
@@ -159,7 +161,8 @@ export function ArchivesPage({
                       </td>
                       <td className="py-3 px-3 align-top max-w-md space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <PolarityBadge polarity={t.prompt_snapshot.case_polarity} />
+                          <span className="text-blue-600 font-semibold">查看回放 →</span>
+                          {t.prompt_snapshot.case_polarity==="follow_up"?<Badge tone="violet">连续追问</Badge>:<PolarityBadge polarity={t.prompt_snapshot.case_polarity} />}
                           {t.prompt_snapshot.target_brand && (
                             <Badge tone="violet">{t.prompt_snapshot.target_brand}</Badge>
                           )}
@@ -198,7 +201,7 @@ export function ArchivesPage({
                         )}
                       </td>
                       <td className="py-3 px-3 align-top whitespace-nowrap">
-                        {t.submitted ? <Badge tone="green">已回传网关</Badge> : <Badge tone="amber">待回传</Badge>}
+                        {t.source_mode==="replay" ? <Badge tone="violet">本地回放</Badge> : t.submitted ? <Badge tone="green">已回传网关</Badge> : <Badge tone="amber">待回传</Badge>}
                       </td>
                       <td className="py-3 px-4 align-top text-right font-mono text-[11px] text-slate-500 whitespace-nowrap">
                         <div>{formatDateTime(cap.collected_at)}</div>

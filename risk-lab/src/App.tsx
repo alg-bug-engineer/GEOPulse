@@ -17,8 +17,8 @@ const ALL_AI_PLATFORMS = ["doubao", "deepseek", "kimi", "yuanbao", "chatgpt", "p
 
 export default function App() {
   const [state, setState] = useState<BootstrapState | null>(null);
-  const [categoryId, setCategoryId] = useState("");
-  const [page, setPage] = useState<PageId>("eda");
+  const [categoryId, setCategoryId] = useState(() => new URLSearchParams(location.search).get("category") || "");
+  const [page, setPage] = useState<PageId>(location.hash === "#replay" ? "interception" : "eda");
   const [wbFilters, setWbFilters] = useState<WbFilters>({});
   const [initialCompose, setInitialCompose] = useState<{ group: PainGroup; ids: string[] } | null>(null);
   const [initialCaptureId, setInitialCaptureId] = useState<string | null>(null);

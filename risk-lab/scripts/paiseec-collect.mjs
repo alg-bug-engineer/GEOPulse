@@ -1,9 +1,11 @@
+import { archivePaiseec,syncPaiseec } from "./paiseec-archive.mjs";
 import { collect, recover } from "../collector/index.mjs";
 import qs from "../config/paiseec-study.json" with { type: "json" };
 import fs from "node:fs";
 process.umask(0o077);
 const dir = ".data/paiseec";
 fs.mkdirSync(dir, { recursive: true });
+syncPaiseec();
 const follow = process.argv.includes("--follow");
 const paused = new Set();
 for (const [i, q] of qs.entries())
@@ -64,6 +66,8 @@ for (const [i, q] of qs.entries())
         ),
         { flag: "wx" },
       );
+      if(follow && conversationUrl!==previous.conversationUrl)throw Error("追问会话不匹配");
+      archivePaiseec(JSON.parse(fs.readFileSync(file)));
       console.log(
         file,
         answer.length,

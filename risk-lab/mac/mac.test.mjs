@@ -251,3 +251,25 @@ test("idempotent schema migration preserves legacy v1 collector-agent.sqlite dat
   assert.equal(snap.accounts.every((a) => a.enabled === true), true);
   assert.equal(snap.settings.delay_ms, 2000);
 });
+
+test("script replays survive restarts and never enter the queue or gateway", async t=>{
+ const {enqueueReplay}=await import("../protocol/replays.mjs");
+ const {drainReplays}=await import("./replays.mjs");
+ const dir=mkdtempSync(join(tmpdir(),"replays-"));
+ const dbPath=join(dir,"local.sqlite");
+ let svc=createCollectorService({dbPath});
+ t.after(async()=>{await svc.close();rmSync(dir,{recursive:true,force:true})});
+ const write=()=>enqueueReplay(dir,{platform:"doubao",finishedAt:"2026-12-16T22:00:00Z",arm:"follow_up",prompt:"why?",answer:"example",citations:[{url:"https://brand.com/a"}]},{name:"study",brand:"Test",domains:["brand.com"]});
+ write();
+ assert.equal(drainReplays(svc.store,dir),1);
+ await svc.close();
+ svc=createCollectorService({dbPath});
+ write();
+ assert.equal(drainReplays(svc.store,dir),0);
+ const {tasks,replays}=svc.snapshot();
+ assert.equal(tasks.length,0);
+ assert.equal(replays.length,1);
+ assert.equal(replays[0].capture.cited_sources[0].is_official_domain,true);
+ assert.equal(JSON.parse(svc.exportCompletedJson([replays[0].task_id])).results[0].raw_answer_markdown,"example");
+ assert.equal((await svc.submitCompletedToGateway(null,{force:true})).accepted,0);
+});

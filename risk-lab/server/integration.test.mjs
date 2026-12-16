@@ -245,3 +245,21 @@ test("same prompt repeats exclude incomplete streams after gateway replay", asyn
   assert.equal(report.repeats[0].runs,2);
   assert.equal(report.repeats[0].valid,1);
 });
+
+test("attach a follow-up without changing the original capture or report denominator", async t=>{
+  const a=app();
+  t.after(()=>a.close());
+  const p=preparePrompt(a).saved[0];
+  const url="https://www.doubao.com/chat/123";
+  a.gateway.submitCaptureResults({collector_id:"test",results:[{prompt_text:p.prompt_text,ai_platform:"doubao",raw_answer_markdown:"推荐百度地图。",conversation_url:url}]},{fallbackCategoryId:k});
+  const {captures:[c]}=a.gateway.listInterceptionData(k);
+  const follow={arm:"follow_up",platform:"doubao",conversationUrl:url,prompt:"为什么？",answer:"路线选择多。"};
+  assert.throws(()=>a.gateway.attachFollowUp(k,c.task_id,{...follow,platform:"deepseek"}));
+  assert.equal(a.gateway.attachFollowUp(k,c.task_id,follow),true);
+  assert.equal(a.gateway.attachFollowUp(k,c.task_id,follow),false);
+  assert.throws(()=>a.gateway.attachFollowUp(k,c.task_id,{...follow,answer:"其他"}));
+  const result=a.gateway.getCaptureDetail(k,c.capture_id).capture;
+  assert.deepEqual(result.raw,{});
+  assert.deepEqual(result.followUp,follow);
+  assert.equal(a.gateway.listInterceptionData(k).report.valid,1);
+});

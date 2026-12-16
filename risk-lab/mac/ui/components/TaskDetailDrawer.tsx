@@ -100,14 +100,14 @@ export function TaskDetailDrawer({
                 <Download className="w-3.5 h-3.5" />
                 单条导出
               </button>
-              <button
+              {task.source_mode!=="replay" && <button
                 type="button"
                 onClick={() => onCommand({ op: "repush_tasks", ids: [task.task_id] })}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
               >
                 <Send className="w-3.5 h-3.5" />
                 {task.submitted ? "重新回传网关" : "回传网关"}
-              </button>
+              </button>}
             </>
           )}
           {["failed", "interrupted", "cancelled"].includes(task.status) && (
@@ -128,7 +128,7 @@ export function TaskDetailDrawer({
         <div className="flex flex-wrap items-center gap-2">
           <PlatformBadge platform={task.ai_platform} />
           <TaskStatusBadge status={task.status} />
-          <PolarityBadge polarity={snap.case_polarity} />
+          {snap.case_polarity==="follow_up"?<Badge tone="violet">连续追问 · 不计入独立样本</Badge>:<PolarityBadge polarity={snap.case_polarity} />}
           {snap.target_brand && <Badge tone="violet">目标品牌: {snap.target_brand}</Badge>}
           {task.submitted ? <Badge tone="green">已回传网关</Badge> : <Badge tone="slate">来源: {task.source_mode}</Badge>}
           {originHits > 0 && (

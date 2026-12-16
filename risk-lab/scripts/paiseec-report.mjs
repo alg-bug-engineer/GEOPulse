@@ -1,3 +1,4 @@
+import {syncPaiseec} from "./paiseec-archive.mjs";
 import { app } from "../server/index.mjs";
 import industry from "../config/paiseec-industry.json" with { type: "json" };
 import fs from "node:fs";
@@ -102,6 +103,12 @@ try {
       { fallbackCategoryId: k },
     ),
   );
+  a.store.atomic(()=>{for(const follow of follows){
+    const parent=runs.find(r=>r.platform===follow.platform&&r.arm==="neutral_selection");
+    const task=results.find(r=>r.ai_platform===follow.platform&&r.prompt_text===parent.prompt);
+    a.gateway.attachFollowUp(k,task.task_id,follow);
+  }});
+  syncPaiseec();
   a.gateway.reassessCategory(k);
   const data = a.gateway.listInterceptionData(k);
   console.table(

@@ -42,7 +42,7 @@ export default function App() {
   }
 
   const drawerTask: CollectorTask | null = selectedTaskId
-    ? state.tasks.find((t) => t.task_id === selectedTaskId) || null
+    ? [...state.replays,...state.tasks].find((t) => t.task_id === selectedTaskId) || null
     : null;
 
   return (

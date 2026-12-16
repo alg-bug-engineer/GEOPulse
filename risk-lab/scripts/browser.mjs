@@ -65,7 +65,7 @@ try {
   await p.locator("[role='dialog'] textarea").fill(mockResultBundle);
   await p.getByRole("button", { name: "导入并判定拦截风险" }).click();
   await p.getByRole("button", { name: /AI 对话证据归档/ }).click();
-  await p.getByRole("button", { name: "归因抽屉" }).first().click();
+  await p.getByRole("button", { name: "回放与归因" }).first().click();
   await p.getByText("白帽 GEO 反制行动建议").waitFor();
   const reportDownload = p.waitForEvent("download");
   await p.keyboard.press("Escape");

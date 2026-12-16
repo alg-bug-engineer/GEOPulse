@@ -77,7 +77,7 @@ export function CollectorLayout({
 
   const remotePending = state.gatewayStatus?.pending_count ?? 0;
   const queueActive = state.tasks.filter((t) => ["ready", "queued", "running", "paused"].includes(t.status)).length;
-  const capturedCount = state.tasks.filter((t) => Boolean(t.capture)).length;
+  const capturedCount = state.replays.length + state.tasks.filter((t) => Boolean(t.capture)).length;
 
   const groups: { title: string; items: NavItem[] }[] = [
     {
