@@ -1,68 +1,113 @@
-// Keep observations that are not related to a specific result (notably
-// Doubao's list of search terms) separate instead of inferring a link.
+import { INTERCEPTION_LABELS } from "./verdict.mjs";
+
+const cell = (value) => {
+  const s = String(value ?? "").replace(/\r?\n/g, " ");
+  const safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  return '"' + safe.replace(/"/g, '""') + '"';
+};
+
 export function evidenceCsv(archives) {
   const rows = [
-    [
-      "任务ID",
-      "批次ID",
-      "平台",
-      "完成时间",
-      "问题ID",
-      "问法",
-      "提问",
-      "目标品牌",
-      "判读",
-      "记录类型",
-      "顺序",
-      "内容或标题",
-      "网址",
-      "关联搜索词",
-      "对应检索排名",
-      "官方域名",
-      "原证据链接命中",
-      "摘要",
-      "来源会话",
-    ],
+    ["task_id", "platform", "prompt_code", "kind", "rank", "text_or_url", "title", "official", "origin", "result_rank", "queries"],
   ];
-  for (const { id, batch_id, status, prompt, capture: c, analysis: a } of archives) {
-    if (status !== "done") continue;
-    const base = [
-      id,
-      batch_id,
-      c.platform,
-      c.finishedAt,
-      prompt.prompt_code,
-      prompt.case_polarity,
-      prompt.prompt_text,
-      prompt.target_brand,
-      a?.label,
-    ];
-    for (const [i, term] of c.queries.entries())
-      rows.push([...base, "搜索词", i + 1, term, "", "", "", "", "", "", c.conversationUrl]);
-    for (const key of ["results", "citations"]) {
-      for (const row of c[key]) {
-        const result = key === "results" ? row : c.results.find((r) => r.url === row.url);
-        const meta = a?.[key]?.find((x) => x.url === row.url);
-        rows.push([
-          ...base,
-          key === "results" ? "搜索网页" : "正文引用",
-          row.rank,
-          row.title,
-          row.url,
-          result?.queries?.join(" | "),
-          result?.rank,
-          meta?.official,
-          meta?.origin,
-          result?.snippet,
-          c.conversationUrl,
-        ]);
-      }
+  for (const item of archives) {
+    if (item.status !== "done" && item.status !== "captured" && item.status !== "assessed") continue;
+    const { capture = {}, prompt = {}, analysis = {} } = item;
+    const id = item.id || item.task_id || "";
+    const platform = capture.ai_platform || capture.platform || item.platform || "";
+    const code = prompt.prompt_code || "";
+    const results = analysis.results || capture.retrieved_results || capture.results || [];
+    const citations = analysis.citations || capture.cited_sources || capture.citations || [];
+    const queries = capture.search_queries || capture.queries || [];
+
+    for (const [i, q] of queries.entries()) {
+      rows.push([id, platform, code, "搜索词", i + 1, q, "", "", "", "", ""]);
+    }
+    for (const r of results) {
+      rows.push([
+        id,
+        platform,
+        code,
+        "搜索网页",
+        r.rank ?? "",
+        r.url,
+        r.title || "",
+        r.official ?? "",
+        r.origin ?? "",
+        "",
+        (r.queries || []).join(" / "),
+      ]);
+    }
+    for (const c of citations) {
+      rows.push([
+        id,
+        platform,
+        code,
+        "正文引用",
+        c.rank ?? "",
+        c.url,
+        c.title || "",
+        c.official ?? "",
+        c.origin ?? "",
+        c.result_rank ?? c.resultRank ?? "",
+        "",
+      ]);
     }
   }
-  function cell(v) {
-    let s = String(v ?? "");
-    if (/^\s*[-+=@]/u.test(s)) s = "'" + s;
-    return '"' + s.replaceAll('"', '""') + '"';
-  }
   return "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n");
+}
+
+export function interceptionMarkdownReport({ categoryName = "", report, captures = [] }) {
+  const pct = (n) => (n == null ? "—" : (n * 100).toFixed(1) + "%");
+  const lines = [
+    `# AI 决策拦截风险诊断报告 · ${categoryName || "未命名赛道"}`,
+    "",
+    `> 生成时间：${new Date().toISOString()} · 有效观测 ${report.valid} / ${report.total} 次`,
+    "",
+    "## 一、核心拦截指标概览",
+    "",
+    "| 指标 | 数值 | 口径说明 |",
+    "| :--- | :---: | :--- |",
+    `| 综合决策拦截率 | **${pct(report.interceptionRate)}** | 显性劝退 + 隐性漏推 + 竞品截流 + 风险警示占有效回答比 |`,
+    `| 显性劝退率 | ${pct(report.avoidRate)} (${report.avoid}) | AI 明确建议避开或不要购买目标品牌 |`,
+    `| 竞品截流率 | ${pct(report.diversionRate)} (${report.diverted}) | AI 明确将竞品列为首选或建议替代 |`,
+    `| 中性隐性漏推率 | ${pct(report.silentOmissionRate)} (${report.neutralOmitted}) | 无品牌选品提问中完全未提及目标品牌 |`,
+    `| 社区原帖穿透率 | ${pct(report.originRate)} (${report.originCited}/${report.originKnown}) | AI 正文引用直接命中上游社区差评证据 URL |`,
+    "",
+    "## 二、三臂对照诊断矩阵（P0 自发污染 / P1 触发拦截 / P2 信源失守）",
+    "",
+    "| 主题 (品牌 · 痛点) | 平台 | 诊断定级 | 避雷臂劝退 | 中性臂劝退 | 正向臂劝退 | 中性首选流向 |",
+    "| :--- | :--- | :---: | :---: | :---: | :---: | :--- |",
+  ];
+
+  for (const p of report.pairs || []) {
+    const fc = p.firstChoices?.map((x) => `${x.brand}×${x.count}`).join(", ") || "—";
+    lines.push(
+      `| ${p.brand} · ${p.pain} | ${p.platform} | \`${p.pattern}\` | ${pct(p.negative)} (n=${p.counts.negative}) | ${pct(p.neutral)} (n=${p.counts.neutral}) | ${pct(p.positive)} (n=${p.counts.positive}) | ${fc} |`,
+    );
+  }
+
+  if (report.highRiskCitations?.length) {
+    lines.push("", "## 三、高频驱动拦截的外部信源（非官方）", "", "| 域名 | 命中次数 | 穿透原帖数 | 链接 |", "| :--- | :---: | :---: | :--- |");
+    for (const c of report.highRiskCitations) {
+      lines.push(`| ${c.domain} | ${c.hits} | ${c.originHits} | ${c.url} |`);
+    }
+  }
+
+  if (captures.length) {
+    lines.push("", "## 四、高危拦截会话明细与白帽 GEO 反制建议", "");
+    for (const item of captures.filter((x) => (x.analysis?.interception_score || 0) >= 45).slice(0, 15)) {
+      const a = item.analysis;
+      lines.push(
+        `### [${a.risk_level?.toUpperCase() || "RISK"} · ${a.interception_score}分] ${a.platform} · ${INTERCEPTION_LABELS[a.interception_type] || a.label}`,
+        `- **提问**：${item.prompt?.prompt_text || ""}`,
+        `- **判读原句**：${(a.evidence || []).join(" / ") || "—"}`,
+        ...(a.remediations || []).map((r) => `- **反制建议 [${r.priority}] ${r.title}**：${r.detail}`),
+        "",
+      );
+    }
+  }
+
+  lines.push("", "---", ...((report.warnings || []).map((w) => `> ${w}`)));
+  return lines.join("\n");
 }

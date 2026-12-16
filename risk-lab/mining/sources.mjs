@@ -1,6 +1,6 @@
+// Add testConnection alongside existing fetchSource adapters.
 import { createHash } from "node:crypto";
 
-// Fixed endpoints only. Never follow URLs found in content or include keys in persisted metadata.
 function secret(env, key) {
   if (!env[key]) throw new Error("此数据源需要在启动前设置 " + key);
   return env[key];
@@ -12,10 +12,10 @@ async function getJson(fetchFn, url, options = {}) {
     signal: AbortSignal.timeout(20000),
     ...options,
   });
-  if (!res.ok)
-    throw new Error(`来源 ${new URL(url).hostname} 返回 HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`来源 ${new URL(url).hostname} 返回 HTTP ${res.status}`);
   return res.json();
 }
+
 function pageNumber(cursor) {
   if (!cursor) return 1;
   if (!/^[1-9]\d{0,4}$/.test(cursor)) throw new Error("无效的页码游标");
@@ -28,8 +28,7 @@ async function appstore({ query, cursor, limit, fetchFn }) {
   const [, country, id] = match;
   const docs = [];
   let i = Number(cursor || 0);
-  if (!Number.isInteger(i) || i < 0 || i >= 500)
-    throw new Error("App Store 游标无效");
+  if (!Number.isInteger(i) || i < 0 || i >= 500) throw new Error("App Store 游标无效");
   while (i < 500) {
     const page = 1 + Math.floor(i / 50);
     const offset = i % 50;
@@ -45,7 +44,6 @@ async function appstore({ query, cursor, limit, fetchFn }) {
         doc_type: "review",
         native_id: review,
         thread_root_id: id,
-        // Apple supplies a rolling feed, not a stable review deep link. Retain native id and raw snapshot.
         source_url: url + "#review-" + review,
         source_scope: "feed",
         app_id: id,
@@ -61,8 +59,7 @@ async function appstore({ query, cursor, limit, fetchFn }) {
       });
       if (docs.length === limit) break;
     }
-    if (i >= 500 || (entries.length < 50 && i % 50 === entries.length))
-      return { docs, nextCursor: null };
+    if (i >= 500 || (entries.length < 50 && i % 50 === entries.length)) return { docs, nextCursor: null };
     if (docs.length >= limit) return { docs, nextCursor: String(i) };
     if (entries.length !== 50) break;
   }
@@ -78,10 +75,7 @@ async function github({ query, cursor, limit, fetchFn }) {
     sort: "updated",
     order: "desc",
   });
-  const result = await getJson(
-    fetchFn,
-    "https://api.github.com/search/issues?" + params,
-  );
+  const result = await getJson(fetchFn, "https://api.github.com/search/issues?" + params);
   const docs = result.items.map((row) => ({
     doc_type: "issue",
     native_id: String(row.id),
@@ -95,10 +89,7 @@ async function github({ query, cursor, limit, fetchFn }) {
   }));
   return {
     docs,
-    nextCursor:
-      page * limit < Math.min(result.total_count, 1000)
-        ? String(page + 1)
-        : null,
+    nextCursor: page * limit < Math.min(result.total_count, 1000) ? String(page + 1) : null,
   };
 }
 
@@ -125,15 +116,11 @@ async function reddit({ query, cursor, limit, fetchFn, env }) {
     "User-Agent": "BrandCiteLab-local/1.0",
   };
   const post = query.match(/^post:(?:t3_)?([a-z0-9]+)$/i)?.[1];
-  if (query.startsWith("post:") && !post)
-    throw new Error("请在 post: 之后填写 Reddit 主题 ID");
+  if (query.startsWith("post:") && !post) throw new Error("请在 post: 之后填写 Reddit 主题 ID");
   if (post) {
-    // This endpoint returns the root followed by a bounded comment tree. Never treat "more" as content.
     const result = await getJson(
       fetchFn,
-      "https://oauth.reddit.com/comments/" +
-        post +
-        "?limit=100&sort=top&depth=4&raw_json=1",
+      "https://oauth.reddit.com/comments/" + post + "?limit=100&sort=top&depth=4&raw_json=1",
       { headers },
     );
     const docs = [redditDoc(result[0].data.children[0])];
@@ -146,52 +133,31 @@ async function reddit({ query, cursor, limit, fetchFn, env }) {
     }
     visit(result[1]);
     const offset = Number(cursor || 0);
-    if (!Number.isInteger(offset) || offset < 0)
-      throw new Error("Reddit 主题游标无效");
+    if (!Number.isInteger(offset) || offset < 0) throw new Error("Reddit 主题游标无效");
     return {
       docs: docs.slice(offset, offset + limit),
       nextCursor: offset + limit < docs.length ? String(offset + limit) : null,
     };
   }
-  const params = new URLSearchParams({
-    q: query,
-    limit: String(limit),
-    sort: "new",
-    raw_json: "1",
-  });
+  const params = new URLSearchParams({ q: query, limit: String(limit), sort: "new", raw_json: "1" });
   if (cursor) params.set("after", cursor);
-  const result = await getJson(
-    fetchFn,
-    "https://oauth.reddit.com/search?" + params,
-    { headers },
-  );
-  return {
-    docs: result.data.children.map(redditDoc),
-    nextCursor: result.data.after || null,
-  };
+  const result = await getJson(fetchFn, "https://oauth.reddit.com/search?" + params, { headers });
+  return { docs: result.data.children.map(redditDoc), nextCursor: result.data.after || null };
 }
 
 async function youtube({ query, cursor, limit, fetchFn, env }) {
   const video = query.match(/^video:([A-Za-z0-9_-]{11})$/)?.[1];
-  if (query.startsWith("video:") && !video)
-    throw new Error("请在 video: 之后填写 11 位视频 ID");
+  if (query.startsWith("video:") && !video) throw new Error("请在 video: 之后填写 11 位视频 ID");
   const params = new URLSearchParams(
-    video
-      ? { videoId: video, textFormat: "plainText", order: "time" }
-      : { q: query, type: "video", order: "date" },
+    video ? { videoId: video, textFormat: "plainText", order: "time" } : { q: query, type: "video", order: "date" },
   );
   params.set("part", "snippet");
   params.set("maxResults", String(limit));
   if (cursor) params.set("pageToken", cursor);
   const result = await getJson(
     fetchFn,
-    "https://www.googleapis.com/youtube/v3/" +
-      (video ? "commentThreads" : "search") +
-      "?" +
-      params,
-    {
-      headers: { "X-Goog-Api-Key": secret(env, "YOUTUBE_API_KEY") },
-    },
+    "https://www.googleapis.com/youtube/v3/" + (video ? "commentThreads" : "search") + "?" + params,
+    { headers: { "X-Goog-Api-Key": secret(env, "YOUTUBE_API_KEY") } },
   );
   const docs = result.items.map((row) => {
     const item = video ? row.snippet.topLevelComment : row;
@@ -202,15 +168,12 @@ async function youtube({ query, cursor, limit, fetchFn, env }) {
       native_id: id,
       title: s.title || "",
       body: video ? s.textDisplay : s.description,
-      source_url:
-        "https://www.youtube.com/watch?v=" + (video ? video + "&lc=" + id : id),
+      source_url: "https://www.youtube.com/watch?v=" + (video ? video + "&lc=" + id : id),
       parent_native_id: video || null,
       thread_root_id: video || id,
       author: s.authorDisplayName || s.channelTitle,
       published_at: s.publishedAt,
-      metrics: video
-        ? { upvotes: s.likeCount, replies: row.snippet.totalReplyCount }
-        : {},
+      metrics: video ? { upvotes: s.likeCount, replies: row.snippet.totalReplyCount } : {},
       raw_payload: row,
     };
   });
@@ -221,100 +184,45 @@ async function google_paa({ query, cursor, limit, fetchFn, env }) {
   const page = pageNumber(cursor);
   const result = await getJson(fetchFn, "https://google.serper.dev/search", {
     method: "POST",
-    headers: {
-      "X-API-KEY": secret(env, "SERPER_API_KEY"),
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      q: query,
-      gl: "us",
-      hl: /\p{Script=Han}/u.test(query) ? "zh-cn" : "en",
-      page,
-    }),
+    headers: { "X-API-KEY": secret(env, "SERPER_API_KEY"), "Content-Type": "application/json" },
+    body: JSON.stringify({ q: query, gl: "us", hl: /\p{Script=Han}/u.test(query) ? "zh-cn" : "en", page }),
   });
   const docs = (result.peopleAlsoAsk || []).slice(0, limit).map((row) => ({
     doc_type: "paa_question",
     native_id: createHash("sha256").update(row.question).digest("hex"),
     title: row.question,
     body: row.question,
-    source_url:
-      row.link ||
-      "https://www.google.com/search?q=" + encodeURIComponent(row.question),
+    source_url: row.link || "https://www.google.com/search?q=" + encodeURIComponent(row.question),
     raw_payload: row,
   }));
-  return {
-    docs,
-    nextCursor: docs.length && page < 10 ? String(page + 1) : null,
-  };
+  return { docs, nextCursor: docs.length && page < 10 ? String(page + 1) : null };
 }
 
 export function validateDatasetId(value) {
-  if (!/^[a-zA-Z0-9]{17}$/.test(value))
-    throw Error("请仅填写 17 位 Apify Dataset ID，不要粘贴密钥或链接");
+  if (!/^[a-zA-Z0-9]{17}$/.test(value)) throw Error("请仅填写 17 位 Apify Dataset ID，不要粘贴密钥或链接");
 }
 
-// Read only existing datasets. Never start an Actor or follow links in its output.
 async function apify({ query, cursor, limit, fetchFn, env }) {
   validateDatasetId(query);
   const offset = Number(cursor ?? 0);
-  if (!Number.isSafeInteger(offset) || offset < 0)
-    throw Error("无效的数据集游标");
-  const params = new URLSearchParams({
-    format: "json",
-    desc: "true",
-    offset: String(offset),
-    limit: String(limit),
+  if (!Number.isSafeInteger(offset) || offset < 0) throw Error("无效的数据集游标");
+  const params = new URLSearchParams({ format: "json", desc: "true", offset: String(offset), limit: String(limit) });
+  const rows = await getJson(fetchFn, "https://api.apify.com/v2/datasets/" + query + "/items?" + params, {
+    headers: { Authorization: "Bearer " + secret(env, "APIFY_TOKEN") },
   });
-  const rows = await getJson(
-    fetchFn,
-    "https://api.apify.com/v2/datasets/" + query + "/items?" + params,
-    {
-      headers: { Authorization: "Bearer " + secret(env, "APIFY_TOKEN") },
-    },
-  );
   if (!Array.isArray(rows)) throw Error("Apify 返回了未知格式");
   const docs = rows.map((row) => {
-    const first = (...values) =>
-      values.find((x) => typeof x === "string" && x.trim()) || "";
+    const first = (...values) => values.find((x) => typeof x === "string" && x.trim()) || "";
     const title = first(row.title, row.question);
-    const body = first(
-      row.body,
-      row.text,
-      row.comment,
-      row.commentText,
-      row.content,
-      row.selftext,
-      row.answer,
-      row.snippet,
-      row.description,
-    );
-    if (!title && !body)
-      throw Error("此数据集的文本字段未识别，请核对 Actor 输出格式");
-    const link = first(
-      row.commentUrl,
-      row.postUrl,
-      row.url,
-      row.permalink,
-      row.link,
-      row.videoUrl,
-    );
-    const source = link.startsWith("/r/")
-      ? "https://www.reddit.com" + link
-      : link;
+    const body = first(row.body, row.text, row.comment, row.commentText, row.content, row.selftext, row.answer, row.snippet, row.description);
+    if (!title && !body) throw Error("此数据集的文本字段未识别，请核对 Actor 输出格式");
+    const link = first(row.commentUrl, row.postUrl, row.url, row.permalink, row.link, row.videoUrl);
+    const source = link.startsWith("/r/") ? "https://www.reddit.com" + link : link;
     const native =
-      row.commentId ??
-      row.id ??
-      row.postId ??
-      createHash("sha256")
-        .update(JSON.stringify([source, title, body]))
-        .digest("hex");
+      row.commentId ?? row.id ?? row.postId ?? createHash("sha256").update(JSON.stringify([source, title, body])).digest("hex");
     return {
       native_id: query + ":" + native,
-      doc_type: row.question
-        ? "paa_question"
-        : row.commentId || row.commentText
-          ? "comment"
-          : "post",
+      doc_type: row.question ? "paa_question" : row.commentId || row.commentText ? "comment" : "post",
       title,
       body,
       source_url: /^https?:\/\//i.test(source) ? source : "",
@@ -324,32 +232,17 @@ async function apify({ query, cursor, limit, fetchFn, env }) {
       raw_payload: row,
     };
   });
-  return {
-    docs,
-    nextCursor: rows.length === limit ? String(offset + limit) : null,
-  };
+  return { docs, nextCursor: rows.length === limit ? String(offset + limit) : null };
 }
 
-const SOURCES = new Map(
-  Object.entries({ appstore, github, reddit, youtube, google_paa, apify }),
-);
-export async function fetchSource(
-  { source, query, limit = 20, cursor = null },
-  { env = process.env, fetchFn = fetch } = {},
-) {
+const SOURCES = new Map(Object.entries({ appstore, github, reddit, youtube, google_paa, apify }));
+
+export async function fetchSource({ source, query, limit = 20, cursor = null }, { env = process.env, fetchFn = fetch } = {}) {
   if (!SOURCES.has(source)) throw new Error("不支持的数据源");
-  if (typeof query !== "string" || !query.trim() || query.length > 400)
-    throw new Error("检索词须为 1 至 400 个字符");
-  if (!Number.isInteger(limit) || limit < 1 || limit > 50)
-    throw new Error("每次采集条数范围为 1 到 50");
+  if (typeof query !== "string" || !query.trim() || query.length > 400) throw new Error("检索词须为 1 至 400 个字符");
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("每次采集条数范围为 1 到 50");
   const run = SOURCES.get(source);
-  const { docs, nextCursor } = await run({
-    query: query.trim(),
-    limit,
-    cursor,
-    fetchFn,
-    env,
-  });
+  const { docs, nextCursor } = await run({ query: query.trim(), limit, cursor, fetchFn, env });
   return {
     docs: docs.map((d) => ({
       platform: source,
@@ -363,4 +256,48 @@ export async function fetchSource(
     })),
     nextCursor,
   };
+}
+
+export async function testConnection({ source, env = process.env, fetchFn = fetch }) {
+  const started = Date.now();
+  if (!SOURCES.has(source)) throw new Error("不支持的数据源");
+  if (source === "appstore") {
+    await getJson(fetchFn, "https://itunes.apple.com/cn/rss/customerreviews/page=1/id=452186370/sortby=mostrecent/json");
+    return { ok: true, latency_ms: Date.now() - started, detail: "App Store RSS 接口可达" };
+  }
+  if (source === "github") {
+    await getJson(fetchFn, "https://api.github.com/rate_limit");
+    return { ok: true, latency_ms: Date.now() - started, detail: "GitHub Search API 可达" };
+  }
+  if (source === "reddit") {
+    const token = secret(env, "REDDIT_ACCESS_TOKEN");
+    await getJson(fetchFn, "https://oauth.reddit.com/api/v1/me", {
+      headers: { Authorization: "Bearer " + token, "User-Agent": "BrandCiteLab-local/1.0" },
+    });
+    return { ok: true, latency_ms: Date.now() - started, detail: "Reddit OAuth 鉴权有效" };
+  }
+  if (source === "youtube") {
+    const key = secret(env, "YOUTUBE_API_KEY");
+    await getJson(fetchFn, "https://www.googleapis.com/youtube/v3/videos?part=id&chart=mostPopular&maxResults=1", {
+      headers: { "X-Goog-Api-Key": key },
+    });
+    return { ok: true, latency_ms: Date.now() - started, detail: "YouTube Data API v3 鉴权有效" };
+  }
+  if (source === "google_paa") {
+    const key = secret(env, "SERPER_API_KEY");
+    await getJson(fetchFn, "https://google.serper.dev/search", {
+      method: "POST",
+      headers: { "X-API-KEY": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ q: "portable power station", gl: "us", hl: "en" }),
+    });
+    return { ok: true, latency_ms: Date.now() - started, detail: "Serper Google PAA 连通正常" };
+  }
+  if (source === "apify") {
+    const token = secret(env, "APIFY_TOKEN");
+    await getJson(fetchFn, "https://api.apify.com/v2/users/me", {
+      headers: { Authorization: "Bearer " + token },
+    });
+    return { ok: true, latency_ms: Date.now() - started, detail: "Apify Token 有效" };
+  }
+  return { ok: false, latency_ms: Date.now() - started, detail: "未知数据源" };
 }

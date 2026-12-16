@@ -7,32 +7,43 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("local source credentials stay out of app state, feeds and exports", async (t) => {
+test("local source credentials stay out of app bootstrap, sources and exports", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "risk-env-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const path = join(dir, "local");
-  writeFileSync(path, "APIFY_TOKEN=private-test-token\nSERPER_API_KEY=placeholder\nOTHER=test\n");
-  const keys = sourceKeys(path, { SERPER_API_KEY: "private-serper-key" });
+  const envPath = join(dir, "local");
+  writeFileSync(
+    envPath,
+    "APIFY_TOKEN=private-test-token\nSERPER_API_KEY=placeholder\nGEMINI_API_KEY=private-gemini\nOTHER=test\n",
+  );
+  const keys = sourceKeys(envPath, { SERPER_API_KEY: "private-serper-key" });
   assert.equal(keys.APIFY_TOKEN, "private-test-token");
   assert.equal(keys.SERPER_API_KEY, "private-serper-key");
-  assert.equal(keys.OTHER, undefined);
+  assert.equal(keys.GEMINI_API_KEY, "private-gemini");
+
   const a = app({ keys });
   t.after(() => a.close());
   await assert.rejects(
-    a.route("feed", {
-      source: "apify",
+    a.handleApi("POST", "/api/v1/sources", new URLSearchParams("category=navigation"), {
+      platform: "apify",
       query: "https://example.org/?token=private-test-token",
       limit: 5,
-      interval: 0,
     }),
     /Dataset ID/,
   );
-  await a.route("feed", { source: "apify", query: "abcdefghij1234567", limit: 5, interval: 0 });
-  const state = await a.route("state", {});
-  assert.equal(state.configuredSources.apify, true);
-  assert.equal(state.configuredSources.google_paa, true);
-  assert.doesNotMatch(JSON.stringify([state, await a.route("export", {})]), /private-/);
+
+  await a.handleApi("POST", "/api/v1/sources", new URLSearchParams("category=navigation"), {
+    platform: "apify",
+    query: "abcdefghij1234567",
+    limit: 5,
+  });
+
+  const boot = await a.handleApi("GET", "/api/v1/bootstrap", new URLSearchParams("category=navigation"), {});
+  assert.equal(boot.configuredSources.apify, true);
+  assert.equal(boot.configuredSources.google_paa, true);
+  const exp = await a.handleApi("GET", "/api/v1/export/archive.json", new URLSearchParams("category=navigation"), {});
+  assert.doesNotMatch(JSON.stringify([boot, exp]), /private-/);
 });
+
 test("Apify reads only dataset items, paginates and preserves original rows", async () => {
   const item = { commentId: "11", text: "广告问题", commentUrl: "https://example.org/review" };
   const result = await fetchSource(

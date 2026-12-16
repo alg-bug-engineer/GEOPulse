@@ -1,0 +1,223 @@
+{
+  "version": "2026.12.12.1",
+  "platforms": {
+    "doubao": {
+      "key": "doubao",
+      "name": "豆包",
+      "host": "doubao.com",
+      "url": "https://www.doubao.com/chat/",
+      "inputSelectors": [
+        "textarea[data-testid=\"chat_input_input\"]",
+        "div[contenteditable=\"true\"][data-testid*=\"input\"]",
+        "div[contenteditable=\"true\"][role=\"textbox\"]",
+        "textarea[placeholder*=\"发消息\"]",
+        "textarea[placeholder*=\"问\"]",
+        "div[contenteditable=\"true\"]",
+        "textarea"
+      ],
+      "sendSelectors": [
+        "button[data-testid=\"chat_input_send_button\"]",
+        "div[data-testid=\"chat_input_send_button\"]",
+        "button[aria-label*=\"发送\"]",
+        "button[type=\"submit\"]"
+      ],
+      "messageSelectors": [
+        "[data-testid=\"message_text_content\"]",
+        "[data-testid=\"receive_message\"]",
+        "[class*=\"message-content\"]",
+        "[class*=\"markdown\"]",
+        ".markdown-body"
+      ],
+      "stopBtnSelectors": [
+        "button[data-testid=\"chat_input_stop_button\"]",
+        "[data-testid=\"chat_input_stop_button\"]",
+        "button[aria-label*=\"停止\"]"
+      ],
+      "sseUrlPatterns": [
+        "/samantha/chat/completion"
+      ],
+      "captchaPatterns": [
+        "验证码",
+        "滑动验证",
+        "安全验证",
+        "captcha",
+        "verify"
+      ],
+      "archivePermalinkRegex": "^https://www\\.doubao\\.com/chat/\\d+$"
+    },
+    "deepseek": {
+      "key": "deepseek",
+      "name": "DeepSeek",
+      "host": "deepseek.com",
+      "url": "https://chat.deepseek.com/",
+      "inputSelectors": [
+        "#chat-input",
+        "textarea[placeholder*=\"DeepSeek\"]",
+        "textarea"
+      ],
+      "sendSelectors": [
+        "button[aria-label*=\"发送\"]",
+        "div[role=\"button\"][aria-disabled=\"false\"]",
+        "button[type=\"submit\"]"
+      ],
+      "messageSelectors": [
+        ".ds-assistant-message-main-content",
+        ".ds-markdown",
+        "[class*=\"markdown\"]"
+      ],
+      "stopBtnSelectors": [
+        "button[aria-label*=\"停止\"]"
+      ],
+      "sseUrlPatterns": [
+        "/api/v0/chat/completion"
+      ],
+      "captchaPatterns": [
+        "验证码",
+        "安全验证",
+        "captcha"
+      ],
+      "archivePermalinkRegex": "^https://chat\\.deepseek\\.com/a/chat/s/[a-z0-9-]+$"
+    },
+    "yuanbao": {
+      "key": "yuanbao",
+      "name": "元宝",
+      "displayName": "腾讯元宝",
+      "host": "yuanbao.tencent.com",
+      "url": "https://yuanbao.tencent.com/",
+      "inputSelectors": [
+        "div[contenteditable=\"true\"]",
+        "textarea"
+      ],
+      "sendSelectors": [
+        "[aria-label=\"发送\"]",
+        "button[class*=\"send\"]",
+        "span[class*=\"send\"]"
+      ],
+      "messageSelectors": [
+        "[class*=\"hyc-content-md\"]",
+        ".markdown-body"
+      ],
+      "stopBtnSelectors": [
+        "button[class*=\"stop\"]"
+      ],
+      "sseUrlPatterns": [
+        "/api/chat/",
+        "completion"
+      ],
+      "captchaPatterns": [
+        "验证码",
+        "安全验证",
+        "captcha"
+      ],
+      "archivePermalinkRegex": "^https://yuanbao\\.tencent\\.com/chat/[a-zA-Z0-9-]+/[a-zA-Z0-9-]+$"
+    },
+    "kimi": {
+      "key": "kimi",
+      "name": "Kimi",
+      "host": "kimi.com",
+      "altHosts": ["moonshot.cn", "www.kimi.com"],
+      "url": "https://www.kimi.com/",
+      "inputSelectors": [
+        ".chat-input-editor[data-lexical-editor=\"true\"]",
+        "[role=\"textbox\"][contenteditable=\"true\"]",
+        "div[contenteditable=\"true\"]",
+        "textarea"
+      ],
+      "sendSelectors": [
+        ".send-button-container:not(.disabled) .send-icon",
+        ".send-button-container:has(.send-icon)",
+        "button[class*=\"send\"]",
+        "button[type=\"submit\"]"
+      ],
+      "messageSelectors": [
+        ".process-flow__entry.is-body-text .markdown",
+        ".markdown-container > .markdown",
+        ".markdown-body",
+        ".markdown"
+      ],
+      "stopBtnSelectors": [
+        "button[class*=\"stop\"]",
+        "button[aria-label*=\"停止\"]"
+      ],
+      "sseUrlPatterns": [
+        "/api/chat/",
+        "completion"
+      ],
+      "captchaPatterns": [
+        "验证码",
+        "安全验证",
+        "captcha"
+      ],
+      "archivePermalinkRegex": "^https://(?:www\\.kimi\\.com|kimi\\.moonshot\\.cn)/chat/[a-zA-Z0-9-]+$"
+    },
+    "chatgpt": {
+      "key": "chatgpt",
+      "name": "ChatGPT",
+      "host": "chatgpt.com",
+      "url": "https://chatgpt.com/",
+      "inputSelectors": [
+        "#prompt-textarea",
+        "div[contenteditable=\"true\"]",
+        "textarea"
+      ],
+      "sendSelectors": [
+        "button[data-testid=\"send-button\"]",
+        "button[aria-label*=\"Send\"]",
+        "button[aria-label*=\"发送\"]",
+        "button[type=\"submit\"]"
+      ],
+      "messageSelectors": [
+        "[data-final-response] [data-markdown-text-style=\"assistant-message\"]",
+        "[data-markdown-text-style=\"assistant-message\"]",
+        "div[data-message-author-role=\"assistant\"] .markdown",
+        "[data-message-author-role=\"assistant\"]",
+        "[data-turn=\"assistant\"] .markdown",
+        "article .markdown"
+      ],
+      "stopBtnSelectors": [
+        "button[data-testid=\"stop-button\"]",
+        "button[aria-label*=\"Stop\"]",
+        "button[aria-label*=\"停止\"]"
+      ],
+      "sseUrlPatterns": [
+        "/backend-api/conversation"
+      ],
+      "captchaPatterns": [
+        "Verify you are human",
+        "Cloudflare",
+        "captcha"
+      ]
+    },
+    "perplexity": {
+      "key": "perplexity",
+      "name": "Perplexity",
+      "host": "perplexity.ai",
+      "url": "https://www.perplexity.ai/",
+      "inputSelectors": [
+        "textarea[placeholder*=\"Ask\"]",
+        "div[contenteditable=\"true\"]",
+        "textarea"
+      ],
+      "sendSelectors": [
+        "button[aria-label*=\"Submit\"]",
+        "button[type=\"submit\"]"
+      ],
+      "messageSelectors": [
+        ".prose",
+        "[class*=\"markdown\"]"
+      ],
+      "stopBtnSelectors": [
+        "button[aria-label*=\"Stop\"]",
+        "button[aria-label*=\"停止\"]"
+      ],
+      "sseUrlPatterns": [
+        "/rest/sse/perplexity_ask"
+      ],
+      "captchaPatterns": [
+        "Verify you are human",
+        "Cloudflare",
+        "captcha"
+      ]
+    }
+  }
+}

@@ -1,20 +1,18 @@
-// Dedicated Electron main process. Use the desktop profile's Chromium lock and
-// partition, never read credentials or open the app's project database.
+// Dedicated Electron main process for 6-platform browser collection.
+// Uses isolated or desktop Chromium partitions without ever opening the upstream server database.
 const { app, session, BrowserWindow } = require("electron");
 const { join } = require("node:path");
 const { existsSync, mkdirSync } = require("node:fs");
 const { setTimeout: sleep } = require("node:timers/promises");
+
+const SUPPORTED = ["doubao", "deepseek", "kimi", "yuanbao", "chatgpt", "perplexity"];
 const [profile, platform] = process.argv.slice(2);
 const base = app.getPath("appData");
-const desktop = existsSync(join(base, "GEOPulse Desktop"))
-  ? "GEOPulse Desktop"
-  : "BrandCiteLab Desktop";
-const root = join(
-  base,
-  profile === "desktop" ? desktop : "BrandCiteLab Risk Lab",
-);
+const desktop = existsSync(join(base, "GEOPulse Desktop")) ? "GEOPulse Desktop" : "BrandCiteLab Desktop";
+const root = join(base, profile === "desktop" ? desktop : "BrandCiteLab Risk Lab");
 const account = platform + "_01";
 const fail = (code, error) => ({ ok: false, code, error });
+
 let finishing = false;
 let onCancel;
 const done = (data) => {
@@ -23,6 +21,7 @@ const done = (data) => {
   if (data.raw) require("./clean.cjs").clean(data.raw, platform);
   process.send(data, () => app.exit());
 };
+
 process.on("disconnect", () => app.exit());
 process.on("message", (message) => {
   if (!message.cancel) return;
@@ -30,33 +29,20 @@ process.on("message", (message) => {
   else done(fail("CANCELLED", "已取消"));
 });
 app.on("window-all-closed", () => {});
-if (
-  !["doubao", "deepseek"].includes(platform) ||
-  !["desktop", "isolated"].includes(profile)
-) {
+
+if (!SUPPORTED.includes(platform) || !["desktop", "isolated"].includes(profile)) {
   done(fail("INVALID_TARGET", "不支持的平台或会话"));
-} else if (
-  profile === "desktop" &&
-  !existsSync(join(root, "Partitions", account))
-) {
-  done(fail("MISSING_PROFILE", "没有找到桌面首个账号分区，可使用独立登录模式"));
+} else if (profile === "desktop" && !existsSync(join(root, "Partitions", account))) {
+  done(fail("MISSING_PROFILE", "没有找到桌面版对应平台账号分区，请改用独立登录模式"));
 } else {
   if (profile === "isolated") mkdirSync(root, { recursive: true, mode: 0o700 });
   app.setPath("userData", root);
   app.setPath("sessionData", root);
-  if (!app.requestSingleInstanceLock())
-    done(
-      fail(
-        "PROFILE_BUSY",
-        "桌面应用或其他采集任务正在使用该会话，请关闭后再试",
-      ),
-    );
-  else {
+  if (!app.requestSingleInstanceLock()) {
+    done(fail("PROFILE_BUSY", "桌面应用或其他采集任务正在使用该会话，请关闭后再试"));
+  } else {
     process.once("message", (args) => {
-      if (!args.cancel)
-        run(args).then(done, () =>
-          done(fail("WORKER_ERROR", "无法启动采集窗口")),
-        );
+      if (!args.cancel) run(args).then(done, () => done(fail("WORKER_ERROR", "无法启动采集窗口")));
     });
     process.send({ ready: true });
   }
@@ -64,16 +50,16 @@ if (
 
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-async function run({ mode, scripts, rule }) {
+
+async function run({ mode, scripts, rule, showWindow = false }) {
   await app.whenReady();
   const partition = session.fromPartition("persist:" + account);
-  partition.setPermissionRequestHandler((_web, _permission, callback) =>
-    callback(false),
-  );
+  partition.setPermissionRequestHandler((_web, _permission, callback) => callback(false));
   const win = new BrowserWindow({
-    show: mode === "login",
+    show: mode === "login" || Boolean(showWindow),
     width: 1240,
     height: 900,
+    title: `${rule.name} · ${profile === "desktop" ? "桌面版会话" : "独立会话"}`,
     webPreferences: {
       session: partition,
       contextIsolation: true,
@@ -85,72 +71,94 @@ async function run({ mode, scripts, rule }) {
   const web = win.webContents;
   web.setWindowOpenHandler(() => ({ action: "deny" }));
   const exec = (script) => web.executeJavaScript(script);
+
+  const targetUrl = mode === "login" && platform === "chatgpt" ? "https://chatgpt.com/auth/login" : rule.url;
   let timer;
   try {
     await Promise.race([
-      win.loadURL(rule.url, { userAgent: UA }),
+      win.loadURL(targetUrl, { userAgent: UA }),
       new Promise((_, reject) => {
         timer = setTimeout(reject, 30000);
       }),
     ]);
   } catch {
-    return fail("LOAD_FAILED", "打开" + rule.name + "失败，请检查网络或代理");
+    return fail("LOAD_FAILED", "打开 " + rule.name + " 失败，请检查网络或代理");
   } finally {
     clearTimeout(timer);
   }
+
   if (mode === "login") {
-    if (!win.isDestroyed())
-      await new Promise((resolve) => win.once("closed", resolve));
+    if (!win.isDestroyed()) await new Promise((resolve) => win.once("closed", resolve));
     await partition.cookies.flushStore();
     partition.flushStorageData();
     return { ok: true, status: "closed" };
   }
+
   await sleep(2500);
   let status = await exec(scripts.inspect);
   for (let i = 0; i < 3 && ["unknown", "composer"].includes(status); i++) {
     await sleep(900);
     status = await exec(scripts.inspect);
   }
-  if (!web.getURL().startsWith(new URL(rule.url).origin + "/"))
-    return fail("WRONG_ORIGIN", "已离开目标平台");
+
+  const allowedOrigins = [new URL(rule.url).origin];
+  if (Array.isArray(rule.altHosts)) {
+    for (const h of rule.altHosts) allowedOrigins.push("https://" + h);
+  }
+  const currentOrigin = new URL(web.getURL()).origin;
+  if (!allowedOrigins.includes(currentOrigin)) return fail("WRONG_ORIGIN", "已离开目标平台");
   if (mode === "inspect") return { ok: true, status };
-  if (["login", "guest"].includes(status))
-    return fail("LOGIN_REQUIRED", "请在登录窗口完成" + rule.name + "登录");
+  if (["login", "guest"].includes(status)) {
+    return fail("LOGIN_REQUIRED", "请在登录窗口完成 " + rule.name + " 登录");
+  }
+
   const toggle = (state) =>
     exec(
       `(()=>{const el=[...document.querySelectorAll('.ds-toggle-button[aria-pressed]')].find(e=>e.getClientRects().length&&/^(智能搜索|联网搜索|Search)$/i.test(e.innerText.trim())); if(!el ||el.getAttribute('aria-pressed')==='${state}')return false;el.click();return true;})()`,
     );
+
   const staged = await exec(scripts.prepare);
   if (!staged.ok) return staged;
   const changed = platform === "deepseek" && (await toggle(true));
   const raw = {};
+
   const snapshot = async () => {
     if (web.isDestroyed()) return;
     const url = new URL(web.getURL());
-    if (
-      new RegExp(rule.archivePermalinkRegex, "i").test(
-        url.origin + url.pathname,
-      )
-    )
+    if (rule.archivePermalinkRegex && new RegExp(rule.archivePermalinkRegex, "i").test(url.origin + url.pathname)) {
       raw.conversationUrl = url.origin + url.pathname;
-    if (url.origin !== new URL(rule.url).origin) return;
-    const dom = await exec(`(()=>{
-    const turns=document.querySelectorAll(location.hostname==='www.doubao.com'?'[data-testid="receive_message"]':'.ds-message');
-    const last=turns[turns.length-1];
-    const data={fetchSseBodies:window.__GP_SSE_BODIES__||[]};
-    if(!last)return data;
-    const clone=last.cloneNode(true);
-    clone.querySelectorAll('style,script,svg,img,iframe,video,audio,object,embed').forEach(el=>el.remove());
-    for(const el of clone.querySelectorAll('*'))for(const key of el.getAttributeNames()){
-      if(!['href','data-testid','data-copy-href','data-copy-label','data-url','class','title','aria-label','aria-hidden'].includes(key))el.removeAttribute(key);
+    } else {
+      raw.conversationUrl = url.origin + url.pathname;
     }
-    return {...data,text:last.innerText,html:clone.innerHTML};
-  })()`);
+    if (!allowedOrigins.includes(url.origin)) return;
+
+    const selectors = JSON.stringify(rule.messageSelectors || [".markdown"]);
+    const dom = await exec(`(()=>{
+      const sels = ${selectors};
+      let last = null;
+      for (const s of sels) {
+        const nodes = document.querySelectorAll(s);
+        if (nodes.length) { last = nodes[nodes.length - 1]; break; }
+      }
+      const data = { fetchSseBodies: window.__GP_SSE_BODIES__ || [] };
+      if (!last) return data;
+      const clone = last.cloneNode(true);
+      clone.querySelectorAll('style,script,svg,img,iframe,video,audio,object,embed').forEach(el => el.remove());
+      for (const el of clone.querySelectorAll('*')) {
+        for (const key of el.getAttributeNames()) {
+          if (!['href','data-testid','data-copy-href','data-copy-label','data-url','class','title','aria-label','aria-hidden'].includes(key)) {
+            el.removeAttribute(key);
+          }
+        }
+      }
+      return { ...data, text: last.innerText, html: clone.innerHTML };
+    })()`);
     raw.dom = dom;
   };
+
   let readCapture;
   try {
-    readCapture = await observe(web.debugger, rule);
+    readCapture = await observe(web.debugger, rule, allowedOrigins);
     await exec(scripts.watch);
     const sent = await exec(scripts.submit);
     if (!sent.ok) return sent;
@@ -168,26 +176,17 @@ async function run({ mode, scripts, rule }) {
   } catch {
     await snapshot().catch(() => {});
     raw.cdpBodies ??= await readCapture?.().catch(() => []);
-    return {
-      ...fail("CAPTURE_INTERRUPTED", "采集中断，请核对平台原会话"),
-      raw,
-    };
+    return { ...fail("CAPTURE_INTERRUPTED", "采集中断，请核对平台原会话"), raw };
   } finally {
     onCancel = null;
-    if (
-      changed &&
-      !web.isDestroyed() &&
-      web.getURL().startsWith(new URL(rule.url).origin + "/")
-    ) {
+    if (changed && !web.isDestroyed() && allowedOrigins.includes(new URL(web.getURL()).origin)) {
       await toggle(false).catch(() => {});
       await sleep(300);
     }
   }
 }
 
-// Only the completion response for this submission. No request headers,
-// page history or account APIs are read or saved.
-async function observe(dbg, rule) {
+async function observe(dbg, rule, allowedOrigins) {
   const active = new Set(),
     pending = [];
   try {
@@ -201,22 +200,20 @@ async function observe(dbg, rule) {
       if (name === "Network.requestWillBeSent") {
         const url = URL.parse(params.request.url);
         if (!url) return;
+        const patterns = rule.sseUrlPatterns || [];
         if (
           params.request.method === "POST" &&
-          url.origin === new URL(rule.url).origin &&
-          rule.sseUrlPatterns.includes(url.pathname)
-        )
+          allowedOrigins.includes(url.origin) &&
+          patterns.some((p) => url.pathname.includes(p))
+        ) {
           active.add(id);
+        }
       }
       if (name === "Network.loadingFinished" && active.delete(id)) {
         pending.push(
           dbg
             .sendCommand("Network.getResponseBody", { requestId: id })
-            .then((r) =>
-              r.base64Encoded
-                ? Buffer.from(r.body, "base64").toString("utf8")
-                : r.body,
-            )
+            .then((r) => (r.base64Encoded ? Buffer.from(r.body, "base64").toString("utf8") : r.body))
             .catch(() => null),
         );
       }

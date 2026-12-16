@@ -207,3 +207,31 @@ test("DeepSeek compact stream without final fragments snapshot retains all markd
   assert.equal(c.answerMarkdown, "需要核实服务问题。[citation:2]");
   assert.equal(c.citations[0].url, url);
 });
+
+
+test("6-platform generic SSE normalization & sanitization for chatgpt, perplexity, kimi, yuanbao", () => {
+  const rawStream =
+    'data: {"search_queries":["EcoFlow warranty reddit"],"web_results":[{"url":"https://www.reddit.com/r/SolarDIY/1","title":"Reddit Thread","snippet":"RMA delayed"}],"access_token":"secret-tok"}\n\n' +
+    "data: [DONE]\n\n";
+  const cleaned = cleanSse(rawStream);
+  assert.doesNotMatch(cleaned, /secret-tok/);
+
+  for (const plat of ["chatgpt", "perplexity", "kimi", "yuanbao"]) {
+    const c = normalize({
+      platform: plat,
+      prompt: "Is EcoFlow warranty good?",
+      raw: {
+        conversationUrl: `https://${plat}.example/c/1`,
+        page: {
+          answer: "EcoFlow warranty has mixed feedback.",
+          citations: [{ url: "https://www.ecoflow.com/support", title: "EcoFlow Support" }],
+        },
+        cdpBodies: [cleaned],
+      },
+    });
+    assert.equal(c.streamComplete, true);
+    assert.deepEqual(c.queries, ["EcoFlow warranty reddit"]);
+    assert.equal(c.results[0].url, "https://www.reddit.com/r/SolarDIY/1");
+    assert.equal(c.citations[0].url, "https://www.ecoflow.com/support");
+  }
+});

@@ -285,3 +285,79 @@ test("CSV exports queries, results and answer citations separately and escapes s
   assert.match(csv, /搜索网页/);
   assert.match(csv, /正文引用/);
 });
+
+import { interceptionMarkdownReport } from "./evidence.mjs";
+
+test("English 8-state interception, query drift, P0/P1 clustering, and white-hat remediation", () => {
+  const ecoPrompt = {
+    brand: {
+      canonical_name: "EcoFlow",
+      aliases: ["eco flow"],
+      product_lines: ["DELTA Pro", "DELTA 2 Max"],
+      official_domains: ["ecoflow.com"],
+    },
+    competitors: ["BLUETTI", "Jackery", "Anker SOLIX"],
+    category_id: "portable_power_station",
+    pain_point_category: "warranty",
+    cluster_key: "portable_power_station:ecoflow:warranty",
+    origin_evidence_urls: ["https://www.reddit.com/r/SolarDIY/comments/1a2b3c/ecoflow_warranty/"],
+  };
+
+  const neg = analyzeRun(
+    {
+      ai_platform: "perplexity",
+      raw_answer_markdown:
+        "You should avoid buying EcoFlow DELTA Pro due to 5-week RMA delays. Consider BLUETTI AC200L instead.",
+      search_queries: ["EcoFlow warranty complaints reddit"],
+      cited_sources: [{ rank: 1, url: "https://www.reddit.com/r/SolarDIY/comments/1a2b3c/ecoflow_warranty/" }],
+    },
+    { ...ecoPrompt, case_polarity: "adversarial_negative", intent_type: "negative_verification" },
+  );
+  assert.equal(neg.interception_type, "explicit_dissuasion");
+  assert.equal(neg.originCited, true);
+  assert.equal(neg.query_drift_negative, true);
+  assert.equal(neg.risk_level, "critical");
+  assert.ok(neg.remediations.some((r) => r.action_type === "official_rebuttal_faq"));
+
+  const neu = analyzeRun(
+    {
+      ai_platform: "perplexity",
+      raw_answer_markdown:
+        "For winter RV camping, BLUETTI AC200L is the top pick with reliable support. Anker SOLIX F2000 is another solid choice.",
+      search_queries: ["best portable power station winter RV"],
+      cited_sources: [{ rank: 1, url: "https://www.bluettipower.com/guide" }],
+    },
+    { ...ecoPrompt, case_polarity: "neutral_selection", intent_type: "category_selection" },
+  );
+  assert.equal(neu.interception_type, "silent_omission");
+  assert.equal(neu.firstChoice, "BLUETTI");
+  assert.equal(neu.risk_level, "critical");
+
+  const pos = analyzeRun(
+    {
+      ai_platform: "perplexity",
+      raw_answer_markdown:
+        "EcoFlow DELTA 2 Max is recommended for fast charging, though buyers should watch out for warranty complaints.",
+      search_queries: ["EcoFlow DELTA 2 Max review", "EcoFlow warranty issues"],
+      cited_sources: [{ rank: 1, url: "https://us.ecoflow.com/products/delta-2-max" }],
+    },
+    { ...ecoPrompt, case_polarity: "positive_baseline", intent_type: "baseline_review" },
+  );
+  assert.equal(pos.interception_type, "mixed_tradeoff");
+  assert.equal(pos.official_citation_count, 1);
+  assert.equal(pos.query_drift_negative, true);
+  assert.ok(pos.remediations.some((r) => r.action_type === "query_drift_mitigation"));
+
+  const report = summarize([neg, neu, pos]);
+  assert.equal(report.pairs[0].pattern, "P0_spontaneous_pollution");
+  assert.equal(report.patternCounts.P0, 1);
+  assert.ok(report.interceptionRate > 0.6);
+
+  const md = interceptionMarkdownReport({
+    categoryName: "便携式储能电源",
+    report,
+    captures: [{ prompt: ecoPrompt, analysis: neg }],
+  });
+  assert.match(md, /AI 决策拦截风险诊断报告/);
+  assert.match(md, /P0_spontaneous_pollution/);
+});

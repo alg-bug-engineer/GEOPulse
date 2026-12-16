@@ -1,6 +1,6 @@
-import { createDoubaoSseParser, doubaoSearch } from "../../shared/adapters/doubao-sse-parser.js";
-import { normalizeCitationUrl } from "../../shared/parsers/citation-normalizer.js";
-import rules from "../../shared/adapters/default-rules.json" with { type: "json" };
+import { createDoubaoSseParser, doubaoSearch } from "./adapters/doubao-sse-parser.js";
+import { normalizeCitationUrl } from "./adapters/citation-normalizer.js";
+import rules from "./adapters/default-rules.json" with { type: "json" };
 
 const list = (value) => (Array.isArray(value) ? value : []);
 
@@ -10,8 +10,10 @@ function* frames(body) {
     if (line.startsWith("event:")) event = line.slice(6).trim();
     if (!line) event = "";
     if (!line.startsWith("data:")) continue;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === "[DONE]") continue;
     try {
-      let value = JSON.parse(line.slice(5));
+      let value = JSON.parse(payload);
       if (typeof value.event_data === "string") value = JSON.parse(value.event_data);
       yield { event, value };
     } catch {
@@ -53,8 +55,6 @@ function doubao(bodies, { query, source }) {
   return { summary };
 }
 
-// DeepSeek publishes search terms at the start, clears them when the search
-// finishes, and may repeat entire lists in both batch patches and snapshots.
 function deepseek(bodies, { query, source }) {
   let summary = "",
     answerMarkdown = "";
@@ -73,7 +73,7 @@ function deepseek(bodies, { query, source }) {
     const queries = part.queries || (field === "queries" && part.v);
     const results = part.results || (field === "results" && part.v);
     if (Array.isArray(queries)) queries.forEach(query);
-    if (Array.isArray(results))
+    if (Array.isArray(results)) {
       for (const r of results) {
         if (!r) continue;
         source({
@@ -86,12 +86,11 @@ function deepseek(bodies, { query, source }) {
           site: r.site_name,
         });
       }
+    }
     visit(part.v);
     visit(part.response);
     visit(part.fragments);
   }
-  // Some replies never send a final fragments SET. Compact deltas inherit
-  // the path and operation until the next explicit patch.
   let best = "";
   for (const body of bodies) {
     streamingResponse = false;
@@ -110,24 +109,78 @@ function deepseek(bodies, { query, source }) {
   return { summary, answerMarkdown };
 }
 
+// Generic structured SSE extractor for Kimi, Yuanbao, ChatGPT, and Perplexity
+function genericSearchStream(bodies, { query, source }) {
+  let summary = "";
+  const textChunks = [];
+
+  function walk(node) {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    for (const qKey of ["queries", "search_queries", "web_search_queries", "searchQueries"]) {
+      if (Array.isArray(node[qKey])) node[qKey].forEach(query);
+    }
+    if (typeof node.search_query === "string") query(node.search_query);
+    if (typeof node.query === "string" && !node.url) query(node.query);
+
+    for (const rKey of ["results", "web_results", "search_results", "webResults", "references", "sources", "search_items"]) {
+      if (Array.isArray(node[rKey])) {
+        for (const r of node[rKey]) {
+          if (r && typeof r === "object" && (r.url || r.link || r.href)) {
+            source({
+              url: r.url || r.link || r.href,
+              title: r.title || r.name || r.site_name,
+              snippet: r.snippet || r.summary || r.content,
+              index: r.index ?? r.cite_index,
+            });
+          }
+        }
+      }
+    }
+    if (node.metadata?.search_result && Array.isArray(node.metadata.search_result)) {
+      for (const r of node.metadata.search_result) {
+        if (r?.url) source({ url: r.url, title: r.title, snippet: r.snippet });
+      }
+    }
+    if (typeof node.text === "string" && !node.url && node.event !== "ping") {
+      textChunks.push(node.text);
+    }
+    for (const val of Object.values(node)) {
+      if (val && typeof val === "object") walk(val);
+    }
+  }
+
+  for (const body of bodies) {
+    for (const { value } of frames(body)) walk(value);
+  }
+  return { summary, answerMarkdown: textChunks.join("") };
+}
+
 export function normalize(input) {
-  const { platform, prompt, raw } = input;
+  const { platform, prompt, raw = {} } = input;
   const page = raw.page || {};
   const answer = page.answer || page.partialAnswer || "";
   const conversationUrl = raw.conversationUrl || page.conversationUrl || "";
   const bodies = [
     ...new Set(
-      [...(raw.dom?.fetchSseBodies || []), ...(page.fetchSseBodies || []), ...(raw.cdpBodies || [])].filter(
-        Boolean,
-      ),
+      [...(raw.dom?.fetchSseBodies || []), ...(page.fetchSseBodies || []), ...(raw.cdpBodies || [])].filter(Boolean),
     ),
   ];
+
   const warnings = [];
-  const streamComplete = bodies.some((body) =>
-    platform === "doubao"
-      ? /^event: *SSE_REPLY_END\s*$/m.test(body) || /"event_type"\s*:\s*2003\b/.test(body)
-      : /^event: *close\s*$/m.test(body) || /^data: *\[DONE\]\s*$/m.test(body),
-  );
+  const streamComplete = bodies.some((body) => {
+    if (platform === "doubao") return /^event: *SSE_REPLY_END\s*$/m.test(body) || /"event_type"\s*:\s*2003\b/.test(body);
+    if (platform === "deepseek") return /^event: *close\s*$/m.test(body) || /^data: *\[DONE\]\s*$/m.test(body);
+    return (
+      /^data: *\[DONE\]\s*$/m.test(body) ||
+      /^event: *(?:close|done|end|message_stream_complete)\s*$/m.test(body) ||
+      /"(?:finished|is_finished|final)"\s*:\s*true/i.test(body) ||
+      /"status"\s*:\s*"completed"/i.test(body)
+    );
+  });
   if (bodies.length && !streamComplete) warnings.push("未观测到平台流结束事件，可能存在缺漏");
 
   const urls = new Map(),
@@ -149,13 +202,16 @@ export function normalize(input) {
       });
     },
   };
-  let summary, answerMarkdown;
+
+  let summary = "",
+    answerMarkdown = "";
   try {
-    ({ summary, answerMarkdown } = (platform === "doubao" ? doubao : deepseek)(bodies, methods));
+    const parser = platform === "doubao" ? doubao : platform === "deepseek" ? deepseek : genericSearchStream;
+    ({ summary, answerMarkdown } = parser(bodies, methods));
   } catch {
-    // Provider schema drift must not discard an otherwise valid reply.
     warnings.push("平台响应格式有变化，检索信息可能不完整，请核对原始流");
   }
+
   const queries = [...terms];
   const results = [...urls.values()].map((item) => ({
     ...item,
@@ -163,6 +219,7 @@ export function normalize(input) {
       ? { queries: item.queryIndexes.map((i) => queries[i]).filter(Boolean) }
       : {}),
   }));
+
   function cite(item, via) {
     const norm = normalizeCitationUrl(item?.url);
     if (!norm || cited.has(norm.url)) return;
@@ -175,8 +232,7 @@ export function normalize(input) {
       via,
     });
   }
-  // Search-only URLs never imply a citation. Retain explicit answer links
-  // even if they are missing from the platform's search list.
+
   for (const item of list(page.citations)) cite(item, "answer-link");
   if (answerMarkdown) {
     for (const match of answerMarkdown.matchAll(/\[citation:(\d+)\]/g)) {
@@ -184,26 +240,27 @@ export function normalize(input) {
       if (item) cite(item, "citation-marker");
     }
   }
+
   if (!bodies.length) warnings.push("仅收到页面回答，未获取到本轮响应流");
   if (bodies.some((s) => s.includes("[INVALID_FRAME]") || s.includes("已截断]")))
     warnings.push("响应中有不完整或无法解析的帧");
   if (!queries.length) warnings.push("未观测到搜索词");
   if (!results.length) warnings.push("未观测到搜索结果");
   if (!conversationUrl) warnings.push("未观测到会话链接");
+
   const searchSummary = summary || page.searchSummary || "";
   const termsCount = searchSummary.match(/(\d+)\s*个关键词/)?.[1];
-  if (termsCount && Number(termsCount) !== queries.length)
-    warnings.push("页面显示的搜索词数量与已解析独立词数不同");
+  if (termsCount && Number(termsCount) !== queries.length) warnings.push("页面显示的搜索词数量与已解析独立词数不同");
   const count = searchSummary.match(/(\d+)\s*(?:篇资料|个网页)/)?.[1];
-  if (count && Number(count) !== results.length)
-    warnings.push("页面显示的搜索结果数量与已解析独立网址数量不同");
+  if (count && Number(count) !== results.length) warnings.push("页面显示的搜索结果数量与已解析独立网址数量不同");
+
   return {
     ...input,
     streamComplete,
     adapterVersion: rules.version,
     conversationUrl,
     answer,
-    answerMarkdown,
+    answerMarkdown: answerMarkdown || answer,
     messages: [
       { role: "user", content: prompt },
       ...(answer ? [{ role: "assistant", content: answer }] : []),

@@ -5,9 +5,12 @@ import {
   clusters,
   generatePrompts,
   DEFAULT_CONFIG,
+  PORTABLE_POWER_CONFIG,
+  runRulePipeline,
   fetchSource,
   riskWeight,
 } from "./index.mjs";
+import { buildDemoSeed } from "./demo-seed.mjs";
 
 const config = {
   ...DEFAULT_CONFIG,
@@ -410,4 +413,20 @@ test("Reddit thread mode preserves comment parentage and omits pagination placeh
     analyze(second.docs[0], config, first.docs).brand_origin,
     "parent",
   );
+});
+
+
+test("bilingual en-US pipeline mines real buyer queries and generates English polymorphic prompts", () => {
+  const { docs } = buildDemoSeed();
+  const { survived, filteredOut, minedQueries } = runRulePipeline(docs, PORTABLE_POWER_CONFIG);
+  assert.equal(filteredOut.length, 2);
+  assert.ok(survived.some((d) => d.native_id === "t1_eco_warr_01a" && d.brand_origin === "parent"));
+  assert.ok(minedQueries.some((q) => /EcoFlow warranty/i.test(q.raw_question)));
+  const ecoWarranty = clusters(survived).find((g) => g.brand === "ecoflow" && g.pain === "warranty");
+  assert.ok(ecoWarranty);
+  const prompts = generatePrompts(ecoWarranty, PORTABLE_POWER_CONFIG, { extras: true });
+  assert.equal(prompts[0].language, "en-US");
+  assert.match(prompts[0].prompt_text, /EcoFlow/);
+  assert.doesNotMatch(prompts[1].prompt_text, /EcoFlow|BLUETTI|Jackery|Anker/);
+  assert.ok(prompts[0].prompt_text_zh.includes("EcoFlow"));
 });

@@ -9,5 +9,5 @@
     "noEmit": true,
     "allowJs": true
   },
-  "include": ["src"]
+  "include": ["src", "mac/ui"]
 }
