@@ -1,3 +1,4 @@
+import { sourceKeys } from "./source-keys.mjs";
 import { evidenceCsv } from "../analysis/evidence.mjs";
 import { createServer } from "node:http";
 import { mkdirSync, readFileSync, existsSync } from "node:fs";
@@ -9,14 +10,15 @@ import { queue } from "./tasks.mjs";
 import { fetchSource } from "../mining/index.mjs";
 import { assist, modelInfo } from "./model.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
-export function app({ path, drivers } = {}) {
+export function app({ path, drivers, keys = {} } = {}) {
+  const pull = (input, options) => fetchSource(input, { ...options, env: keys });
   const clients = new Set();
   const notify = () => {
     for (const res of clients) res.write("data: refresh\n\n");
   };
   const store = openStore(path ?? ":memory:");
   const lib = corpus(store);
-  const tasks = queue(store, lib, notify, drivers);
+  const tasks = queue(store, lib, notify, { ...drivers, fetchSource: drivers?.fetchSource ?? pull });
   const readOnly = new Set([
     "state",
     "raw",
@@ -38,6 +40,12 @@ export function app({ path, drivers } = {}) {
           .groups(k, true, docs)
           .map(({ items, ...g }) => ({ ...g, ids: items.map((x) => x.id) }));
         return {
+          configuredSources: {
+            apify: !!keys.APIFY_TOKEN,
+            google_paa: !!keys.SERPER_API_KEY,
+            youtube: !!keys.YOUTUBE_API_KEY,
+            reddit: !!keys.REDDIT_ACCESS_TOKEN,
+          },
           categories: lib.categories(),
           config: c,
           yaml: lib.yaml(k),
@@ -65,7 +73,7 @@ export function app({ path, drivers } = {}) {
         return lib.save(input, b.create);
       }
       case "preview":
-        return (await fetchSource({ source: b.source, query: b.query, limit: 5 })).docs;
+        return (await pull({ source: b.source, query: b.query, limit: 5 })).docs;
       case "feed":
         return store.atomic(() => {
           const pk = tasks.setFeed(k, b);
@@ -237,7 +245,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = resolve(process.env.RISK_DATA_DIR || root + ".data");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const port = Number(process.env.PORT || 5196);
-  const instance = app({ path: resolve(dir, "risk.sqlite") });
+  const instance = app({ keys: sourceKeys(), path: resolve(dir, "risk.sqlite") });
   for (const sig of ["SIGINT", "SIGTERM"])
     process.once(sig, async () => {
       await instance.close();

@@ -8,11 +8,13 @@ const examples: Record<string, string> = {
   reddit: "EcoFlow warranty",
   youtube: "EcoFlow battery",
   google_paa: "百度地图 广告",
+  apify: "",
 };
 const keys: Record<string, string> = {
   reddit: "REDDIT_ACCESS_TOKEN",
   youtube: "YOUTUBE_API_KEY",
   google_paa: "SERPER_API_KEY",
+  apify: "APIFY_TOKEN",
 };
 function Interval({ v, set }: { v: number; set: (v: number) => void }) {
   return (
@@ -69,7 +71,7 @@ export function Sources({ s, call, go, toast }: UI) {
           </select>
           <input
             className="grow"
-            placeholder={examples[source]}
+            placeholder={source === "apify" ? "17 位 Dataset ID" : examples[source]}
             value={query}
             onChange={(e) => {
               input(e.target.value);
@@ -112,7 +114,20 @@ export function Sources({ s, call, go, toast }: UI) {
           </>
         ) : (
           <p>
-            输入搜索关键词。{keys[source] && "需要在启动前配置 " + keys[source] + "，试抓也会使用接口额度。"}
+            {source === "apify" ? (
+              <>
+                填写{" "}
+                <a href="https://console.apify.com/storage/datasets" target="_blank" rel="noreferrer">
+                  Apify 数据集
+                </a>{" "}
+                的 ID。按最新顺序读取已有结果，不启动 Actor。
+              </>
+            ) : (
+              "输入搜索关键词。"
+            )}
+            {keys[source] &&
+              (s.configuredSources[source] ? "已配置凭据。" : "尚未配置 " + keys[source] + "。")}
+            {keys[source] && "试抓也可能消耗接口额度。"}
             {source === "youtube" && " 以 video: 加视频 ID 抓评论。"}
             {source === "reddit" && " 以 post:t3_ 加帖子 ID 抓主帖和评论。"}
           </p>

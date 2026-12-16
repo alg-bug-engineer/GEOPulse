@@ -177,6 +177,7 @@ type Report = Counts & {
   domains: { domain: string; count: number }[];
 };
 export type State = {
+  configuredSources: Record<string, boolean>;
   categories: { key: string; name: string }[];
   config: Config;
   yaml: string;
@@ -208,6 +209,7 @@ export const names: Record<string, string> = {
   doubao: "豆包",
   deepseek: "DeepSeek",
   appstore: "App Store",
+  apify: "Apify 数据集",
   github: "GitHub",
   reddit: "Reddit",
   youtube: "YouTube",

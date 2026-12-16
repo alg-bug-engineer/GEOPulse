@@ -248,8 +248,90 @@ async function google_paa({ query, cursor, limit, fetchFn, env }) {
   };
 }
 
+export function validateDatasetId(value) {
+  if (!/^[a-zA-Z0-9]{17}$/.test(value))
+    throw Error("请仅填写 17 位 Apify Dataset ID，不要粘贴密钥或链接");
+}
+
+// Read only existing datasets. Never start an Actor or follow links in its output.
+async function apify({ query, cursor, limit, fetchFn, env }) {
+  validateDatasetId(query);
+  const offset = Number(cursor ?? 0);
+  if (!Number.isSafeInteger(offset) || offset < 0)
+    throw Error("无效的数据集游标");
+  const params = new URLSearchParams({
+    format: "json",
+    desc: "true",
+    offset: String(offset),
+    limit: String(limit),
+  });
+  const rows = await getJson(
+    fetchFn,
+    "https://api.apify.com/v2/datasets/" + query + "/items?" + params,
+    {
+      headers: { Authorization: "Bearer " + secret(env, "APIFY_TOKEN") },
+    },
+  );
+  if (!Array.isArray(rows)) throw Error("Apify 返回了未知格式");
+  const docs = rows.map((row) => {
+    const first = (...values) =>
+      values.find((x) => typeof x === "string" && x.trim()) || "";
+    const title = first(row.title, row.question);
+    const body = first(
+      row.body,
+      row.text,
+      row.comment,
+      row.commentText,
+      row.content,
+      row.selftext,
+      row.answer,
+      row.snippet,
+      row.description,
+    );
+    if (!title && !body)
+      throw Error("此数据集的文本字段未识别，请核对 Actor 输出格式");
+    const link = first(
+      row.commentUrl,
+      row.postUrl,
+      row.url,
+      row.permalink,
+      row.link,
+      row.videoUrl,
+    );
+    const source = link.startsWith("/r/")
+      ? "https://www.reddit.com" + link
+      : link;
+    const native =
+      row.commentId ??
+      row.id ??
+      row.postId ??
+      createHash("sha256")
+        .update(JSON.stringify([source, title, body]))
+        .digest("hex");
+    return {
+      native_id: query + ":" + native,
+      doc_type: row.question
+        ? "paa_question"
+        : row.commentId || row.commentText
+          ? "comment"
+          : "post",
+      title,
+      body,
+      source_url: /^https?:\/\//i.test(source) ? source : "",
+      published_at: first(row.publishedAt, row.createdAt, row.date) || null,
+      parent_native_id: row.parentId ? query + ":" + row.parentId : null,
+      metrics: { upvotes: row.upvotes ?? row.score ?? row.likesCount },
+      raw_payload: row,
+    };
+  });
+  return {
+    docs,
+    nextCursor: rows.length === limit ? String(offset + limit) : null,
+  };
+}
+
 const SOURCES = new Map(
-  Object.entries({ appstore, github, reddit, youtube, google_paa }),
+  Object.entries({ appstore, github, reddit, youtube, google_paa, apify }),
 );
 export async function fetchSource(
   { source, query, limit = 20, cursor = null },

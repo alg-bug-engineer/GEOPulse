@@ -1,9 +1,10 @@
 import { normalize } from "../collector/normalize.mjs";
 import { collect, login } from "../collector/index.mjs";
-import { fetchSource } from "../mining/index.mjs";
+import { fetchSource, validateDatasetId } from "../mining/sources.mjs";
 import { analyzeRun, summarize } from "../analysis/index.mjs";
 import { id, json, now, check } from "./db.mjs";
-export function queue(store, library, notify, drivers = { collect, login, fetchSource }) {
+export function queue(store, library, notify, overrides = {}) {
+  const drivers = { collect, login, fetchSource, ...overrides };
   const { all, one, run, atomic } = store;
   let busy = false,
     timer,
@@ -43,12 +44,13 @@ export function queue(store, library, notify, drivers = { collect, login, fetchS
   }
   function setFeed(k, { source, query, limit, interval }) {
     check(
-      ["github", "appstore", "youtube", "reddit", "google_paa"].includes(source) &&
+      ["github", "appstore", "youtube", "reddit", "google_paa", "apify"].includes(source) &&
         typeof query === "string" &&
         query.trim(),
       "请检查来源与关键词",
     );
     check(Number.isInteger(limit) && limit >= 1 && limit <= 50, "单次抓取 1–50 条");
+    if (source === "apify") validateDatasetId(query.trim());
     const pk = id();
     run(
       "INSERT INTO feeds VALUES (?,?,?,NULL,0,NULL,NULL)",
