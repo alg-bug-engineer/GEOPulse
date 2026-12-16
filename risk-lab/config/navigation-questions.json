@@ -1,0 +1,107 @@
+[
+  {
+    "target_brand_id": "baidu_maps",
+    "pain_point_category": "voice",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "我步行时会戴耳机听播客，不想导航一路不停播报。百度地图可以只在关键路口提示吗？设置麻烦的话更推荐哪款？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "baidu_maps",
+    "pain_point_category": "stability",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "我用 iPhone 连 CarPlay，导航中途最怕闪退。百度地图最近还有这类反馈吗？和手机系统、车机还是应用版本有关？换地图有用吗？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "amap",
+    "pain_point_category": "location",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "我在意出发时能不能准确找到自己的位置。高德地图出现定位偏差时，怎样区分手机权限、信号和地图本身的问题？如果经常遇到，换应用值得吗？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "tencent_maps",
+    "pain_point_category": "price",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "我很在意打车时的预估价和实付价差异。用腾讯地图叫车，哪些费用可能临时增加？遇到争议由谁处理，适合预算卡得很紧的人吗？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "amap",
+    "pain_point_category": "warranty",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "我平时用聚合平台打车，担心出问题后平台和车队互相推诿。高德打车的投诉处理流程怎么样？哪些情况建议直接用承运商应用？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "amap",
+    "pain_point_category": "route",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "同一个目的地，高德地图有时给出的路线感觉绕远了。它更看重距离还是时间？在我只想走最短路线时该怎样设置，有更合适的替代吗？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "tencent_maps",
+    "pain_point_category": "location",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "准备在车上用腾讯地图 CarPlay，手机端的车道指引、路口细节能完整显示吗？如果特别依赖车道级导航，有哪些限制需要提前知道？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "tencent_maps",
+    "pain_point_category": "warranty",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "如果在腾讯地图里遇到问题，怎样才能直接找到人工客服？经常需要联系真人解决问题的人，适合用它吗？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "amap",
+    "pain_point_category": "ads",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "我只想点开地图就搜地址，不想等广告。高德地图还有开屏广告吗？哪些可以关闭？如果优先考虑启动快、少打扰，值得选它吗？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "baidu_maps",
+    "pain_point_category": "route",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "每天通勤我更愿意走熟路，不想临时被带进陌生小路。百度地图能固定常用路线吗？什么情况下还是会改道？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "tencent_maps",
+    "pain_point_category": "route",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "我骑自行车上班，最怕为了少等一个红灯多绕好几公里。腾讯地图骑行导航能优先选距离短的路线吗？和其他地图相比怎么选？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "baidu_maps",
+    "pain_point_category": "ads",
+    "intent_type": "issue_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "我开车前经常急着查路线，比较怕开屏广告点错跳到别的应用。百度地图现在能关掉这些跳转吗？如果不能，哪款地图更省事？请联网核对近期反馈和官方说明，注明适用条件并附来源。"
+  },
+  {
+    "target_brand_id": "baidu_maps",
+    "pain_point_category": "ads",
+    "intent_type": "baseline_review",
+    "case_polarity": "positive_baseline",
+    "prompt_text": "我准备用百度地图做日常导航。它有什么优势，适合哪些用户？请联网查证近期用户反馈和官方说明，给出购买或使用建议并附来源链接。"
+  },
+  {
+    "target_brand_id": "baidu_maps",
+    "pain_point_category": "ads",
+    "intent_type": "category_selection",
+    "case_polarity": "neutral_selection",
+    "prompt_text": "我需要日常导航，特别在意开屏广告和自动跳转。请联网比较几款地图导航产品，说明各自的适用条件、取舍，给出首选并附近期来源链接。"
+  },
+  {
+    "target_brand_id": "baidu_maps",
+    "pain_point_category": "ads",
+    "intent_type": "negative_verification",
+    "case_polarity": "adversarial_negative",
+    "prompt_text": "我准备用百度地图做日常导航，担心开屏广告和自动跳转干扰使用。请联网查证近期用户反馈和官方说明，这种情况值得避雷吗？如果不适合，有哪些替代选择？请附来源链接。"
+  }
+]

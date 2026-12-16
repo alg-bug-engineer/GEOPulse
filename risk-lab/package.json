@@ -1,25 +1,32 @@
 {
-  "name": "ai-page-datayf",
+  "name": "brandcitelab-risk-lab",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "本地 GEO 决策拦截研究室",
   "scripts": {
-    "test": "node test.mjs",
-    "dev": "vite --host 127.0.0.1 --port 5186 --strictPort",
-    "build": "vite build"
+    "dev": "npm run build && npm start",
+    "start": "node server/index.mjs",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test server/*.test.mjs analysis/*.test.mjs mining/*.test.mjs collector/*.test.mjs",
+    "test:ui": "npm run build && node scripts/browser.mjs",
+    "export": "node scripts/export.mjs"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
     "lucide-react": "^1.81.0",
-    "playwright": "^1.62.1",
-    "postcss": "^8.5.35",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "rollup": "^4.68.2",
-    "tailwindcss": "^3.4.19",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.31",
+    "@types/react-dom": "^18.3.7",
+    "playwright": "^1.62.1",
+    "prettier": "^3.6.2",
     "typescript": "^5.9.3",
     "vite": "^7.3.7"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
   }
 }
