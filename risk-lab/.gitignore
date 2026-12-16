@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.data/
+.local/
+data/
+.env*
+*.log
+*.sqlite*
+*.db*
+*.har
+*.jsonl
+coverage/
+playwright-report/
+test-results/
