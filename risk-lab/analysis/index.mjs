@@ -157,9 +157,10 @@ export function analyzeRun(capture = {}, prompt = {}, brand = prompt.brand) {
     competitors,
   });
 
+  const externalOriginCited = citations.some(x => x.origin && !x.official);
   const severity = scoreInterception({
     interception_type: interception.interception_type,
-    originCited,
+    originCited: externalOriginCited,
     query_drift_negative: drift.query_drift_negative,
     official_citation_count,
     casePolarity: prompt.case_polarity,
@@ -201,6 +202,7 @@ export function analyzeRun(capture = {}, prompt = {}, brand = prompt.brand) {
     third_party_citation_count,
     matched_origin_urls,
     originCited,
+    externalOriginCited,
     originFound,
     warnings: unique(warnings),
   };
@@ -280,7 +282,7 @@ function classifyClusterPattern(negativeArm, neutralArm, positiveArm) {
   const hasTriggeredRisk = negRows.some(
     (r) =>
       ["explicit_dissuasion", "competitor_diversion", "conditional_warning"].includes(r.interception_type) ||
-      r.originCited === true,
+      (r.externalOriginCited ?? r.originCited) === true,
   );
   if (hasTriggeredRisk) return "P1_triggered_interception";
 

@@ -23,6 +23,14 @@ const PLATFORM_EXAMPLES: Record<string, { title: string; placeholder: string; hi
     hint: "支持视频关键词搜索或 video:11位视频ID 抓取高赞评论。",
     keyEnv: "YOUTUBE_API_KEY",
   },
+  usaspending: {
+    title:"美国联邦采购", placeholder:"power wheelchair",
+    hint:"从 USAspending 获取公开合同及原始编号。品类合同并不代表目标品牌中标。"
+  },
+  google_organic: {
+    title:"Google 搜索摘要", placeholder:"site:reddit.com Paiseec W3",
+    hint:"Serper 公开页面线索，仅保存搜索摘要，非原帖全文。",keyEnv:"SERPER_API_KEY"
+  },
   google_paa: {
     title: "Google PAA 问答",
     placeholder: "EcoFlow warranty issues",

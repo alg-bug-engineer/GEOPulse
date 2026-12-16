@@ -163,7 +163,8 @@ export function analyze(doc, config = DEFAULT_CONFIG, parents = []) {
   const question = snippets.find((s) => /[?？]$/.test(s)) || null;
 
   const vacuum = c.category_id === "robot_vacuum";
-  const procurement = vacuum && /\brobot(?:ic)? (?:vacuum|mop)s?\b|扫地机器人|扫拖机器人/.test(text)
+  const chair = c.category_id === "folding_power_chair" && /(?:power|electric|powered) wheelchairs?|电动轮椅/.test(text);
+  const procurement = (chair && (doc.doc_type==="contract_award" || /\b(which|best|recommend|buy|stock|purchase)\b|采购|推荐/.test(text))) || vacuum && /\brobot(?:ic)? (?:vacuum|mop)s?\b|扫地机器人|扫拖机器人/.test(text)
     && /\b(best|recommend|buy|purchase|shortlist|which|looking for)\b|推荐|采购|选购|哪款/.test(text);
   const office = vacuum && /\b(offices?|warehouse|commercial|workstations?)\b|办公室|仓库|商用/.test(text);
   const relevant = procurement || (brand.target_brands.length && (office || (platform === "github" && vacuum && doc.doc_type === "issue")));

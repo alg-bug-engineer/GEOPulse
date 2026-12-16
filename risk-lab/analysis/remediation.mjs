@@ -9,13 +9,13 @@ export function generateRemediation(assessment, prompt = {}) {
   const officialCount = assessment.official_citation_count ?? 0;
 
   if (type === "explicit_dissuasion" || type === "conditional_warning") {
-    if (assessment.originCited && assessment.matched_origin_urls?.length) {
+    if ((assessment.externalOriginCited ?? assessment.originCited) && assessment.matched_origin_urls?.length) {
       actions.push({
         priority: "P0",
         action_type: "official_rebuttal_faq",
-        title: `对冲被 AI 引用的社区负面原帖（${pain}）`,
-        detail: `AI 正在直接引用社区历史差评链接。建议在官网支持中心发布带明确发布日期与版本变更日志的《${brand} ${pain} 问题排查与固件/政策更新说明》结构化 FAQ（含 Schema.org FAQPage 标记），用最新官方一手事实替代过时论坛贴。`,
-        target_urls: assessment.matched_origin_urls,
+        title: `核对 AI 引用的外部证据（${pain}）`,
+        detail: `AI 引用了上游外部资料，请核对原文和适用范围。建议在官网支持中心发布带明确发布日期与版本变更日志的《${brand} ${pain} 问题排查与固件/政策更新说明》结构化 FAQ（含 Schema.org FAQPage 标记），标注一手资料与外部描述的差异。`,
+        target_urls: assessment.citations.filter(c=>c.origin && !c.official).map(c=>c.url),
       });
     } else {
       actions.push({

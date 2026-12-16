@@ -95,7 +95,7 @@ export function extractMinedQueries(docs, config) {
   for (const doc of docs) {
     if (doc.filter_reason || doc.is_actionable === false) continue;
     // Issue templates and debugging questions are not buyer queries.
-    if (doc.platform === "github" && doc.doc_type === "issue") continue;
+    if (["video_metadata","policy","contract_award","search_snippet"].includes(doc.doc_type) || (doc.platform === "github" && doc.doc_type === "issue")) continue;
     const rawQ = excerpt(doc.question || (doc.platform === "google_paa" ? doc.title : ""));
     if (!rawQ || rawQ.length < 6 || seen.has(rawQ.toLowerCase())) continue;
     if (/穷疯|垃圾|他妈|傻[逼比]|傻子|去死|你妹|操你|脑残/.test(rawQ)) continue;
@@ -144,7 +144,7 @@ export function optionalDrafts(group, config, subject, aspect, isEnglish = false
   const issues = new Set();
 
   for (const item of examples) {
-    if (item.platform === "github" && item.doc_type === "issue") continue;
+    if (["video_metadata","policy","contract_award","search_snippet"].includes(item.doc_type) || (item.platform === "github" && item.doc_type === "issue")) continue;
     const issue = diagnose(item, aspect, isEnglish);
     if (!issue || issues.has(issue.description)) continue;
     const scenario =
@@ -210,7 +210,7 @@ export function optionalDrafts(group, config, subject, aspect, isEnglish = false
 
   const seen = new Set();
   for (const item of group.items) {
-    if (item.platform === "github" && item.doc_type === "issue") continue;
+    if (["video_metadata","policy","contract_award","search_snippet"].includes(item.doc_type) || (item.platform === "github" && item.doc_type === "issue")) continue;
     const question = excerpt(item.question || (item.platform === "google_paa" ? item.title : ""));
     if (
       question.length < 6 ||

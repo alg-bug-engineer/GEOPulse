@@ -51,7 +51,7 @@ if (!SUPPORTED.includes(platform) || !["desktop", "isolated"].includes(profile))
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-async function run({ mode, scripts, rule, showWindow = false }) {
+async function run({ mode, scripts, rule, threadUrl, showWindow = false }) {
   await app.whenReady();
   const partition = session.fromPartition("persist:" + account);
   partition.setPermissionRequestHandler((_web, _permission, callback) => callback(false));
@@ -72,7 +72,9 @@ async function run({ mode, scripts, rule, showWindow = false }) {
   web.setWindowOpenHandler(() => ({ action: "deny" }));
   const exec = (script) => web.executeJavaScript(script);
 
-  const targetUrl = mode === "login" && platform === "chatgpt" ? "https://chatgpt.com/auth/login" : rule.url;
+  if (threadUrl && (!["collect","recover"].includes(mode) || !rule.archivePermalinkRegex || !new RegExp(rule.archivePermalinkRegex).test(threadUrl)))
+    return fail("INVALID_THREAD","会话地址不匹配");
+  const targetUrl = threadUrl || ( mode === "login" && platform === "chatgpt" ? "https://chatgpt.com/auth/login" : rule.url);
   let timer;
   try {
     await Promise.race([
@@ -110,6 +112,25 @@ async function run({ mode, scripts, rule, showWindow = false }) {
   if (mode === "inspect") return { ok: true, status };
   if (["login", "guest"].includes(status)) {
     return fail("LOGIN_REQUIRED", "请在登录窗口完成 " + rule.name + " 登录");
+  }
+
+  if(mode==="recover"){
+    if(platform!=="deepseek" || !threadUrl || !scripts.recover) return fail("INVALID_THREAD","无法回读");
+    const read = async()=>exec(`(()=>{
+      const normalize=s=>s.replace(/\\s+/g," ").trim();
+      if(location.origin+location.pathname!==${JSON.stringify(threadUrl)})return {reason:"wrong_url"};
+      const turns=[...document.querySelectorAll(".ds-message")].filter(e=>e.getClientRects().length);
+      const {prompt,previous}=${JSON.stringify(scripts.recover)};
+      const matches=(i,s)=>normalize(turns.at(i)?.innerText||"")===normalize(s);
+      if(!matches(-4,previous)||!matches(-2,prompt))return {reason:"turns="+turns.length+",previous="+matches(-4,previous)+",last="+matches(-2,prompt)+",original="+matches(-2,previous)};
+      const answer=turns.at(-1).querySelector(".ds-assistant-message-main-content")?.innerText.trim();
+      return {answer};
+    })()`);
+    const first=await read();
+    await sleep(3000);
+    const last=await read();
+    if(!last.answer || first.answer!==last.answer) return fail("UNVERIFIED_THREAD",last.reason || "回答尚未稳定");
+    return {ok:true,answer:last.answer,conversationUrl:threadUrl,streamComplete:false,queries:[],results:[],citations:[],warnings:["仅收到页面回答，历史会话回读，未验证流结束"],finishedAt:new Date().toISOString()};
   }
 
   const toggle = (state) =>
@@ -162,6 +183,10 @@ async function run({ mode, scripts, rule, showWindow = false }) {
     await exec(scripts.watch);
     const sent = await exec(scripts.submit);
     if (!sent.ok) return sent;
+    if (sent.enter && platform==="deepseek" && threadUrl && web.getURL().split(/[?#]/)[0]===threadUrl) {
+      web.sendInputEvent({type:"keyDown",keyCode:"Enter"});
+      web.sendInputEvent({type:"keyUp",keyCode:"Enter"});
+    }
     onCancel = async () => {
       await snapshot().catch(() => {});
       done({ ...fail("CANCELLED", "已停止采集，请核对平台原会话"), raw });

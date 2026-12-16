@@ -43,3 +43,12 @@ npm run test:mac --prefix risk-lab
 Issue 反映集成和设备使用问题，不能据此推断企业采购意图或故障率。自动提问挖掘跳过 GitHub Issue。无品牌采购问题保留在挖掘池，品牌词库外的英文首选按候选处理，需复核后再维护词库。历史数据可通过重新判读刷新，已锁定记录跳过。
 
 报告按批次、平台、问题和运行序号统计已回传的独立观测。明确未完成的流排除在有效分母外，仅有页面回答时依据采集器的页面提示保留。外部结果未声明流状态时沿用协议默认值，无法独立证明完整性。
+
+## 美国经销商实采样例 · Paiseec W3
+
+在 risk-lab 目录使用 Node 22.18 或更高版本。独立研究库在 `.data/paiseec/study.sqlite`，不会改写日常数据库。各脚本按已有文件断点续跑，同一目录代表同一次研究。需要新实验时先将整个目录另存归档。
+
+1. `npm run study:sources` 读取仓库根目录本地 .env.risk-lab 中的 SERPER_API_KEY，检索美国英文页面，访问 USAspending、YouTube oEmbed、openFDA 和品牌官网。搜索摘要、视频元数据、合同、官网说明分开保存。仅采集公开页面，不将品类合同归因给品牌。网络依赖系统代理时可使用 Node 的 NODE_USE_ENV_PROXY=1 和本机 HTTPS_PROXY。
+2. 确认已关闭原桌面应用，且桌面账号分区已登录豆包与 DeepSeek。`npm run study:collect` 将三个相同场景的英文问题分别发送到两个平台的独立会话。需要登录或验证时停止该平台，失败后先核对会话是否已发送。
+3. `npm run study:collect -- --follow` 在两条中性会话进行同题追问。仅支持已归档的原平台地址，并核对上一轮问题。`npm run study:collect -- --follow --recover` 只读回查缺失的 DeepSeek 追问，无重新发送。续问独立归档，不纳入单轮分母。
+4. `npm run study:report` 将六条独立回答通过本地网关入库并重判未锁定记录，导出 report.md、answers.md、evidence.json。后者按正文 URL 或检索序号关联段落，不能自动证明每个陈述正确。人工比对产品页、保修页和经销商页面。使用 `RISK_DB="$PWD/.data/paiseec/study.sqlite" PORT=5197 npm start` 查看独立库中的折叠电动轮椅赛道。

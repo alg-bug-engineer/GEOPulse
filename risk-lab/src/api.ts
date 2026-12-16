@@ -10,6 +10,8 @@ const NAMES: Record<string, string> = {
   github: "GitHub Issues",
   reddit: "Reddit",
   youtube: "YouTube",
+  usaspending:"美国联邦采购",
+  google_organic: "Google 搜索摘要",
   google_paa: "Google PAA",
   manual: "手动导入",
   adversarial_negative: "避雷反例",

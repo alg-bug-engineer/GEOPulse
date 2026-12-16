@@ -180,13 +180,20 @@ async function youtube({ query, cursor, limit, fetchFn, env }) {
   return { docs, nextCursor: result.nextPageToken || null };
 }
 
-async function google_paa({ query, cursor, limit, fetchFn, env }) {
+async function google_paa({ query, cursor, limit, fetchFn, env, organic = false }) {
   const page = pageNumber(cursor);
   const result = await getJson(fetchFn, "https://google.serper.dev/search", {
     method: "POST",
     headers: { "X-API-KEY": secret(env, "SERPER_API_KEY"), "Content-Type": "application/json" },
     body: JSON.stringify({ q: query, gl: "us", hl: /\p{Script=Han}/u.test(query) ? "zh-cn" : "en", page }),
   });
+  if (organic) {
+    const docs = (result.organic || []).filter(r=>/^https?:\/\//i.test(r.link) && r.title).slice(0, limit).map(r=>({
+      doc_type:"search_snippet",native_id:createHash("sha256").update(r.link).digest("hex"),
+      title:r.title,body:r.snippet || "",source_url:r.link,raw_payload:r
+    }));
+    return {docs,nextCursor:docs.length && page<10 ? String(page+1) : null};
+  }
   const docs = (result.peopleAlsoAsk || []).slice(0, limit).map((row) => ({
     doc_type: "paa_question",
     native_id: createHash("sha256").update(row.question).digest("hex"),
@@ -235,7 +242,22 @@ async function apify({ query, cursor, limit, fetchFn, env }) {
   return { docs, nextCursor: rows.length === limit ? String(offset + limit) : null };
 }
 
-const SOURCES = new Map(Object.entries({ appstore, github, reddit, youtube, google_paa, apify }));
+async function usaspending({query,limit,cursor,fetchFn}){
+ const page=pageNumber(cursor);
+ const data=await getJson(fetchFn,"https://api.usaspending.gov/api/v2/search/spending_by_award/",{
+ method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+ filters:{keywords:[query],award_type_codes:["A","B","C","D"]},
+ fields:["Award ID","Description","Start Date","Awarding Agency"],page,limit,sort:"Start Date",order:"desc"
+ })});
+ const docs=data.results.map(row=>({
+ doc_type:"contract_award",native_id:row.generated_internal_id,title:row.Description || row["Award ID"],
+ body:[row["Awarding Agency"],row["Award ID"],row.Description].join(" · "),
+ published_at:row["Start Date"],source_url:"https://www.usaspending.gov/award/"+encodeURIComponent(row.generated_internal_id),raw_payload:row
+ }));
+ return {docs,nextCursor:data.page_metadata?.hasNext?String(page+1):null};
+}
+
+const SOURCES = new Map(Object.entries({ usaspending, appstore, github, reddit, youtube, google_paa, google_organic: opts=>google_paa({...opts,organic:true}), apify }));
 
 export async function fetchSource({ source, query, limit = 20, cursor = null }, { env = process.env, fetchFn = fetch } = {}) {
   if (!SOURCES.has(source)) throw new Error("不支持的数据源");
@@ -261,6 +283,10 @@ export async function fetchSource({ source, query, limit = 20, cursor = null }, 
 export async function testConnection({ source, env = process.env, fetchFn = fetch }) {
   const started = Date.now();
   if (!SOURCES.has(source)) throw new Error("不支持的数据源");
+  if(source==="usaspending"){
+    await usaspending({query:"power wheelchair",limit:1,fetchFn});
+    return {ok:true,latency_ms:Date.now()-started,detail:"USAspending 公开采购 API 可用"};
+  }
   if (source === "appstore") {
     await getJson(fetchFn, "https://itunes.apple.com/cn/rss/customerreviews/page=1/id=452186370/sortby=mostrecent/json");
     return { ok: true, latency_ms: Date.now() - started, detail: "App Store RSS 接口可达" };
@@ -283,14 +309,14 @@ export async function testConnection({ source, env = process.env, fetchFn = fetc
     });
     return { ok: true, latency_ms: Date.now() - started, detail: "YouTube Data API v3 鉴权有效" };
   }
-  if (source === "google_paa") {
+  if (source === "google_paa" || source === "google_organic") {
     const key = secret(env, "SERPER_API_KEY");
     await getJson(fetchFn, "https://google.serper.dev/search", {
       method: "POST",
       headers: { "X-API-KEY": key, "Content-Type": "application/json" },
       body: JSON.stringify({ q: "portable power station", gl: "us", hl: "en" }),
     });
-    return { ok: true, latency_ms: Date.now() - started, detail: "Serper Google PAA 连通正常" };
+    return { ok: true, latency_ms: Date.now() - started, detail: "Serper 搜索接口连通正常" };
   }
   if (source === "apify") {
     const token = secret(env, "APIFY_TOKEN");

@@ -25,7 +25,7 @@ export const COLLECTOR_PLATFORM_META = Object.fromEntries(
 const worker = fileURLToPath(new URL("./worker.cjs", import.meta.url));
 const problem = (code, message) => Object.assign(new Error(message), { code });
 
-async function start(mode, { platform, prompt = "", profile = "isolated", showWindow = false, signal }) {
+async function start(mode, { platform, prompt = "", profile = "isolated", showWindow = false, signal, continuation }) {
   if (!COLLECTOR_PLATFORMS.includes(platform) || !["desktop", "isolated"].includes(profile)) {
     throw problem("INVALID_TARGET", "不支持的平台或会话");
   }
@@ -34,6 +34,14 @@ async function start(mode, { platform, prompt = "", profile = "isolated", showWi
   }
   if (signal?.aborted) throw problem("CANCELLED", "已取消");
 
+  if (continuation) {
+    const pattern = rules.platforms[platform].archivePermalinkRegex;
+    if (!["collect","recover"].includes(mode) || !["doubao","deepseek"].includes(platform) ||
+        !pattern || !new RegExp(pattern).test(continuation.url) || !continuation.previousPrompt?.trim()) {
+      throw problem("INVALID_THREAD","续问需要同平台已归档的会话与前一轮问题");
+    }
+  }
+  if(mode==="recover" && (!continuation || platform!=="deepseek" || !prompt.trim())) throw problem("INVALID_THREAD","缺少待核对的 DeepSeek 会话");
   const startedAt = new Date().toISOString();
   let executable;
   try {
@@ -52,8 +60,9 @@ async function start(mode, { platform, prompt = "", profile = "isolated", showWi
 
   const rule = rules.platforms[platform];
   const scripts = {
+    recover: mode==="recover" ? {prompt,previous:continuation.previousPrompt}:null,
     inspect: buildSessionInspectScript(new URL(rule.url).origin),
-    prepare: buildPromptRunnerScript(rule, prompt, true),
+    prepare: buildPromptRunnerScript(rule, prompt, !continuation, continuation),
     submit: submitPromptScript,
     read: collectAnswerScript,
     watch: buildFetchSseObserverScript(rule.sseUrlPatterns || []),
@@ -67,7 +76,7 @@ async function start(mode, { platform, prompt = "", profile = "isolated", showWi
       env,
     });
     let data;
-    const send = () => child.send({ mode, scripts, rule, showWindow: Boolean(showWindow) }, () => {});
+    const send = () => child.send({ mode, scripts, rule, threadUrl: continuation?.url, showWindow: Boolean(showWindow) }, () => {});
     child.on("message", (msg) => {
       if (msg.ready) send();
       else data = msg;
@@ -115,6 +124,7 @@ async function start(mode, { platform, prompt = "", profile = "isolated", showWi
   return capture || reply;
 }
 
+export const recover = (options) => start("recover",options);
 export const collect = (options) => start("collect", options);
 
 export async function login(options) {

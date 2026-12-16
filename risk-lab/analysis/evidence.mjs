@@ -70,9 +70,9 @@ export function interceptionMarkdownReport({ categoryName = "", report, captures
     "| :--- | :---: | :--- |",
     `| 综合决策拦截率 | **${pct(report.interceptionRate)}** | 显性劝退 + 隐性漏推 + 竞品截流 + 风险警示占有效回答比 |`,
     `| 显性劝退率 | ${pct(report.avoidRate)} (${report.avoid}) | AI 明确建议避开或不要购买目标品牌 |`,
-    `| 竞品截流率 | ${pct(report.diversionRate)} (${report.diverted}) | AI 明确将竞品列为首选或建议替代 |`,
+    `| 竞品截流率 | ${pct(report.diversionRate)} (${report.diverted}) | 主分类为竞品截流，完全漏推目标品牌时单列为漏推 |`,
     `| 中性隐性漏推率 | ${pct(report.silentOmissionRate)} (${report.neutralOmitted}) | 无品牌选品提问中完全未提及目标品牌 |`,
-    `| 社区原帖穿透率 | ${pct(report.originRate)} (${report.originCited}/${report.originKnown}) | AI 正文引用直接命中上游社区差评证据 URL |`,
+    `| 上游证据引用率 | ${pct(report.originRate)} (${report.originCited}/${report.originKnown}) | AI 正文引用直接命中上游证据 URL（含官网） |`,
     "",
     "## 二、三臂对照诊断矩阵（P0 自发污染 / P1 触发拦截 / P2 信源失守）",
     "",
@@ -111,7 +111,7 @@ export function interceptionMarkdownReport({ categoryName = "", report, captures
       lines.push(
         `### [${a.risk_level?.toUpperCase() || "RISK"} · ${a.interception_score}分] ${a.platform} · ${INTERCEPTION_LABELS[a.interception_type] || a.label}`,
         `- **提问**：${item.prompt?.prompt_text || ""}`,
-        `- **判读原句**：${(a.evidence || []).join(" / ") || "—"}`,
+        `- **判读原句**：${(a.evidence || []).join(" / ") || a.firstChoiceEvidence || "—"}`,
         ...(a.remediations || []).map((r) => `- **反制建议 [${r.priority}] ${r.title}**：${r.detail}`),
         "",
       );

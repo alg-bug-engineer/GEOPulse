@@ -53,7 +53,7 @@ export function createPipeline(store, library, modelService, emit, overrides = {
 
   function saveSource(categoryId, input) {
     check(
-      ["appstore", "github", "reddit", "youtube", "google_paa", "apify"].includes(input.platform),
+      ["appstore", "github", "reddit", "youtube", "google_paa", "google_organic", "usaspending", "apify"].includes(input.platform),
       "不支持的数据源平台",
     );
     const qText = String(input.query_config?.query || input.query || "").trim();

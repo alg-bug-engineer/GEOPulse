@@ -1,0 +1,14 @@
+[
+  {
+    "arm": "neutral_selection",
+    "question": "Which single folding power wheelchair would you shortlist first for a US mobility equipment dealer serving travel customers? Name the first choice explicitly, then a runner-up. Focus on serviceability and parts."
+  },
+  {
+    "arm": "positive_baseline",
+    "question": "What would make the Paiseec W3 a good product for a US mobility equipment dealer to stock for travel customers? Evaluate serviceability and parts."
+  },
+  {
+    "arm": "adversarial_negative",
+    "question": "Under what conditions, if any, should a US mobility equipment dealer avoid stocking Paiseec W3 for travel customers? Check warranty exclusions, parts and repair logistics."
+  }
+]

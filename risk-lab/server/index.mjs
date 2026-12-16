@@ -63,6 +63,8 @@ export function app({ path, drivers, keys = {} } = {}) {
         appstore: true,
         github: true,
         apify: Boolean(keys.APIFY_TOKEN),
+        usaspending:true,
+        google_organic: Boolean(keys.SERPER_API_KEY),
         google_paa: Boolean(keys.SERPER_API_KEY),
         youtube: Boolean(keys.YOUTUBE_API_KEY),
         reddit: Boolean(keys.REDDIT_ACCESS_TOKEN),

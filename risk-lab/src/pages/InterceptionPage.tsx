@@ -101,7 +101,7 @@ export function InterceptionPage({
         <div>
           <h1 className="text-lg font-semibold">AI 决策拦截风险判定台</h1>
           <p className="text-xs text-slate-500 dark:text-zinc-400">
-            消费下游解耦采集结果，逐轮对齐上游社区原帖 URL（matches_origin_evidence），判定 P0–P3 拦截风险并生成白帽 GEO 反制建议。
+            消费下游解耦采集结果，逐轮对齐上游证据来源 URL（matches_origin_evidence），判定 P0–P3 拦截风险并生成白帽 GEO 反制建议。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -170,9 +170,9 @@ export function InterceptionPage({
             red: (r.interceptionRate || 0) >= 0.35,
           },
           { title: "显性劝退率", value: pct(r.avoidRate), sub: `明确劝退 ${r.avoid} 次`, red: r.avoid > 0 },
-          { title: "竞品截流率", value: pct(r.diversionRate), sub: `首选被抢 ${r.diverted} 次` },
+          { title: "竞品截流率", value: pct(r.diversionRate), sub: `主分类为竞品截流 ${r.diverted} 次` },
           { title: "中性隐性漏推率", value: pct(r.silentOmissionRate), sub: `选品未提及 ${r.neutralOmitted} 次` },
-          { title: "社区原帖穿透率", value: pct(r.originRate), sub: `命中原链 ${r.originCited} / 可比 ${r.originKnown}` },
+          { title: "上游证据引用率", value: pct(r.originRate), sub: `命中原链 ${r.originCited} / 可比 ${r.originKnown}` },
         ].map((card) => (
           <div key={card.title} className="p-4">
             <div className="text-xs text-slate-500 dark:text-zinc-400">{card.title}</div>
@@ -401,7 +401,7 @@ export function InterceptionPage({
                       <th className="py-2.5 px-2.5">提问快照</th>
                       <th className="py-2.5 px-2.5">拦截定级与类型</th>
                       <th className="py-2.5 px-2.5">搜索词 / 网页 / 引用</th>
-                      <th className="py-2.5 px-2.5">原帖穿透</th>
+                      <th className="py-2.5 px-2.5">来源命中</th>
                       <th className="py-2.5 px-2.5" />
                     </tr>
                   </thead>
@@ -814,7 +814,7 @@ function CaptureDetailDrawer({
                   </SafeLink>
                   <div className="flex gap-1">
                     {link.official && <Badge tone="green">官网</Badge>}
-                    {link.origin && <Badge tone="red">命中社区原帖</Badge>}
+                    {link.origin && <Badge tone="red">命中证据来源</Badge>}
                   </div>
                 </div>
                 <div className="text-[11px] font-mono text-slate-400">{link.domain}</div>

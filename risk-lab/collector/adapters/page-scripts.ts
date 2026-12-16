@@ -134,7 +134,7 @@ export interface PageAdapterRule {
 
 // Stage the composer first. The main process journals the attempt before invoking
 // submit, so a crash in page preparation is distinguishable from an unknown send.
-export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: string, useNewChat = true): string {
+export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: string, useNewChat = true, continuation?: {url:string;previousPrompt:string}): string {
   return `(async () => {
     const adapter = ${JSON.stringify(adapter)};
     const promptText = ${JSON.stringify(promptText)};
@@ -436,7 +436,13 @@ export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: st
       if (adapter.key === 'deepseek') return !!lastRendered('.ds-message');
       return selectors.some(sel => lastReply(sel).count > 0);
     };
-    const wrongSession = () => fresh && (hasPriorTurn() ||
+    const continuation = ${JSON.stringify(continuation || null)};
+    const wrongSession = () => continuation ? (
+      location.origin + location.pathname !== continuation.url || !hasPriorTurn() ||
+      (adapter.key==="doubao" && lastRendered(doubaoQuestion)?.innerText?.trim() !== continuation.previousPrompt.trim()) ||
+      (adapter.key==="deepseek" && [...document.querySelectorAll(".ds-message")].filter(rendered).at(-2)?.innerText.trim() !== continuation.previousPrompt.trim()) ||
+      !document.body.innerText.split(/\\s+/).join(" ").includes(continuation.previousPrompt.trim().split(/\\s+/).join(" "))
+    ) : fresh && (hasPriorTurn() ||
       (['doubao', 'deepseek'].includes(adapter.key) && location.pathname.replace(/\\/$/, '') !== expected.pathname.replace(/\\/$/, '')));
     const stale = {ok:false,code:'SESSION_NOT_EMPTY',error:'未确认空白新会话，已停止本题发送'};
     if (wrongSession()) return stale;
@@ -447,6 +453,10 @@ export function buildPromptRunnerScript(adapter: PageAdapterRule, promptText: st
       if (wrongSession()) return stale;
       if (!inputEl.isConnected || (inputEl.value ?? inputEl.innerText ?? '').trim() !== promptText.trim()) {
         return {ok:false,code:'PROMPT_MISMATCH',error:'输入框内容与原题不符，已停止发送'};
+      }
+      if(continuation && adapter.key==="deepseek"){
+        inputEl.focus();
+        return {ok:true,enter:true};
       }
       const sendBtn = findSendBtn(inputEl);
       if (adapter.key === 'kimi' && sendBtn) {

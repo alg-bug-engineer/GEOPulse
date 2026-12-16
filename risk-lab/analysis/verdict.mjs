@@ -96,7 +96,7 @@ function signals(text) {
     .replace(/(?:风险|问题|投诉)(?:很小|较低|不大|可控|不明显|很少)/g, "")
     .replace(/\b(?:no|zero|without|never|not)\s+(?:reason to avoid|significant issues?|major complaints?|known defects?)\b/gi, "");
 
-  if (/\bavoid (?:buying )?□.{0,50}\b(?:if|unless)\b/i.test(cleaned)) return ["risk"];
+  if (/\bavoid (?:(?:buying|stocking) )?(?:the )?□.{0,60}\b(?:if|unless|when)\b/i.test(cleaned)) return ["risk"];
   if (avoid.some((pattern) => pattern.test(cleaned))) return ["avoid"];
   const hints = [];
   if (risk.some((pattern) => pattern.test(cleaned))) hints.push("risk");

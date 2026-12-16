@@ -12,9 +12,13 @@
     "export": "node scripts/export.mjs",
     "collector": "npm run build:mac && node mac/start.mjs",
     "test:mac": "npm run build:mac && node scripts/mac-smoke.mjs",
-    "open-projects": "node scripts/open-projects.mjs"
+    "open-projects": "node scripts/open-projects.mjs",
+    "study:sources": "node scripts/paiseec-sources.mjs",
+    "study:collect": "node scripts/paiseec-collect.mjs",
+    "study:report": "node scripts/paiseec-report.mjs"
   },
   "dependencies": {
+    "htmlparser2": "^10.1.0",
     "lucide-react": "^1.81.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

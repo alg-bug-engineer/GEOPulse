@@ -1,0 +1,81 @@
+{
+  "category_id": "folding_power_chair",
+  "sector": "康复辅具与移动出行",
+  "category_name_zh": "折叠电动轮椅 · 美国经销商",
+  "category_name_en": "Folding power wheelchair",
+  "market_locale": "en-US",
+  "default_platforms": ["doubao", "deepseek"],
+  "scenario": "US mobility equipment dealers stocking travel products",
+  "user_scenarios": [
+    "dealer_stocking",
+    "fleet_procurement",
+    "repair_service",
+    "travel"
+  ],
+  "min_length": 12,
+  "inherit_parent": true,
+  "blacklist": ["referral code"],
+  "seed_pain_keywords": [
+    "warranty",
+    "parts",
+    "dealer",
+    "repair",
+    "power wheelchair"
+  ],
+  "brands": [
+    {
+      "brand_id": "paiseec",
+      "canonical_name": "Paiseec",
+      "product_lines": ["Paiseec W3", "Paiseec W1"],
+      "official_domains": ["paiseec.com"],
+      "competitor_ids": ["pride", "journey", "golden", "whill"]
+    },
+    {
+      "brand_id": "pride",
+      "canonical_name": "Pride",
+      "aliases": ["Pride Mobility"],
+      "product_lines": ["Jazzy Carbon 27X", "Jazzy Ultra Light"],
+      "official_domains": ["pridemobility.com"]
+    },
+    {
+      "brand_id": "journey",
+      "canonical_name": "Journey",
+      "product_lines": ["Journey Air"]
+    },
+    { "brand_id": "golden", "canonical_name": "Golden Technologies" },
+    { "brand_id": "whill", "canonical_name": "WHILL" }
+  ],
+  "pains": [
+    {
+      "key": "service",
+      "label": "保修与备件",
+      "label_en": "warranty and parts",
+      "keywords": [
+        "warranty",
+        "parts",
+        "repair",
+        "service",
+        "dealer",
+        "serviceability"
+      ]
+    },
+    {
+      "key": "travel",
+      "label": "出行与运输",
+      "label_en": "travel",
+      "keywords": ["travel", "airline", "weight", "folding"]
+    },
+    {
+      "key": "procurement",
+      "label": "机构采购",
+      "label_en": "procurement",
+      "keywords": ["procurement", "contract", "veterans affairs"]
+    },
+    {
+      "key": "other",
+      "label": "其他",
+      "label_en": "general experience",
+      "keywords": []
+    }
+  ]
+}
