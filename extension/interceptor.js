@@ -41,7 +41,7 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
     observing = true;
   });
   window.addEventListener("bcl-patrol-stream-end", stopObservation);
-  if (host === "www.doubao.com") {
+  if (host === "www.doubao.com" || host === "chat.deepseek.com") {
     window.addEventListener("bcl-organic-stream-begin", (event) => {
       if (typeof event.detail !== "string" || !/^[\da-f-]{36}$/.test(event.detail)) return;
       stopObservation();
@@ -214,7 +214,9 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
             card.sourceUrl,
         );
         if (url) {
-          const rank = card.rank ?? item.rank;
+          const rank = organic && host === "chat.deepseek.com"
+            ? card.cite_index ?? item.cite_index ?? card.rank ?? item.rank
+            : card.rank ?? item.rank;
           const explicit = Number.isSafeInteger(rank) && rank > 0;
           const key = organic && explicit ? rank + ":" + url : url;
           if (!ranks.has(key) && ranks.size >= 2000) return;
@@ -463,14 +465,15 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
         }),
         cardsInOrder = [...results.values()].filter((r) => {
           if (host !== "chat.deepseek.com") return true;
-          const previous = seenCards.get(r.url);
+          const key = r.explicitStreamRank ? r.explicitStreamRank + ":" + r.url : r.url;
+          const previous = seenCards.get(key);
           if (
             previous &&
             (previous.title || !r.title) &&
             (previous.snippet || !r.snippet)
           )
             return false;
-          seenCards.set(r.url, {
+          seenCards.set(key, {
             title: !!r.title || previous?.title,
             snippet: !!r.snippet || previous?.snippet,
           });
@@ -528,6 +531,38 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
         url.origin === page.origin &&
         url.pathname === "/samantha/chat/completion"
       );
+    } catch {
+      return false;
+    }
+  }
+
+  function organicEndpoint(raw) {
+    if (host !== "chat.deepseek.com") return isDoubaoCompletion(raw);
+    try {
+      const u = new URL(raw, window.location.href);
+      return u.origin === "https://chat.deepseek.com" &&
+        /^\/api\/v0\/chat\/(?:completion|regenerate|continue)\/?$/.test(u.pathname);
+    } catch {
+      return false;
+    }
+  }
+  function beginOrganicStream() {
+    const streamId = "live_" + crypto.randomUUID();
+    window.postMessage(
+      { source: "GEO_PULSE_SSE", type: "SSE_START", streamId, organic },
+      window.location.origin,
+    );
+    return streamId;
+  }
+  // Only an explicit response status confirms the end of an answer. Never
+  // forward raw frames, prompt/answer text or private reasoning to the reader.
+  function deepSeekFinished(data) {
+    try {
+      const node = JSON.parse(data);
+      return (node?.p === "response/status" && node.v === "FINISHED") ||
+        (node?.p === "response" && node.o === "BATCH" &&
+         Array.isArray(node.v) && node.v.some((n) => n?.p === "status" && n.v === "FINISHED")) ||
+        node?.v?.response?.status === "FINISHED";
     } catch {
       return false;
     }
@@ -747,7 +782,10 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
         // Only a blank line dispatches an SSE event. EOF alone does
         // not confirm an answer, even if the JSON looked complete.
         if (!skipFrame && frameData) {
-          const completion = doubao?.read(frameData);
+          const completion = organic && host === "chat.deepseek.com" &&
+              deepSeekFinished(frameData)
+            ? { organic, confirmed: true }
+            : doubao?.read(frameData);
           evidence(frameData.trim(), event);
           if (completion)
             window.postMessage(
@@ -813,7 +851,7 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
         return (
           u.protocol === "https:" &&
           u.origin === window.location.origin &&
-          chatPath.test(u.pathname)
+          (organic ? organicEndpoint(raw) : chatPath.test(u.pathname))
         );
       } catch {
         return false;
@@ -832,8 +870,13 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
       if (!observing || !state || state.stop || state.epoch !== captureEpoch)
         return originalSend.apply(this, args);
       const epoch = captureEpoch;
-      const id =
-        "xhr_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      let id;
+      try {
+        id = organic ? beginOrganicStream() :
+          "xhr_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      } catch {
+        return originalSend.apply(this, args);
+      }
       let offset = 0,
         consume;
       const stop = () => {
@@ -842,6 +885,11 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
         this.removeEventListener("loadend", stop);
         requests.delete(this);
         consume = null;
+        if (organic && epoch === captureEpoch)
+          window.postMessage(
+            { source: "GEO_PULSE_SSE", type: "SSE_END", streamId: id, organic },
+            window.location.origin,
+          );
       };
       const sample = (done) => {
         try {
@@ -889,17 +937,28 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
     if (organic) {
       try {
         const url = typeof args[0] === "string" ? args[0] : args[0]?.url || args[0]?.href;
-        if (isDoubaoCompletion(url)) {
-          organicStream = "live_" + crypto.randomUUID();
-          window.postMessage({
-            source:"GEO_PULSE_SSE", type:"SSE_START", streamId:organicStream, organic
-          }, window.location.origin);
-        }
+        if (organicEndpoint(url)) organicStream = beginOrganicStream();
       } catch { /* A failed observer must not affect the user's request. */ }
     }
-    const response = await origFetch.apply(this, args);
+    const endStream = () => {
+      if (organicStream && epoch === captureEpoch)
+        window.postMessage(
+          { source: "GEO_PULSE_SSE", type: "SSE_END", streamId: organicStream, organic },
+          window.location.origin,
+        );
+    };
+    let response;
+    try {
+      response = await origFetch.apply(this, args);
+    } catch (error) {
+      endStream();
+      throw error;
+    }
     if (!capture || !observing || epoch !== captureEpoch) return response;
-    if (organic && (!organicStream || (response.url && !isDoubaoCompletion(response.url)))) return response;
+    if (organic && (!organicStream || (response.url && !organicEndpoint(response.url)))) {
+      endStream();
+      return response;
+    }
     try {
       const reqUrl =
         typeof args[0] === "string"
@@ -943,8 +1002,10 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
             contentType,
           )
         )
-      )
+      ) {
+        endStream();
         return response;
+      }
 
       const cloned = response.clone();
       const streamId = organicStream ||
@@ -995,6 +1056,7 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
         }
       })();
     } catch {
+      endStream();
       // 任何拦截异常绝不影响原网页正常 fetch
     }
     return response;

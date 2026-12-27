@@ -1,4 +1,4 @@
-importScripts("settings.js", "journal.js", "evidence-url.js", "organic-store.js");
+importScripts("settings.js", "journal.js", "evidence-url.js", "organic-sites.js", "organic-store.js");
 if (chrome.scripting) importScripts("organic-connect.js");
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });

@@ -16,6 +16,7 @@ const { chromium } = require("playwright");
       "background.js",
       "settings.js",
       "journal.js",
+      "organic-sites.js",
       "organic-store.js",
       "organic-connect.js",
       "evidence-url.js",
@@ -28,7 +29,7 @@ const { chromium } = require("playwright");
     delete manifest.action.default_icon;
     manifest.content_scripts = [
       {
-        matches: ["https://www.doubao.com/*"],
+        matches: ["https://www.doubao.com/*", "https://chat.deepseek.com/*"],
         js: ["fixture.js"],
       },
     ];
@@ -235,6 +236,7 @@ const { chromium } = require("playwright");
     ok(await write(1, [{ ...user, text: "重复包不覆盖" }]));
     const get = async (id) => (await dispatch("get", { id })).record;
     const stored = await get(id);
+    assert.equal(stored.site, "doubao");
     assert.deepEqual(
       stored.messages.map((m) => m.text),
       ["问 1", "答 1"],
@@ -615,6 +617,171 @@ const { chromium } = require("playwright");
     assert.equal((await preferences(otherId)).preferences.enabled, false);
     console.log(
       "Passed automatic preferences, SPA and reload continuity, grant isolation, incremental saves, final flush, search and deletion.",
+    );
+
+    // Prior versions only stored a Doubao preference. Installing the
+    // DeepSeek adapter must not silently grant recording for the new host.
+    const ds = await browser.newPage();
+    const dsOrigin = "https://chat.deepseek.com";
+    const dsPath = "/a/chat/s/569";
+    await ds.goto(dsOrigin + "/");
+    const dsId = await current(ds);
+    const dsControl = (type, args = {}) =>
+      dispatch(type, { tabId: dsId, site: "deepseek", ...args });
+    const dsPage = (args) => fromPage(args, dsId);
+    const dsWrite = (seq, messages, args = {}) =>
+      dsPage({ type: "organic.write", seq, messages, ...args });
+    await panel.evaluate(async () => {
+      await chrome.storage.local.remove("organic.preferences.deepseek");
+      await chrome.storage.local.set({
+        "organic.preferences": { enabled: true, thought: true },
+      });
+    });
+    const off = { enabled: false, thought: false };
+    const on = { enabled: true, thought: false };
+    const onThought = { enabled: true, thought: true };
+    assert.deepEqual((await preferences()).preferences, onThought);
+    assert.deepEqual((await preferences(dsId)).preferences, off);
+    assert.deepEqual((await dsControl("status")).preferences, off);
+    assert.equal((await claim("/", dsId)).code, "disabled");
+    assert.equal(
+      (await dsPage({ type: "organic.preferences", site: "doubao" })).ok,
+      false,
+    );
+    assert.equal(
+      (await dispatch("configure", { ...on, site: "__proto__" })).ok,
+      false,
+    );
+    assert.equal((await claim(dsPath)).ok, false);
+    assert.equal((await claim("/chat/569", dsId)).ok, false);
+    assert.equal((await claim("/a/chat/s/569?x=1", dsId)).ok, false);
+    assert.equal((await claim("/share/569", dsId)).ok, false);
+
+    // The panel's requested site, target handshake and path must agree even
+    // when the page is on "/" and could otherwise be normalized both ways.
+    const target = await content({ type: "organic.handshake" }, dsId);
+    const snapRequest = {
+      documentId: target.documentId,
+      path: "/",
+      mode: "snapshot",
+      thought: false,
+    };
+    assert.equal(
+      (await dispatch("start", { tabId: dsId, ...snapRequest })).ok,
+      false,
+    );
+    const snapshot = await dsControl("start", snapRequest);
+    ok(snapshot);
+    assert.equal(snapshot.state.site, "deepseek");
+    ok(await dsWrite(1, [user, answer]));
+    ok(await dsPage({ type: "organic.sealed" }));
+    const dsSnap = await get(snapshot.state.id);
+    assert.equal(dsSnap.site, "deepseek");
+    assert.equal(dsSnap.mode, "snapshot");
+    assert.equal(dsSnap.path, "/a/chat");
+    assert.doesNotMatch(JSON.stringify(dsSnap), /可见过程/);
+    assert.deepEqual((await preferences(dsId)).preferences, off);
+
+    // Same numeric suffix, two origins. A preferences change in one site
+    // leaves the other's active grant, resume entries and thought policy alone.
+    const doubao = await claim("/chat/569");
+    ok(doubao);
+    ok(await write(1, [user, answer]));
+    ok(await dsControl("configure", on));
+    await ds.waitForFunction(() => document.body.dataset.enabled === "true");
+    assert.deepEqual((await preferences()).preferences, onThought);
+    assert.equal((await dispatch("status")).state.id, doubao.grant.id);
+    const dsFirst = await claim("/", dsId);
+    ok(dsFirst);
+    assert.equal(dsFirst.grant.path, "/a/chat");
+    assert.equal(dsFirst.grant.thought, false);
+    assert.notEqual(dsFirst.grant.id, doubao.grant.id);
+    assert.equal((await dispatch("status", { tabId: dsId })).state, null);
+    assert.equal((await dispatch("stop", { tabId: dsId })).ok, false);
+    assert.equal((await dsWrite(1, [user], { site: "doubao" })).ok, false);
+    assert.equal((await dsWrite(1, [user], doubao.grant)).ok, false);
+    ok(await dsWrite(1, [user]));
+    await ds.evaluate((p) => history.pushState({}, "", p), dsPath);
+    ok(await dsWrite(2, [answer], { path: dsPath }));
+    ok(await write(2, [{ ...answer, text: "仅豆包" }]));
+    assert.equal((await dsControl("status")).state.path, dsPath);
+    assert.equal((await get(dsFirst.grant.id)).site, "deepseek");
+    assert.doesNotMatch(
+      JSON.stringify(await get(dsFirst.grant.id)),
+      /可见过程|仅豆包/,
+    );
+    assert.match(JSON.stringify(await get(doubao.grant.id)), /可见过程/);
+    const secondDs = await browser.newPage();
+    await secondDs.goto(dsOrigin + dsPath);
+    assert.equal(
+      (await claim(dsPath, await current(secondDs))).code,
+      "conflict",
+    );
+    ok(await dsPage({ type: "organic.sealed" }));
+    ok(await configure(false));
+    const dsAgain = await claim(dsPath, dsId);
+    ok(dsAgain);
+    assert.equal(dsAgain.grant.id, dsFirst.grant.id);
+    assert.equal(dsAgain.grant.nextIndex, 2);
+    ok(
+      await dsWrite(1, [{ ...user, id: "u2", index: 2, text: "仅 DeepSeek" }]),
+    );
+    ok(await configure(true));
+    ok(await claim("/chat/569"));
+    ok(await write(1, [user]));
+    ok(await dsControl("configure", onThought));
+    assert.equal((await dsWrite(2, [answer])).ok, false);
+    ok(await write(2, [answer]));
+    const dsChanged = await claim(dsPath, dsId);
+    ok(dsChanged);
+    assert.notEqual(dsChanged.grant.id, dsFirst.grant.id);
+    ok(await dsWrite(1, [user, answer]));
+    assert.match(JSON.stringify(await get(dsChanged.grant.id)), /可见过程/);
+    const dsMatches = await dispatch("list", { query: "仅 DeepSeek" });
+    assert.equal(dsMatches.total, 1);
+    assert.equal(dsMatches.items[0].site, "deepseek");
+    assert.equal(dsMatches.items[0].id, dsFirst.grant.id);
+    const legacyId = doubao.grant.id;
+    await panel.evaluate(async (id) => {
+      const db = await new Promise((resolve) => {
+        const r = indexedDB.open("collector-organic");
+        r.onsuccess = () => resolve(r.result);
+      });
+      const tx = db.transaction("sessions", "readwrite");
+      const store = tx.objectStore("sessions");
+      const r = store.get(id);
+      r.onsuccess = () => {
+        delete r.result.site;
+        store.put(r.result);
+      };
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onabort = reject;
+      });
+      db.close();
+    }, legacyId);
+    assert.equal((await get(legacyId)).site, "doubao");
+    assert.equal(
+      (await dispatch("list", { site: "doubao", query: "仅豆包" })).items[0]
+        .site,
+      "doubao",
+    );
+    assert.equal((await dsControl("list", { query: "仅豆包" })).total, 0);
+    const dsSlice = await dsControl("list", { offset: 1, limit: 1 });
+    assert.equal(dsSlice.total, 3);
+    assert.equal(dsSlice.items.length, 1);
+    assert.equal(dsSlice.items[0].site, "deepseek");
+    assert.equal((await dispatch("list", { site: "doubao" })).total, 2);
+    assert.equal((await dispatch("list", { site: "" })).total, 5);
+    assert.equal((await dispatch("list", { site: "unknown" })).ok, false);
+    ok(await dispatch("clear"));
+    for (const tab of [tabId, dsId])
+      assert.deepEqual((await preferences(tab)).preferences, off);
+    assert.equal((await dsWrite(2, [answer])).ok, false);
+    assert.equal((await write(3, [answer])).ok, false);
+    assert.equal((await dispatch("list")).total, 0);
+    console.log(
+      "Passed independent Doubao and DeepSeek permissions, snapshots, origin checks, continuations and legacy sessions.",
     );
   } finally {
     await browser?.close();

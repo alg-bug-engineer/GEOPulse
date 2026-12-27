@@ -1668,7 +1668,7 @@
       }),
     };
   }
-  if (platform === "豆包") {
+  if (platform === "豆包" || platform === "DeepSeek") {
     window.organicPatrolBusy = () => !!(timer || attempt || job || taskId);
   }
   chrome.runtime.onMessage.addListener((m, s, reply) => {

@@ -1,5 +1,6 @@
 // Node 20+; exercise the packaged observer with fragmented stream input.
 const assert = require("node:assert/strict");
+const { webcrypto } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -802,9 +803,35 @@ async function main() {
   }
   await testDoubao();
   await testSearchPackets();
-  console.log("Passed SSE observation, Doubao completion, four-platform search packets, result order, nested summaries, privacy, stream limits, scope and cancellation.");
+  await testDeepSeekOrganic();
+  console.log("Passed SSE observation, Doubao completion, DeepSeek organic Fetch/XHR, four-platform search packets, result order, nested summaries, privacy, stream limits, scope and cancellation.");
 }
 // Synthetic packets reproduce the field shapes seen in the browser. No live data.
+function installXHR(window) {
+  class XHR extends EventTarget {
+    status = 200;
+    responseText = "";
+    open(_, url) {
+      this.responseURL = new URL(url, window.location).href;
+    }
+    send(input) {
+      assert.equal(input, "unchanged");
+    }
+    getResponseHeader(key) {
+      assert.equal(key, "content-type");
+      return "text/event-stream; charset=utf-8";
+    }
+  }
+  vm.runInNewContext(interceptor, {
+    window,
+    URL,
+    TextDecoder,
+    crypto: webcrypto,
+    XMLHttpRequest: XHR,
+  });
+  return XHR;
+}
+
 function testXHR() {
   for (const ds of [true, false]) {
     const window = new EventTarget();
@@ -816,26 +843,7 @@ function testXHR() {
       throw Error("must not replay");
     };
     window.postMessage = (m) => events.push(m);
-    class XHR extends EventTarget {
-      status = 200;
-      responseText = "";
-      open(_, url) {
-        this.responseURL = new URL(url, window.location).href;
-      }
-      send(input) {
-        assert.equal(input, "unchanged");
-      }
-      getResponseHeader(key) {
-        assert.equal(key, "content-type");
-        return "text/event-stream; charset=utf-8";
-      }
-    }
-    vm.runInNewContext(interceptor, {
-      window,
-      URL,
-      TextDecoder,
-      XMLHttpRequest: XHR,
-    });
+    const XHR = installXHR(window);
     const route = ds ? "/api/v0/chat/completion" : "/api/chat/fixture";
     const url = "https://example.org/article";
     const packet = ds
@@ -930,6 +938,197 @@ function testXHR() {
     assert.doesNotMatch(JSON.stringify(events), /private/);
   }
 }
+
+async function testDeepSeekOrganic() {
+  const route = "/api/v0/chat/completion";
+  const history = "/api/v0/chat/history_messages?next=" + route;
+  const foreign = "https://other.invalid" + route;
+  const marker = webcrypto.randomUUID();
+  const url = "https://example.org/source";
+  const card = (cite_index) => ({
+    url,
+    cite_index,
+    rank: 50,
+    title: "资料",
+    snippet: "检索摘要",
+  });
+  const frame = (data) => "data: " + JSON.stringify(data) + "\r\n\r\n";
+  const finished = frame({ p: "response/status", v: "FINISHED" });
+  const evidence =
+    frame({
+      v: {
+        response: {
+          fragments: [
+            { type: "THINK", content: "PRIVATE_THINK", queries: ["PRIVATE_THINK"] },
+            { type: "TOOL_SEARCH", queries: [{ query: "检索甲" }], results: [card(9), card(2)] },
+            {
+              type: "RESPONSE",
+              content: "PRIVATE_ANSWER",
+              search_results: [{ url: url + "/PRIVATE_ANSWER" }],
+            },
+          ],
+        },
+      },
+    }) +
+    frame({
+      p: "response/fragments/-1",
+      o: "BATCH",
+      v: [
+        { p: "queries", v: ["检索甲", "检索乙"] },
+        { p: "results", v: [card(2), card(17)] },
+        { p: "content", v: '{"search_query":"PRIVATE_BODY"}' },
+      ],
+    }) +
+    frame({ p: "response/fragments/-1/content", v: "PRIVATE_TEXT" });
+
+  for (const transport of ["fetch", "xhr"]) {
+    async function play({
+      path = route,
+      redirect,
+      grant = marker,
+      stop = false,
+      body = evidence + finished,
+    } = {}) {
+      const window = new EventTarget();
+      window.location = new URL("https://chat.deepseek.com/a/chat/s/abc-123");
+      const events = [];
+      const targets = [];
+      window.postMessage = (message, target) => {
+        targets.push(target);
+        events.push(message);
+        if (message.type === "SSE_END") window.dispatchEvent(new Event("closed"));
+      };
+      let controller;
+      window.fetch = async (input, init) => {
+        assert.equal(input, path);
+        assert.equal(init.body, "PRIVATE_REQUEST");
+        const response = new Response(
+          new ReadableStream({
+            start(c) {
+              controller = c;
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        );
+        Object.defineProperty(response, "url", {
+          value: new URL(redirect || path, window.location).href,
+        });
+        return response;
+      };
+      const XHR = installXHR(window);
+      const begin = (detail) =>
+        window.dispatchEvent(Object.assign(new Event("bcl-organic-stream-begin"), { detail }));
+      if (grant) begin(grant);
+      const xhr = transport === "xhr" && new XHR();
+      let response;
+      if (xhr) {
+        xhr.open("POST", path);
+        xhr.send("unchanged");
+        if (redirect) xhr.responseURL = new URL(redirect, window.location).href;
+      } else {
+        response = await window.fetch(path, { method: "POST", body: "PRIVATE_REQUEST" });
+      }
+      const wire = xhr ? body : encoder.encode(body);
+      if (path === route && grant === marker) assert.equal(events[0]?.type, "SSE_START");
+      for (let i = 0; i < wire.length; i += 7) {
+        // A new grant must never inherit the old stream's partial frame.
+        if (stop && i === 14) {
+          window.dispatchEvent(new Event("bcl-organic-stream-end"));
+          begin(webcrypto.randomUUID());
+        }
+        if (xhr) {
+          xhr.responseText = wire.slice(0, i + 7);
+          xhr.dispatchEvent(new Event("progress"));
+        } else controller.enqueue(wire.slice(i, i + 7));
+      }
+      if (xhr) {
+        xhr.dispatchEvent(new Event("load"));
+        xhr.dispatchEvent(new Event("loadend"));
+        assert.equal(xhr.responseText, body);
+      } else {
+        controller.close();
+        assert.equal(await response.text(), body);
+      }
+      if (!xhr && !stop && events.length && !events.some((m) => m.type === "SSE_END")) {
+        const timeout = new AbortController();
+        const timer = setTimeout(() => timeout.abort(), 2000);
+        await once(window, "closed", { signal: timeout.signal }).finally(() => clearTimeout(timer));
+      } else await new Promise((resolve) => setImmediate(resolve));
+      assert.ok(targets.every((target) => target === window.location.origin));
+      assert.doesNotMatch(JSON.stringify(events), /PRIVATE|unchanged/);
+      for (const event of events) {
+        assert.equal(event.source, "GEO_PULSE_SSE");
+        assert.equal(event.organic, marker);
+        assert.ok(event.streamId);
+        assert.equal(event.streamId, events[0].streamId);
+      }
+      return events;
+    }
+
+    const types = (events) => events.map((m) => m.type);
+    const events = await play();
+    assert.deepEqual(
+      types(events),
+      ["SSE_START", "SEARCH", "SEARCH", "SSE_CHUNK", "SSE_END"],
+      transport,
+    );
+    assert.equal(events[3].confirmed, true);
+    const searches = events.filter((m) => m.type === "SEARCH");
+    assert.deepEqual(
+      searches.map((m) => [m.packet, m.part]),
+      [
+        [1, 0],
+        [2, 0],
+      ],
+    );
+    assert.deepEqual(
+      searches.flatMap((m) => m.queries),
+      ["检索甲", "检索乙"],
+    );
+    assert.deepEqual(
+      searches.flatMap((m) => m.results).map((r) => [r.url, r.rank, r.explicitStreamRank]),
+      [
+        [url, 1, 9],
+        [url, 2, 2],
+        [url, 3, 17],
+      ],
+    );
+    const batch = await play({
+      path: "/api/v0/chat/regenerate",
+      body:
+        frame({
+          p: "response/search_results",
+          v: Array.from({ length: 41 }, (_, i) => card(i + 1)),
+        }) + frame({ p: "response", o: "BATCH", v: [{ p: "status", v: "FINISHED" }] }),
+    });
+    assert.deepEqual(
+      batch.filter((m) => m.type === "SEARCH").map((m) => [m.packet, m.part, m.results.length]),
+      [
+        [1, 0, 40],
+        [1, 1, 1],
+      ],
+    );
+    assert.equal(batch.find((m) => m.type === "SSE_CHUNK")?.confirmed, true);
+    const resumed = await play({
+      path: "/api/v0/chat/continue",
+      body: frame({ v: { response: { status: "FINISHED", content: "PRIVATE_BODY" } } }),
+    });
+    assert.deepEqual(types(resumed), ["SSE_START", "SSE_CHUNK", "SSE_END"]);
+    assert.equal(resumed[1].confirmed, true);
+    const unconfirmed =
+      frame({ p: "response/status", v: "RUNNING" }) + "data: [DONE]\n\n" + finished.trimEnd();
+    assert.deepEqual(types(await play({ body: unconfirmed })), ["SSE_START", "SSE_END"]);
+    for (const path of [history, foreign]) {
+      assert.deepEqual(await play({ path }), []);
+      // The initial request can start a stream, but the redirect body is out of scope.
+      assert.deepEqual(types(await play({ redirect: path })), ["SSE_START", "SSE_END"]);
+    }
+    assert.deepEqual(await play({ grant: null }), []);
+    assert.deepEqual(await play({ grant: "invalid" }), []);
+    assert.deepEqual(types(await play({ stop: true })), ["SSE_START"]);
+  }
+}
+
 testXHR();
 main().catch((error) => {
   console.error(error);

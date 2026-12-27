@@ -1,10 +1,17 @@
-// Read a single rendered Doubao row. No events, requests or changes to the page.
+// Read a single rendered row. No synthetic events, requests or page changes.
 // Keep this independent of the patrol's paired-row and disclosure machinery.
 (() => {
-  const rowSelector =
-    "[data-testid=send_message],[data-testid=receive_message]";
-  const body = "[data-testid=message_text_content],.markdown-body,.markdown";
+  const deepseek = location.hostname === "chat.deepseek.com";
+  const dsAnswer = ".ds-assistant-message-main-content";
+  const dsQuestion = ".ds-user-message,.ds-collapsible-text";
+  const rowSelector = deepseek
+    ? ".ds-message," + dsAnswer + ":not(.ds-message *)"
+    : "[data-testid=send_message],[data-testid=receive_message]";
+  const body = deepseek
+    ? ".ds-markdown,.markdown"
+    : "[data-testid=message_text_content],.markdown-body,.markdown";
   const thought =
+    (deepseek ? ".ds-think-content,.ds-think-header,.ds-think-block," : "") +
     ".message-node-cot-summary,[data-thinking-box],[data-testid*=think i],[data-testid*=reason i],[class*=thinking i],[class*=think- i],[class*=reasoning i]";
   const cards = "[data-testid*=source_card],[data-testid*=reference_card]";
   const excluded = [
@@ -16,6 +23,7 @@
   const targets = "a[href],[data-url],[data-copy-href]";
   // Doubao also sets data-copy-href on ordinary Markdown anchors.
   const badges =
+    (deepseek ? ".ds-markdown-cite," : "") +
     "[data-citation],[data-citation-id],[data-citation-ids],:not(a)[data-copy-href],[data-testid*=citation],[class*=citation],[class*=ref_card]";
   const panelSelector =
     "div.flex.flex-col.gap-2.w-full,[data-testid=search_panel],[data-testid=search_block],[data-testid=search_results]";
@@ -43,19 +51,52 @@
       )
     );
   }
+  function dsRole(el) {
+    if (el.matches(dsAnswer) || el.querySelector(dsAnswer)) return "assistant";
+    for (const key of ["messageAuthorRole", "role", "turn", "author"]) {
+      const role = el.dataset[key];
+      if (role === "assistant" || role === "user") return role;
+    }
+    if (el.querySelector(dsQuestion)) return "user";
+    // Both speakers use the same wrapper. A thinking-only row is already
+    // an assistant, even when the answer has not started rendering yet.
+    if (
+      el.querySelector(
+        body +
+          "," +
+          thought +
+          ",.ds-search-query,.ds-search-result,.ds-loading",
+      ) ||
+      (el.querySelector(".ds-icon") &&
+        (dsControls(el).length || dsControls(el, dsBrowse).length))
+    )
+      return "assistant";
+    // An empty incoming placeholder must not replace the immediately
+    // preceding user echo as the pending question in the recorder.
+    return el.textContent.trim() ? "user" : null;
+  }
   function rows() {
     return all(document, rowSelector)
       .filter(
         (el) =>
           !el.parentElement?.closest(rowSelector) &&
           !el.closest(excluded + ",pre,code," + thought) &&
+          (!deepseek ||
+            (!el.closest(".search-view-card,.ds-search-result") &&
+              (!el.querySelector(".search-view-card__title") ||
+                el.querySelector(body + "," + dsAnswer)))) &&
           visible(el),
       )
       .map((el) => ({
         el,
-        role: el.dataset.testid === "send_message" ? "user" : "assistant",
+        role: deepseek
+          ? dsRole(el)
+          : el.dataset.testid === "send_message"
+            ? "user"
+            : "assistant",
         key: safeId(el.dataset.messageId || el.dataset.msgId),
-      }));
+      }))
+      .filter((row) => row.role);
   }
   function safeURL(raw) {
     if (!raw || raw.length > 8192 || !/^(https?:\/\/|\/)/i.test(raw)) return "";
@@ -114,7 +155,8 @@
     el.closest(rowSelector) === row &&
     !el.closest(excluded + ",pre,code") &&
     visible(el);
-  const fromProcess = (row, el) => owner(row, el) && !el.closest(body);
+  const fromProcess = (row, el) =>
+    owner(row, el) && !el.closest(deepseek ? body + "," + dsAnswer : body);
   const sourceId = (el) =>
     safeId(
       el.dataset.sourceId || el.dataset.referenceId || el.dataset.citationId,
@@ -256,6 +298,234 @@
     }
     return list;
   }
+
+  // A DeepSeek search list can be mounted outside every message. Accept it
+  // only after a trusted click in the owning reply and never reuse a list
+  // which was already visible for a different reply.
+  const dsCards = "a[href]:has(.search-view-card__title),.ds-search-result";
+  const dsQueries =
+    ".ds-search-query,[data-testid=search_query],[data-testid=search-query]";
+  const dsCount =
+    /^(搜索到\s*|已搜索\s*|searched\s+)?(\d{1,4})\s*(?:个网页|个页面|web pages?|results?)$/i;
+  const dsBrowse =
+    /^(?:浏览了?\s*|browsed\s+)(\d{1,4})\s*(?:个网页|个页面|(?:web )?pages?)$/i;
+  function dsControls(row, pattern = dsCount) {
+    return all(row, "span,div,button,[role=button]").filter(
+      (n) =>
+        !n.children.length &&
+        pattern.test(n.textContent.trim()) &&
+        !n.closest(
+          "a,[role=link],:disabled,[aria-disabled=true],.ds-think-content," +
+            dsCards +
+            "," +
+            dsQueries,
+        ) &&
+        fromProcess(row, n),
+    );
+  }
+  let portal;
+  function portalRow() {
+    if (!portal) return null;
+    const { row, trigger, path, key, until } = portal;
+    if (
+      path !== location.pathname ||
+      !row.contains(trigger) ||
+      (row.dataset.messageId || row.dataset.msgId) !== key ||
+      !visible(row) ||
+      !visible(trigger) ||
+      Date.now() > until
+    ) {
+      portal = null;
+      return null;
+    }
+    return row;
+  }
+  function externalCards() {
+    return all(document, dsCards).filter(
+      (n) =>
+        !n.parentElement.closest(dsCards) &&
+        !n.closest(
+          rowSelector + ",nav,form,pre,code,[contenteditable=true],[role=menu]",
+        ) &&
+        visible(n),
+    );
+  }
+  function onAction(event) {
+    if (
+      !deepseek ||
+      event.type !== "click" ||
+      !event.isTrusted ||
+      !(event.target instanceof Element)
+    )
+      return;
+    portal = null;
+    const el = event.target;
+    const row = el.closest(rowSelector);
+    if (!row || dsRole(row) !== "assistant" || !visible(row)) return;
+    const controls = dsControls(row);
+    const trigger = controls.find(
+      (n) =>
+        n === el ||
+        (n.parentElement === el && el !== row) ||
+        n.closest("button,[role=button]")?.contains(el),
+    );
+    if (!trigger || externalCards().length) return;
+    portal = {
+      row,
+      trigger,
+      key: row.dataset.messageId || row.dataset.msgId,
+      path: location.pathname,
+      until: Date.now() + 12000,
+    };
+  }
+  function dsResult(el, expected) {
+    const inner = el.matches(targets)
+      ? [el]
+      : all(el, "a[href]").filter(visible);
+    const node = inner.length === 1 && inner[0];
+    const url = node && visible(node) && href(node);
+    const rank = Number(el.dataset.rank || firstLabel(el, ".ds-markdown-cite"));
+    const title = firstLabel(
+      el,
+      ".search-view-card__title,.ds-search-result-title,[data-testid*=title],h3,h4",
+    );
+    if (
+      !url ||
+      !title ||
+      !Number.isInteger(rank) ||
+      rank < 1 ||
+      rank > (expected ?? 9999)
+    )
+      return null;
+    return {
+      url,
+      title,
+      displayRank: rank,
+      snippet: firstLabel(
+        el,
+        ".search-view-card__snippet,.ds-search-result-snippet,.snippet",
+      ),
+      site: firstLabel(el, ".search-view-card__site,.site"),
+      date: firstLabel(el, "time,[data-testid*=date]"),
+      sourceId: sourceId(el),
+    };
+  }
+  function dsSearch(row, controls, skip) {
+    const counts = controls.map((node) => label(node).match(dsCount));
+    // The per-search counts can overlap. Only the final list declares the
+    // aggregate number of sources, so never sum the individual step labels.
+    const total =
+      counts.find((m) => !m[1]) || (counts.length === 1 ? counts[0] : null);
+    const expected = total ? Number(total[2]) : null;
+    const words = all(row, dsQueries).filter(
+      (n) => fromProcess(row, n) && !n.closest(thought),
+    );
+    const cards = all(row, dsCards).filter(
+      (n) =>
+        fromProcess(row, n) &&
+        !n.parentElement.closest(dsCards) &&
+        !n.closest(thought),
+    );
+    for (const node of [...controls, ...words, ...cards]) skip.add(node);
+    if (portalRow() === row) {
+      const selected = counts[controls.indexOf(portal.trigger)];
+      if (
+        selected &&
+        total &&
+        (selected === total ||
+          (counts.length === 2 && selected[2] === total[2]))
+      )
+        cards.push(...externalCards());
+    }
+    if (!controls.length && !words.length && !cards.length) return;
+    const results = cards.map((el) => dsResult(el, expected)).filter(Boolean);
+    results.sort((a, b) => a.displayRank - b.displayRank);
+    return {
+      kind: "search",
+      title: total?.[0] || "搜索结果",
+      text: counts
+        .filter((m) => m !== total)
+        .map((m) => m[0])
+        .join("\n"),
+      queries: words.map((el) => label(el)).filter(Boolean),
+      results,
+      expectedQueries: null,
+      expectedResults: expected,
+    };
+  }
+  function dsProcess(row, allow, skip, gaps, add) {
+    const parts = new Map();
+    const controls = dsControls(row);
+    const search = dsSearch(row, controls, skip);
+    if (search) parts.set(controls[0] || [...skip][0], [search, "deepseek"]);
+
+    // "浏览 N 个页面" is an unranked list. Only read its own links, never
+    // neighbouring reasoning or the answer. It is not a citation index.
+    const browsing = new Set(
+      dsControls(row, dsBrowse).filter((n) =>
+        n.parentElement.previousElementSibling?.matches(".ds-icon"),
+      ),
+    );
+    panelIds(browsing);
+    for (const node of browsing) {
+      const title = label(node);
+      const expectedResults = Number(title.match(dsBrowse)[1]);
+      const results = [];
+      for (const a of all(node.parentElement, "a[href]")) {
+        if (!fromProcess(row, a) || a.closest(".ds-think-content," + dsCards))
+          continue;
+        const url = href(a),
+          name = label(a);
+        if (url && name)
+          results.push({ url, title: name, observedOrder: results.length + 1 });
+      }
+      parts.set(node, [
+        {
+          kind: "search",
+          title,
+          text: "",
+          queries: [],
+          results,
+          expectedQueries: null,
+          expectedResults,
+        },
+        "browse-" + panelKeys.get(node),
+      ]);
+    }
+
+    if (allow) {
+      // One reasoning panel can contain several Markdown blocks separated
+      // by tool invocations. Keep their identities when a block collapses
+      // and retain the visible order instead of flattening the wrapper.
+      const pieces = new Set(
+        all(row, ".ds-think-content").filter(
+          (node) => !node.parentElement.closest(".ds-think-content"),
+        ),
+      );
+      panelIds(pieces);
+      const heading = firstLabel(row, ".ds-think-header,.ds-thinking-header");
+      let count = 0;
+      for (const node of pieces) {
+        if (!owner(row, node) || node.closest(dsAnswer)) continue;
+        const info = content([node], skip, gaps, true);
+        if (!info.text.trim()) continue;
+        const key = panelKeys.get(node);
+        const title = (key === "1" && heading) || "思考步骤 " + key;
+        parts.set(node, [
+          { kind: "thought", title, ...info },
+          "deepseek-detail-" + key,
+        ]);
+        count++;
+      }
+      if (!count && heading) gaps.add("思考详情未展开，仅记录可见状态");
+    }
+    for (const node of [...parts.keys()].sort((a, b) =>
+      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+    )) {
+      const [value, key] = parts.get(node);
+      add(value, node, key);
+    }
+  }
   function sourceIds(el) {
     const raw =
       el.dataset.citationIds ||
@@ -349,8 +619,19 @@
       const name = node.localName;
       if ((!process && node.matches(thought)) || node.matches(cards))
         return null;
+      if (
+        deepseek &&
+        node.matches(
+          ".ds-icon-button,.ds-message-actions,.ds-action-bar,[role=button]:not(.ds-markdown-cite)",
+        )
+      )
+        return null;
       const badge =
         node.matches(badges) ||
+        (deepseek &&
+          name === "a" &&
+          (/^\d{1,4}$/.test(node.getAttribute("aria-label")) ||
+            node.querySelector(".ds-markdown-cite"))) ||
         (name === "sup" && !!node.querySelector(targets + "," + badges));
       const hasLink = !literal && !inLink && (badge || node.matches(targets));
       if (name === "button" && !hasLink && !process) return null;
@@ -429,13 +710,23 @@
 
   function bind(links, steps) {
     const groups = steps.filter(
-      (s) => s.kind === "search" && s.provenance === "原页",
+      (s) =>
+        s.kind === "search" &&
+        s.provenance === "原页" &&
+        !s.id?.startsWith("search-browse-"),
     );
     const collection = groups.flatMap((g) => g.results);
+    const stream = deepseek
+      ? steps
+          .filter((s) => s.kind === "search" && s.provenance === "同源流")
+          .flatMap((s) => s.results)
+      : [];
     return links.map((link) => {
       if (link.kind !== "citation") return link;
       if (link.url && link.match === "direct") {
         const choices = collection.filter((r) => r.url === link.url);
+        if (!choices.length && deepseek)
+          choices.push(...stream.filter((r) => r.url === link.url));
         return !link.title && choices.length === 1
           ? { ...link, title: choices[0].title }
           : link;
@@ -452,12 +743,29 @@
           }
           matches.push(byId[0]);
         }
-      } else if (groups.length === 1 && /^\[?\d{1,4}\]?$/.test(link.label)) {
+      } else if (
+        (groups.length === 1 || (deepseek && !groups.length)) &&
+        /^\[?\d{1,4}\]?$/.test(link.label)
+      ) {
+        const rank = Number(link.label.replace(/\D/g, ""));
         const byRank = collection.filter(
-          (r) =>
-            r.displayRank === Number(link.label.replace(/\D/g, "")) && r.url,
+          (r) => r.displayRank === rank && r.url,
         );
         if (byRank.length === 1) matches.push(byRank[0]);
+        else if (
+          !byRank.length &&
+          deepseek &&
+          rank > 0 &&
+          rank <= (groups[0]?.expectedResults ?? 9999)
+        ) {
+          // Stream order is not a rank. Two conflicting explicit ranks
+          // leave the marker unbound until its real drawer is displayed.
+          const explicit = stream.filter(
+            (r) => r.explicitStreamRank === rank && r.url,
+          );
+          if (new Set(explicit.map((r) => r.url)).size === 1)
+            matches.push(explicit[0]);
+        }
       }
       const updated = { ...link };
       delete updated.targets;
@@ -494,6 +802,23 @@
       return "failed";
     if (
       row.el.dataset.status === "complete" ||
+      (deepseek &&
+        row.el.querySelector(dsAnswer) &&
+        row.el.nextElementSibling?.matches(".ds-flex") &&
+        all(
+          row.el.nextElementSibling,
+          ":scope > .ds-flex > [role=button].ds-button--iconLabelTertiary",
+        ).some(
+          (button) =>
+            visible(button) &&
+            /^(朗读|Read aloud|本轮消耗额度)$/i.test(
+              button.getAttribute("aria-label"),
+            ),
+        )) ||
+      (deepseek &&
+        shown(
+          ".ds-message-actions,.ds-action-bar,[aria-label=复制],[aria-label=重新生成],[aria-label=Copy i],[aria-label=Regenerate i]",
+        )) ||
       shown("[data-testid=message_action_copy]")
     )
       return "complete";
@@ -502,7 +827,9 @@
 
   function finalize(message) {
     const links = bind(message.links, message.steps);
-    const notes = new Set(message.gaps);
+    const notes = new Set(
+      message.gaps.filter((reason) => !/^\d+ 处引文来源未匹配$/.test(reason)),
+    );
     const unbound = links.filter((l) => l.kind === "citation" && !l.url).length;
     if (unbound) notes.add(unbound + " 处引文来源未匹配");
     let index = 0;
@@ -518,9 +845,11 @@
         );
       if (step.expectedResults != null) {
         const distinct = new Set(
-          step.results
-            .map((r) => r.displayRank)
-            .filter((i) => i > 0 && i <= step.expectedResults),
+          step.id?.startsWith("search-browse-")
+            ? step.results.map((r) => r.url)
+            : step.results
+                .map((r) => r.displayRank)
+                .filter((i) => i > 0 && i <= step.expectedResults),
         );
         if (
           distinct.size !== step.expectedResults ||
@@ -559,7 +888,8 @@
     };
     if (role === "assistant") {
       const panels = new Map();
-      for (const panel of all(el, panelSelector)) {
+      if (deepseek) dsProcess(el, allow, skip, gaps, add);
+      for (const panel of deepseek ? [] : all(el, panelSelector)) {
         if (!fromProcess(el, panel)) continue;
         const value = panelHeader(panel, el);
         if (value) {
@@ -569,7 +899,9 @@
       }
       panelIds(panels);
       let box = 0;
-      for (const node of all(el, panelSelector + "," + thought)) {
+      for (const node of deepseek
+        ? []
+        : all(el, panelSelector + "," + thought)) {
         if (panels.has(node)) {
           add(readPanel(node, el, panels), node, panelKeys.get(node));
           continue;
@@ -659,9 +991,19 @@
           ![...skip].some((p) => p.contains(n)),
       );
     }
-    let nodes = blocks(body);
-    if (!nodes.length) nodes = blocks("[class*=message-content]");
-    const bodyData = content(nodes.length ? nodes : [el], skip, gaps);
+    // The process and the final answer may both contain Markdown. Prefer
+    // the speaker-specific root and only fall back on older markup.
+    let nodes = deepseek
+      ? el.matches(dsAnswer)
+        ? [el]
+        : blocks(role === "assistant" ? dsAnswer : dsQuestion)
+      : [];
+    if (!nodes.length) nodes = blocks(body);
+    if (!nodes.length && !deepseek) nodes = blocks("[class*=message-content]");
+    // A DeepSeek reasoning-only assistant has no answer yet. Do not use the
+    // whole message as its body or controls and process notes could leak in.
+    if (!nodes.length && (!deepseek || role === "user")) nodes = [el];
+    const bodyData = content(nodes, skip, gaps);
     const state = status(row);
     if (!bodyData.text.trim() && state !== "generating")
       gaps.add("未识别可见正文");
@@ -712,6 +1054,8 @@
     return {
       ...prev,
       ...now,
+      // Collapsing DeepSeek's process leaves only the aggregate footer.
+      ...(deepseek && !now.text && prev.text && { text: prev.text }),
       results,
       queries,
       expectedQueries: now.expectedQueries ?? prev.expectedQueries,
@@ -811,5 +1155,13 @@
     );
     return finalize(message);
   }
-  window.organicEvidence = Object.freeze({ rows, read, merge });
+  window.organicEvidence = Object.freeze({
+    rows,
+    read,
+    merge,
+    finalize,
+    rowSelector,
+    onAction,
+    portalRow,
+  });
 })();

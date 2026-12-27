@@ -84,23 +84,26 @@
       <div id="organic" hidden>
         <div class="block" id="organicControl">
           <div class="row">
-            <h2>豆包网页随聊</h2>
+            <h2 id="organicHeading">网页随聊</h2>
             <span id="organicState" role="status">正在连接</span>
           </div>
-          <label class="organicToggle">
-            自动记录新消息
-            <input type="checkbox" role="switch" id="organicStart" aria-describedby="organicAdvice" disabled />
-          </label>
-          <p id="organicAdvice">开启一次，所有豆包网页都生效，关闭侧栏也能记录。只存本机，不记录草稿，不自动补录历史。</p>
-          <label class="organicOption">
-            <input type="checkbox" id="organicThought" disabled />
-            保存页面展示的思考
-          </label>
+          <div id="organicPreferences" role="group" aria-labelledby="organicHeading" hidden>
+            <label class="organicToggle">
+              自动记录新消息
+              <input type="checkbox" role="switch" id="organicStart" aria-describedby="organicAdvice" disabled />
+            </label>
+            <p id="organicAdvice"></p>
+            <label class="organicOption">
+              <input type="checkbox" id="organicThought" disabled />
+              保存页面展示的思考
+            </label>
+          </div>
           <p id="organicScope" role="status"></p>
           <div class="controls">
             <button id="organicRetry" hidden>重新连接</button>
             <button id="organicReload" hidden>重新加载扩展</button>
             <a id="organicOpen" class="quiet" href="https://www.doubao.com/chat/" target="_blank" rel="noopener noreferrer" hidden>打开豆包 ↗</a>
+            <a id="organicOpenDeepSeek" class="quiet" href="https://chat.deepseek.com/" target="_blank" rel="noopener noreferrer" hidden>打开 DeepSeek ↗</a>
             <button id="organicSave" hidden disabled>保存已加载对话</button>
             <button id="organicCheck" hidden>重新核对此轮</button>
           </div>
@@ -353,6 +356,7 @@
     <script src="details.js"></script>
     <script src="evidence-url.js"></script>
     <script src="sidepanel.js"></script>
+    <script src="organic-sites.js"></script>
     <script src="organic-reader.js"></script>
     <script src="organic-panel.js"></script>
   </body>

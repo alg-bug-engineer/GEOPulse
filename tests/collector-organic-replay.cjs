@@ -139,7 +139,80 @@ const record = {
   messages: [question, previous, current],
 };
 
-async function download(page, name) {
+// Reuse the same tab ID to model navigation in the time between Chrome
+// committing a new document and delivering onUpdated to the side panel.
+async function checkSiteSwitch(page) {
+  await page.evaluate(() => {
+    const target = { id: 102, url: "https://www.doubao.com/chat/123" };
+    const settings = {
+      doubao: { enabled: true, thought: true },
+      deepseek: { enabled: false, thought: false },
+    };
+    const changes = [];
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.tabs.query = async () => [{ ...target }];
+    chrome.tabs.sendMessage = async () => {
+      const site = organicSites.fromURL(target.url);
+      return site
+        ? {
+            ok: true,
+            rows: 2,
+            site: site.id,
+            path: new URL(target.url).pathname,
+          }
+        : { ok: false, code: "other" };
+    };
+    chrome.runtime.sendMessage = async (m) => {
+      if (m.type === "organic.status")
+        return {
+          ok: true,
+          site: m.site,
+          preferences: settings[m.site] || settings.doubao,
+        };
+      if (m.type === "organic.configure") {
+        changes.push(m.site);
+        settings[m.site] = { enabled: m.enabled, thought: m.thought };
+        return { ok: true, preferences: settings[m.site] };
+      }
+      return send(m);
+    };
+    window.switchTest = { target, changes, settings };
+    document.getElementById("goOrganic").click();
+  });
+  const wait = (name, state) =>
+    page.waitForFunction(
+      ([name, state]) =>
+        document.querySelector("#organicHeading").textContent.includes(name) &&
+        document.querySelector("#organicState").textContent === state,
+      [name, state],
+    );
+  await wait("豆包", "等待发送");
+  assert.ok(await page.isChecked("#organicThought"));
+  await page.evaluate(() => {
+    window.switchTest.target.url = "https://chat.deepseek.com/a/chat/s/test-1";
+    document.getElementById("organicStart").click();
+  });
+  await wait("DeepSeek", "已连接");
+  assert.deepEqual(await page.evaluate(() => window.switchTest.changes), []);
+  assert.equal(await page.isChecked("#organicStart"), false);
+  assert.equal(await page.isChecked("#organicThought"), false);
+  await page.click("#organicStart");
+  await wait("DeepSeek", "等待发送");
+  const { changes, settings } = await page.evaluate(() => window.switchTest);
+  assert.deepEqual(changes, ["deepseek"]);
+  assert.deepEqual(settings.deepseek, { enabled: true, thought: false });
+  assert.deepEqual(settings.doubao, { enabled: true, thought: true });
+  await page.evaluate(() => {
+    window.switchTest.target.url = "https://chat.deepseek.com.example.org/";
+    document.getElementById("goOrganic").click();
+  });
+  await wait("网页随聊", "未打开对话页");
+  assert.equal(await page.isVisible("#organicPreferences"), false);
+  assert.ok(await page.isVisible("#organicOpen"));
+  assert.ok(await page.isVisible("#organicOpenDeepSeek"));
+}
+
+async function download(page, name, site = "doubao") {
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     page
@@ -147,6 +220,8 @@ async function download(page, name) {
       .getByRole("button", { name, exact: true })
       .click(),
   ]);
+  const ext = { Excel: "xlsx", Markdown: "md", JSON: "json" }[name];
+  assert.equal(file.suggestedFilename(), site + "-" + at + "." + ext);
   const filepath = await file.path();
   if (name === "Excel") {
     execFileSync("python3", [
@@ -157,15 +232,25 @@ from zipfile import ZipFile
 from xml.etree import ElementTree as ET
 with ZipFile(argv[1]) as archive:
     xml = [archive.read('xl/worksheets/sheet%d.xml'%i).decode() for i in range(1,5)]
+    platform, url = ('DeepSeek', 'https://chat.deepseek.com/a/chat/s/test-1') if argv[2] == 'deepseek' else ('豆包', 'https://www.doubao.com/chat/123')
     for data in xml:
+        assert '平台' in data and platform in data
         assert 'CANARY' not in data and 'thought.example' not in data
-        assert ET.fromstring(data).find('.//{*}f') is None
+        sheet = ET.fromstring(data)
+        assert sheet.find('.//{*}f') is None
+        rows = sheet.findall('.//{*}row')
+        assert ''.join(rows[0][-2].itertext()) == "平台"
+        for row in rows[1:]:
+            assert ''.join(row[-2].itertext()) == platform
+            assert '/' in ''.join(row[-1].itertext())
+    assert url in xml[0]
     assert '第一稿中断' not in xml[0] and '2/' in xml[0]
     assert '普通链接' in xml[1] and '引用' in xml[1]
     assert xml[2].count('A 价格') == 2 and '同源流' in xml[2]
     assert '资料 2/3' in xml[3]
 `,
       filepath,
+      site,
     ]);
     return;
   }
@@ -200,12 +285,31 @@ with ZipFile(argv[1]) as archive:
     page.setDefaultTimeout(7000);
     await ctx.addInitScript((data) => {
       if (location.protocol !== "chrome-extension:") return;
+      const ds = {
+        ...structuredClone(data),
+        site: "deepseek",
+        id: "ds",
+        title: "DeepSeek 问答",
+        path: "/a/chat/s/test-1",
+      };
       let exists = true;
       const send = chrome.runtime.sendMessage.bind(chrome.runtime);
       chrome.runtime.sendMessage = async (m) => {
         if (m.type === "organic.list") {
+          if (
+            m.site === "deepseek" &&
+            (!m.query || ds.title.includes(m.query))
+          ) {
+            const { messages, ...info } = ds;
+            return {
+              ok: true,
+              items: [{ ...info, count: messages.length }],
+              total: 1,
+            };
+          }
           const found =
             exists &&
+            (!m.site || m.site === "doubao") &&
             (!m.query || data.title.includes(m.query)) &&
             (!m.from || m.from <= data.savedAt);
           const { messages, ...info } = data;
@@ -244,6 +348,15 @@ with ZipFile(argv[1]) as archive:
           }
           return { ok: true, record: { ...data, id: m.id, messages } };
         }
+        if (m.type === "organic.get" && m.id === "ds")
+          return { ok: true, record: ds };
+        if (m.type === "organic.get" && m.id === "cross-site")
+          return { ok: true, record: { ...ds, path: "/chat/123" } };
+        if (m.type === "organic.get" && m.id === "invalid")
+          return {
+            ok: true,
+            record: { ...ds, path: "//example.org/a/chat/s/test-1" },
+          };
         if (m.type === "organic.get") return { ok: true, record: data };
         if (m.type === "organic.eraseThought") {
           data.thought = false;
@@ -268,12 +381,34 @@ with ZipFile(argv[1]) as archive:
     await panel.getByText(/没有匹配的记录/).waitFor();
     await panel.getByLabel("从", { exact: true }).fill("");
     await panel.locator(".org-entry").waitFor();
+    assert.match(await panel.locator(".org-entry small").innerText(), /豆包/);
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    );
+    const siteFilter = panel.getByLabel("按随聊站点筛选");
+    await siteFilter.selectOption("deepseek");
+    await panel
+      .locator(".org-entry small")
+      .filter({ hasText: /DeepSeek/ })
+      .waitFor();
+    await siteFilter.selectOption("doubao");
+    await panel
+      .locator(".org-entry small")
+      .filter({ hasText: /豆包/ })
+      .waitFor();
     const query = panel.getByRole("searchbox");
     await query.fill("不存在");
     await panel.getByText(/没有匹配的记录/).waitFor();
     await query.fill("比较");
     await panel.locator(".org-entry").click();
     await panel.getByText("资料缺失 1 篇").waitFor();
+    assert.equal(
+      await panel.getByText("在豆包打开原对话 ↗").getAttribute("href"),
+      "https://www.doubao.com/chat/123",
+    );
     assert.equal(await panel.locator("script,img,iframe").count(), 0);
     assert.equal(await panel.locator("a[href^=javascript]").count(), 0);
     assert.equal(
@@ -310,6 +445,8 @@ with ZipFile(argv[1]) as archive:
     assert.doesNotMatch(json, /CANARY|thought.example|javascript:|第一稿中断/);
     const out = JSON.parse(json);
     assert.equal(out.schemaVersion, 1);
+    assert.equal(out.platform, "豆包");
+    assert.equal(out.site, "doubao");
     assert.equal(out.messages.length, 2);
     assert.equal(out.messages[1].links[0].position, 3);
     assert.equal(out.messages[1].links[2].kind, "link");
@@ -358,6 +495,40 @@ with ZipFile(argv[1]) as archive:
     assert.doesNotMatch(await panel.textContent(), /CANARY|thought.example/);
     await click("删除整段随聊");
     await panel.getByText(/没有匹配的记录/).waitFor();
+    // The shared library and exports must follow the saved record, even
+    // with the original website closed and only the local reader open.
+    await query.fill("DeepSeek");
+    await siteFilter.selectOption("deepseek");
+    await panel
+      .locator(".org-entry small")
+      .filter({ hasText: /DeepSeek/ })
+      .waitFor();
+    await panel.locator(".org-entry").click();
+    const origin = "https://chat.deepseek.com/a/chat/s/test-1";
+    const original = panel.getByRole("link", { name: /打开原对话/ });
+    assert.equal(await original.getAttribute("href"), origin);
+    assert.match(await original.innerText(), /DeepSeek/);
+    assert.match(await panel.innerText(), /DeepSeek · 已完成/);
+    await click("过程视图");
+    assert.match(await panel.innerText(), /THOUGHT_CANARY/);
+    await panel.locator(".org-export summary").click();
+    const ds = JSON.parse(await download(page, "JSON", "deepseek"));
+    assert.equal(ds.site, "deepseek");
+    assert.equal(ds.platform, "DeepSeek");
+    assert.equal(ds.path, "/a/chat/s/test-1");
+    assert.doesNotMatch(
+      JSON.stringify(ds),
+      /CANARY|thought.example|javascript:/,
+    );
+    const dsMd = await download(page, "Markdown", "deepseek");
+    assert.match(dsMd, /^# DeepSeek随聊/);
+    assert.ok(dsMd.includes(origin));
+    assert.doesNotMatch(dsMd, /CANARY|thought.example|javascript:|doubao/);
+    await download(page, "Excel", "deepseek");
+    for (const id of ["cross-site", "invalid"]) {
+      await page.evaluate((id) => window.organicReader.open(id), id);
+      assert.equal(await original.count(), 0);
+    }
     await page.evaluate(() => window.organicReader.open("long"));
     assert.equal(await panel.locator(".org-step").count(), 100);
     assert.equal(await panel.locator(".evidence").count(), 0);
@@ -370,10 +541,11 @@ with ZipFile(argv[1]) as archive:
       () =>
         document.querySelectorAll(".organic-reader .evidence").length === 1000,
     );
+    await checkSiteSwitch(page);
     assert.equal(requests, 0);
     assert.deepEqual(errors, []);
     console.log(
-      "Passed organic version replay, source jumps, disclosure, private exports, layout and deletion.",
+      "Passed site-specific controls, Doubao/DeepSeek replay, source jumps, disclosure, private exports, layout and deletion.",
     );
   } finally {
     await ctx.close();

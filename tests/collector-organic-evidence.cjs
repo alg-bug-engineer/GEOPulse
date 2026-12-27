@@ -501,6 +501,7 @@ const copy = '<button data-testid="message_action_copy">复制</button>';
     console.log(
       "Passed organic Doubao row parsing, visible thought isolation, search recovery, repeated and ambiguous citations, structured text and source safety.",
     );
+    await deepSeek(browser);
   } finally {
     await browser.close();
   }
@@ -508,3 +509,317 @@ const copy = '<button data-testid="message_action_copy">复制</button>';
   console.error(error);
   process.exitCode = 1;
 });
+
+async function deepSeek(browser) {
+  const page = await browser.newPage({ offline: true });
+  await page.route("**/*", (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: "<main></main><section id=drawer></section>",
+    }),
+  );
+  await page.goto("https://chat.deepseek.com/a/chat/s/offline");
+  for (const name of ["evidence-url.js", "organic-evidence.js"])
+    await page.addScriptTag({
+      path: path.resolve(__dirname, "../extension", name),
+    });
+  await page.evaluate(() => {
+    window.clicks = 0;
+    document.addEventListener(
+      "click",
+      (event) => {
+        clicks++;
+        organicEvidence.onAction(event);
+      },
+      true,
+    );
+  });
+  const mount = (html, selector = "main") =>
+    page.evaluate(
+      ([selector, html]) => {
+        document.querySelector(selector).innerHTML = html;
+      },
+      [selector, html],
+    );
+  const read = (i, thought = false) =>
+    page.evaluate(
+      ([i, thought]) => {
+        const before = document.body.innerHTML;
+        const row = organicEvidence.rows()[i];
+        const value = organicEvidence.read(row, { thought });
+        if (before !== document.body.innerHTML)
+          throw Error("DeepSeek reader changed the page");
+        return value;
+      },
+      [i, thought],
+    );
+  const merge = (prev, next) =>
+    page.evaluate(([a, b]) => organicEvidence.merge(a, b), [prev, next]);
+  const drawer = (s) => mount(s, "#drawer");
+  const card = (n, title) =>
+    '<a href="https://source.invalid/' +
+    n +
+    '?token=PRIVATE#section-1"><span class=ds-markdown-cite>' +
+    n +
+    "</span><div class=search-view-card__title>" +
+    title +
+    "</div><div class=search-view-card__snippet>摘要" +
+    n +
+    "</div></a>";
+  await mount(`
+    <aside><div class=ds-message>PRIVATE</div></aside>
+    <div class=ds-message data-message-id=q1>旧问题</div>
+    <div class=ds-message><div class=ds-markdown>旧回答</div><span id=other>2 个网页</span></div>
+    <div class=ds-message data-message-id=q2>真正提问<button>PRIVATE</button></div>
+    <article class=ds-message data-message-id=a2>
+      <div class=ds-think-header>已深度思考</div>
+      <div class=ds-think-content><div class=ds-markdown>思考步骤<a href="https://thought.invalid/">注解</a><em aria-hidden=true>PRIVATE</em></div></div>
+      <span>搜索到 2 个网页</span>
+      <span class=ds-search-query>搜索词</span>
+      <div class=ds-assistant-message-main-content><div class=ds-markdown>
+        <p>第一处<a aria-label="1" href="https://source.invalid/1#section-1">1</a>第二处<span class=ds-markdown-cite>2</span></p>
+        <p>重复<span class=ds-markdown-cite>2</span>普通链接<a href="https://plain.invalid/">资料</a></p>
+        <table><tr><td>表格</td><td>123</td></tr></table>
+        <code>2 个网页</code><span id=fake>999 个网页</span>
+      </div></div>
+      <span id=bottom>2 个网页</span><button aria-label="复制">复制</button>
+    </article>
+    <textarea id=chat-input>PRIVATE</textarea>
+  `);
+  assert.deepEqual(
+    await page.evaluate(() =>
+      organicEvidence.rows().map((r) => [r.role, r.key]),
+    ),
+    [
+      ["user", "q1"],
+      ["assistant", ""],
+      ["user", "q2"],
+      ["assistant", "a2"],
+    ],
+  );
+  assert.equal((await read(2)).text, "真正提问");
+  const off = await read(3);
+  assert.equal(off.status, "complete");
+  assert.doesNotMatch(
+    JSON.stringify(off),
+    /PRIVATE|已深度思考|思考步骤|注解|thought.invalid|旧回答/,
+  );
+  assert.doesNotMatch(off.text, /复制|搜索词|搜索到/);
+  assert.match(off.text, /表格\t123/);
+  assert.deepEqual(off.steps[0].queries, ["搜索词"]);
+  assert.equal(off.steps[0].expectedResults, 2);
+  assert.match(off.gaps.join(), /0\/2/);
+  assert.deepEqual(
+    off.links.map((l) => l.kind),
+    ["citation", "citation", "citation", "link"],
+  );
+  assert.notEqual(off.links[1].position, off.links[2].position);
+  assert.equal(await page.evaluate(() => clicks), 0);
+  const on = await read(3, true);
+  const thought = on.steps.find((s) => s.text.includes("思考步骤"));
+  assert.equal(thought.links[0].url, "https://thought.invalid/");
+  assert.doesNotMatch(JSON.stringify(on), /PRIVATE/);
+  await page.evaluate(
+    () => (document.querySelector(".ds-think-content").hidden = true),
+  );
+  const collapsed = await merge(on, await read(3, true));
+  assert.deepEqual(collapsed.steps, on.steps);
+
+  await page.click("#fake");
+  assert.equal(await page.evaluate(() => !!organicEvidence.portalRow()), false);
+  await drawer(card(1, "PRIVATE"));
+  await page.click("#bottom");
+  assert.equal((await read(3)).steps[0].results.length, 0);
+  await drawer("");
+  await page.click("#bottom");
+  assert.equal(
+    await page.evaluate(() => organicEvidence.portalRow()?.dataset.messageId),
+    "a2",
+  );
+  await drawer(
+    card(2, "乙") +
+      card(99, "PRIVATE") +
+      "<span hidden>" +
+      card(1, "PRIVATE") +
+      "</span>",
+  );
+  const partial = await read(3);
+  assert.equal((await read(1)).steps[0].results.length, 0);
+  assert.match(partial.gaps.join(), /1\/2/);
+  assert.doesNotMatch(JSON.stringify(partial), /PRIVATE/);
+  await drawer(card(1, "甲") + card(2, "乙"));
+  const complete = await merge(partial, await read(3));
+  assert.deepEqual(
+    complete.steps[0].results.map((r) => [r.displayRank, r.title, r.snippet]),
+    [
+      [1, "甲", "摘要1"],
+      [2, "乙", "摘要2"],
+    ],
+  );
+  assert.doesNotMatch(complete.gaps.join(), /未匹配|展开核对/);
+  assert.equal(complete.links[0].title, "甲");
+  assert.equal(complete.links[1].url, "https://source.invalid/2#section-1");
+  await page.click("#other");
+  assert.equal((await read(1)).steps[0].results.length, 0);
+  assert.deepEqual(
+    (await merge(complete, await read(3))).links,
+    complete.links,
+  );
+
+  const stream = async (results) =>
+    page.evaluate(
+      ([row, results]) =>
+        organicEvidence.finalize({
+          ...row,
+          steps: [
+            ...row.steps,
+            { kind: "search", provenance: "同源流", results },
+          ],
+        }),
+      [off, results],
+    );
+  const source = {
+    url: "https://stream.invalid/",
+    title: "条目",
+    explicitStreamRank: 2,
+  };
+  assert.equal(
+    (await stream([{ ...source, explicitStreamRank: null, observedOrder: 2 }]))
+      .links[1].url,
+    "",
+  );
+  assert.equal((await stream([source])).links[1].url, source.url);
+  assert.doesNotMatch((await stream([source])).gaps.join(), /未匹配/);
+  assert.equal(
+    (await stream([source, { ...source, url: "https://conflict.invalid/" }]))
+      .links[1].url,
+    "",
+  );
+  await mount(
+    "<div class=ds-message><div class=ds-think-content><div class=ds-markdown>PRIVATE</div></div></div>",
+  );
+  const onlyThought = await read(0);
+  assert.equal(onlyThought.role, "assistant");
+  assert.equal(onlyThought.text, "");
+  assert.equal(onlyThought.status, "generating");
+  await mount(
+    "<div class=ds-message><div class=ds-icon></div><div>搜索到 17 个网页</div></div>",
+  );
+  assert.equal((await read(0)).role, "assistant");
+  await mount("<div class=ds-assistant-message-main-content>独立正文</div>");
+  assert.equal((await read(0)).text, "独立正文");
+  await mount(
+    '<div class=ds-message>问题</div><div class=ds-message style="min-height:24px"></div>',
+  );
+  assert.deepEqual(
+    await page.evaluate(() => organicEvidence.rows().map((row) => row.role)),
+    ["user"],
+  );
+  await drawer("");
+  await mount(
+    "<div class=ds-message><span id=top>搜索到 21 个网页</span><span>搜索到 13 个网页</span>" +
+      "<div class=ds-markdown>回答<span class=ds-markdown-cite>1</span></div>" +
+      "<span id=bottom>30 个网页</span></div>",
+  );
+  await page.click("#top");
+  await drawer(card(1, "PRIVATE"));
+  const combined = await read(0);
+  assert.equal(combined.steps[0].expectedResults, 30);
+  assert.equal(combined.steps[0].text, "搜索到 21 个网页\n搜索到 13 个网页");
+  assert.deepEqual(combined.steps[0].results, []);
+  assert.equal(combined.links[0].url, "");
+  await drawer("");
+  await page.click("#bottom");
+  await page.evaluate(() => history.pushState({}, "", "/a/chat/s/other"));
+  await drawer(card(1, "PRIVATE"));
+  assert.equal(await page.evaluate(() => !!organicEvidence.portalRow()), false);
+  assert.deepEqual((await read(0)).steps[0].results, []);
+  await drawer("");
+  // Desktop DeepSeek mounts several reasoning blocks and tool calls before
+  // the answer, with the answer actions in a sibling of the message.
+  await mount(`
+    <div class=ds-message><div><div class=ds-collapsible-text><div>测试提问</div></div><span>PRIVATE</span></div></div>
+    <div class=ds-message>
+      <div class=ds-think-block>
+        <div class=ds-think-content><div class=ds-markdown><p>思考甲</p><p>甲的第二段</p></div></div>
+        <div>搜索到 17 个网页</div>
+        <div class="ds-think-content ds-markdown">思考乙<a href="https://thought.invalid/2">乙注解</a></div>
+        <div><div class=ds-icon></div><div>
+          <div>浏览 4 个页面</div>
+          ${[1, 2, 3, 4].map((n) => '<div><a href="https://source.invalid/' + n + '?token=PRIVATE' + (n === 1 ? '#introduction#1' : '') + '">标题' + n + "</a><div class=ds-icon></div></div>").join("")}
+          <a hidden href="https://private.invalid/">PRIVATE</a>
+        </div></div>
+        <div class=ds-think-content><p>思考丙</p><div hidden>PRIVATE</div></div>
+      </div>
+      <div class="ds-markdown ds-assistant-message-main-content">
+        <p class=ds-markdown-paragraph><span>正文</span><span data-citation-group=1><a aria-label="3" href="https://www.cstm.org.cn/gy/bggk/index.html#1"><span class="ds-markdown-cite ds-markdown-cite-number"><span style="opacity:0">-</span><span style="position:absolute">3</span></span></a></span><a href="https://www.cstm.org.cn/">官网</a></p>
+      </div>
+      <div id=footer>17 个网页</div>
+    </div>
+    <div class=ds-flex><div class=ds-flex><div role=button class="ds-button ds-button--iconLabelTertiary" aria-label="朗读">朗读</div></div></div>
+  `);
+  const realQuestion = await read(0);
+  assert.equal(realQuestion.role, "user");
+  assert.equal(realQuestion.text, "测试提问");
+  const redacted = await read(1);
+  assert.equal(redacted.text, "正文3官网");
+  assert.equal(redacted.status, "complete");
+  assert.doesNotMatch(
+    JSON.stringify(redacted),
+    /PRIVATE|思考[甲乙丙]|甲的第二段|乙注解|thought.invalid/,
+  );
+  assert.deepEqual(
+    redacted.links.map(({ kind, label, url }) => [kind, label, url]),
+    [
+      ["citation", "3", "https://www.cstm.org.cn/gy/bggk/index.html#1"],
+      ["link", "官网", "https://www.cstm.org.cn/"],
+    ],
+  );
+  const detailed = await read(1, true);
+  assert.deepEqual(
+    detailed.steps.map((s) => (s.kind === "thought" ? s.text : s.title)),
+    [
+      "思考甲\n甲的第二段",
+      "17 个网页",
+      "思考乙乙注解",
+      "浏览 4 个页面",
+      "思考丙",
+    ],
+  );
+  assert.equal(detailed.steps[1].text, "搜索到 17 个网页");
+  assert.equal(detailed.steps[2].links[0].url, "https://thought.invalid/2");
+  assert.deepEqual(
+    detailed.steps[3].results.map((r) => [r.title, r.url, r.displayRank]),
+    [1, 2, 3, 4].map((n) => [
+      "标题" + n,
+      "https://source.invalid/" + n + (n === 1 ? "#introduction#1" : ""),
+      undefined,
+    ]),
+  );
+  assert.doesNotMatch(JSON.stringify(detailed), /PRIVATE|private.invalid|0\/4/);
+  await page.evaluate(() =>
+    document.querySelector(".ds-think-content").remove(),
+  );
+  assert.deepEqual(
+    (await merge(detailed, await read(1, true))).steps,
+    detailed.steps,
+  );
+  await page.click("#footer");
+  await drawer(
+    '<a href="https://www.cstm.org.cn/gy/bggk/index.html#1"><div><div><span class=ds-markdown-cite>3</span><div class=search-view-card__title>示例标题</div><div class=search-view-card__snippet>摘要</div></div></div></a>',
+  );
+  const enriched = await read(1);
+  assert.equal(enriched.links[0].title, "示例标题");
+  assert.equal(enriched.steps[0].results[0].displayRank, 3);
+  await page.evaluate(
+    () => (document.querySelector(".ds-think-block").hidden = true),
+  );
+  const retained = await merge(detailed, await read(1, true));
+  assert.equal(retained.steps[1].text, "搜索到 17 个网页");
+  assert.equal(retained.steps[3].results.length, 4);
+  assert.equal(retained.steps[4].text, "思考丙");
+  await page.close();
+  console.log(
+    "Passed organic DeepSeek row, visible thinking, portal isolation, citations and stream rank checks.",
+  );
+}

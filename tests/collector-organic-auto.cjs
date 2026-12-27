@@ -267,7 +267,7 @@ async function readArchive(worker) {
     await expectState(initial, "已连接");
     const elsewhere = await ctx.newPage();
     await elsewhere.bringToFront();
-    await expectState(initial, "未打开豆包");
+    await expectState(initial, "未打开对话页");
     await elsewhere.close();
     await chat.bringToFront();
     await expectState(initial, "已连接");

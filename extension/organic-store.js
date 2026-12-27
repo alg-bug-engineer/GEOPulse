@@ -1,25 +1,31 @@
 // The worker alone grants write access. Page events and UI messages use
 // disjoint routes, and data never joins capture:* or the batch journal.
 const organicStore = (() => {
-  const ORIGIN = "https://www.doubao.com";
   const SESSION = "organic.tabs";
-  const PREFERENCES = "organic.preferences";
   const RESUMES = "organic.resume";
-  const route = /^\/chat(?:\/(?:local_[\w-]{1,160}|\d{1,100}))?\/?$/;
-  const permanent = /^\/chat\/\d+$/;
-  const pathOf = (s) =>
-    typeof s === "string" && route.test(s) ? s.replace(/\/$/, "") : "";
+  const sites = [organicSites.doubao, organicSites.deepseek];
   const panel = chrome.runtime.getURL("sidepanel.html");
   const same = (g, m) => g && g.id === m.id && g.epoch === m.epoch;
   const ensure = (condition, reason = "随聊记录已停止或页面已变更", code) => {
     if (!condition) throw Object.assign(Error(reason), { code });
   };
+  // Untagged records, resume entries and 5.10 preferences are Doubao only.
+  function siteOf({ site = "doubao" }) {
+    const match = sites.find((s) => s.id === site);
+    ensure(match, "不支持该随聊站点");
+    return match;
+  }
+  const preferenceKey = (site) =>
+    site.id === "doubao"
+      ? "organic.preferences"
+      : "organic.preferences." + site.id;
   const grants = async () =>
     (await chrome.storage.session.get(SESSION))[SESSION] || {};
   const resumptions = async () =>
     (await chrome.storage.session.get(RESUMES))[RESUMES] || {};
-  async function readPreferences() {
-    const p = (await chrome.storage.local.get(PREFERENCES))[PREFERENCES];
+  async function readPreferences(site) {
+    const key = preferenceKey(site);
+    const p = (await chrome.storage.local.get(key))[key];
     return { enabled: p?.enabled === true, thought: p?.thought === true };
   }
   function patrol(tabId, queue) {
@@ -62,6 +68,7 @@ const organicStore = (() => {
       g;
     return {
       id,
+      site: siteOf(g).id,
       status,
       path,
       mode,
@@ -98,32 +105,38 @@ const organicStore = (() => {
           );
         }),
       ]);
-      ensure(result?.ok, result?.error || "请先打开豆包网页版的普通对话");
+      ensure(result?.ok, result?.error || "请先打开豆包或 DeepSeek 网页对话");
       return result;
     } finally {
       clearTimeout(timer);
     }
   }
-  function checkConflict(all, tabId, path) {
-    if (permanent.test(path))
+  function checkConflict(all, tabId, site, path) {
+    if (site.permanent.test(path))
       ensure(
         !Object.values(all).some(
-          (g) => g.tabId !== tabId && g.status !== "ended" && g.path === path,
+          (g) =>
+            g.tabId !== tabId &&
+            g.status !== "ended" &&
+            siteOf(g) === site &&
+            g.path === path,
         ),
         "另一标签页正在记录这段对话，请在原标签页继续或关闭原标签页",
         "conflict",
       );
   }
-  function validateSender(sender) {
-    const page = new URL(sender.url);
+  function validateSender(sender, m) {
+    const site = organicSites.fromURL(sender.url);
     ensure(
       sender.id === chrome.runtime.id &&
         sender.frameId === 0 &&
         sender.tab &&
         sender.documentId &&
-        page.origin === ORIGIN &&
+        site &&
+        (m.site === undefined || m.site === site.id) &&
         (!sender.documentLifecycle || sender.documentLifecycle === "active"),
     );
+    return site;
   }
 
   // Keep summary rows small for pagination. Updating one answer writes only
@@ -209,6 +222,7 @@ const organicStore = (() => {
     return parts.join("\n").toLowerCase();
   }
   async function list(m) {
+    const selected = m.site ? siteOf(m) : null;
     const query = String(m.query || "")
       .trim()
       .toLowerCase()
@@ -235,6 +249,8 @@ const organicStore = (() => {
             try {
               const row = cursor.result;
               if (!row) return resolve({ items, total });
+              const site = siteOf(row.value);
+              if (selected && selected !== site) return row.continue();
               const { id, title, path, mode, thought, savedAt, count } =
                 row.value;
               if (
@@ -247,6 +263,7 @@ const organicStore = (() => {
                 if (total >= offset && items.length < limit)
                   items.push({
                     id,
+                    site: site.id,
                     title,
                     path,
                     mode,
@@ -282,7 +299,7 @@ const organicStore = (() => {
       if (!active && !info.endedAt)
         info.gaps.push("记录未正常结束，尾段可能缺失");
       const { epoch, seq, ...data } = info;
-      return { ...data, messages: rows };
+      return { ...data, site: siteOf(info).id, messages: rows };
     });
     return { record };
   }
@@ -409,6 +426,7 @@ const organicStore = (() => {
         ensure(!g.savedAt && rows.length, "本段没有可保存的消息");
         info = {
           id: g.id,
+          site: siteOf(g).id,
           mode: g.mode,
           automatic: !!g.automatic,
           thought: g.thought,
@@ -423,6 +441,7 @@ const organicStore = (() => {
           nextIndex: 0,
         };
       }
+      ensure(siteOf(info) === siteOf(g));
       if (info.epoch !== g.epoch) {
         ensure(info.epoch < g.epoch);
         info.epoch = g.epoch;
@@ -504,11 +523,15 @@ const organicStore = (() => {
         remember &&
         g.automatic &&
         g.savedAt &&
-        permanent.test(g.path) &&
+        siteOf(g).permanent.test(g.path) &&
         status === "ended"
       ) {
         const index = await resumptions();
-        (index[g.tabId] ??= {})[g.path] = { id: g.id, epoch: g.epoch };
+        (index[g.tabId] ??= {})[g.path] = {
+          id: g.id,
+          site: siteOf(g).id,
+          epoch: g.epoch,
+        };
         await chrome.storage.session.set({ [RESUMES]: index });
       }
     } finally {
@@ -517,14 +540,17 @@ const organicStore = (() => {
     return { state: publicState(closed) };
   }
   async function write(m, sender) {
-    validateSender(sender);
+    const site = validateSender(sender, m);
     const { [SESSION]: all = {}, queue } = await chrome.storage.session.get([
       SESSION,
       "queue",
     ]);
     const g = all[sender.tab.id];
     ensure(
-      same(g, m) && g.status === "active" && g.documentId === sender.documentId,
+      same(g, m) &&
+        siteOf(g) === site &&
+        g.status === "active" &&
+        g.documentId === sender.documentId,
     );
     if (m.type === "organic.sealed")
       return finish(all, g, "ended", String(m.reason || "").slice(0, 200));
@@ -533,7 +559,7 @@ const organicStore = (() => {
     try {
       checkAvailable(g.tabId, queue);
       if (g.automatic) {
-        const p = await readPreferences();
+        const p = await readPreferences(site);
         ensure(
           p.enabled && p.thought === g.thought,
           "自动记录设置已更改",
@@ -542,14 +568,14 @@ const organicStore = (() => {
       }
       // Chrome can report the original document URL after SPA navigation.
       // Only a verified temporary -> permanent promotion may change the route.
-      const path = pathOf(m.path);
+      const path = site.path(m.path);
       ensure(path);
       ensure(
         path === g.path ||
-          (!permanent.test(g.path) &&
-            (permanent.test(path) || g.path === "/chat")),
+          (!site.permanent.test(g.path) &&
+            (site.permanent.test(path) || g.path === site.blank)),
       );
-      checkConflict(all, g.tabId, path);
+      checkConflict(all, g.tabId, site, path);
       const info = await commit(g, m, path);
       await setGrant(all, g.tabId, {
         ...g,
@@ -575,7 +601,7 @@ const organicStore = (() => {
 
   async function issue(
     all,
-    { tabId, documentId, path, mode, thought, automatic = false },
+    { site, tabId, documentId, path, mode, thought, automatic = false },
     previous,
   ) {
     let info = previous
@@ -587,12 +613,14 @@ const organicStore = (() => {
       automatic &&
       (!info ||
         !info.automatic ||
+        siteOf(info) !== site ||
         info.path !== path ||
         info.thought !== thought)
     )
       previous = info = null;
     const state = {
       id: previous ? previous.id : crypto.randomUUID(),
+      site: site.id,
       tabId,
       documentId,
       epoch: previous ? previous.epoch + 1 : 1,
@@ -615,12 +643,12 @@ const organicStore = (() => {
 
   // A claim follows an actual send, never a page visit. The page cannot
   // choose a record, a thought policy, or a different tab or document.
-  async function claim(m, sender) {
+  async function claim(m, sender, site) {
     const tabId = sender.tab.id;
     const documentId = sender.documentId;
-    const path = pathOf(m.path);
-    ensure(path, "请打开豆包网页版的普通对话", "conflict");
-    const preferences = await readPreferences();
+    const path = site.path(m.path);
+    ensure(path, "请打开" + site.name + "网页版的普通对话", "conflict");
+    const preferences = await readPreferences(site);
     ensure(preferences.enabled, "自动记录已关闭", "disabled");
     const { [SESSION]: all = {}, queue } = await chrome.storage.session.get([
       SESSION,
@@ -628,7 +656,7 @@ const organicStore = (() => {
     ]);
     checkAvailable(tabId, queue);
     const old = all[tabId];
-    checkConflict(all, tabId, path);
+    checkConflict(all, tabId, site, path);
     if (old && old.status !== "ended") {
       ensure(old.automatic, "当前标签页已有手动记录", "conflict");
       ensure(
@@ -642,10 +670,12 @@ const organicStore = (() => {
       await finish(all, old, "ended", "原页已离开，尾段可能缺失");
     }
     // A fresh /chat or local URL may represent a completely different chat.
-    const resume = permanent.test(path) && (await resumptions())[tabId]?.[path];
+    const resume =
+      site.permanent.test(path) && (await resumptions())[tabId]?.[path];
     const next = await issue(
       all,
       {
+        site,
         tabId,
         documentId,
         path,
@@ -653,21 +683,36 @@ const organicStore = (() => {
         automatic: true,
         thought: preferences.thought,
       },
-      resume,
+      resume && siteOf(resume) === site ? resume : null,
     );
     const { id, epoch, mode, automatic, thought, nextIndex } = next;
     notify(id);
-    return { grant: { id, epoch, mode, automatic, thought, path, nextIndex } };
+    return {
+      grant: {
+        id,
+        site: site.id,
+        epoch,
+        mode,
+        automatic,
+        thought,
+        path,
+        nextIndex,
+      },
+    };
   }
 
   async function start(m) {
+    const site = siteOf(m);
     const tabId = m.tabId;
     const resume = m.type === "organic.resume";
     const target = await send(tabId, { type: "organic.handshake" });
-    const path = pathOf(target.path);
-    ensure(path && target.documentId, "请先打开豆包网页版的普通对话");
+    const path = site.path(target.path);
+    ensure(
+      siteOf(target) === site && path && target.documentId,
+      "请先打开" + site.name + "网页版的普通对话",
+    );
     if (!resume) {
-      ensure(path === pathOf(m.path) && target.documentId === m.documentId);
+      ensure(path === site.path(m.path) && target.documentId === m.documentId);
       ensure(["live", "snapshot"].includes(m.mode));
     }
     const g = await exclusive(async () => {
@@ -679,6 +724,7 @@ const organicStore = (() => {
       if (resume)
         ensure(
           old?.status === "paused" &&
+            siteOf(old) === site &&
             !old.automatic &&
             old.mode === "live" &&
             old.path === path &&
@@ -693,10 +739,11 @@ const organicStore = (() => {
           "请先结束当前记录",
         );
       checkAvailable(tabId, queue);
-      checkConflict(all, tabId, path);
+      checkConflict(all, tabId, site, path);
       return issue(
         all,
         {
+          site,
           tabId,
           documentId: target.documentId,
           path,
@@ -712,7 +759,16 @@ const organicStore = (() => {
       const { id, epoch, mode, thought, nextIndex } = g;
       await send(
         tabId,
-        { type: "organic.begin", id, epoch, mode, thought, path, nextIndex },
+        {
+          type: "organic.begin",
+          site: site.id,
+          id,
+          epoch,
+          mode,
+          thought,
+          path,
+          nextIndex,
+        },
         g.documentId,
       );
       const current = (await grants())[tabId];
@@ -745,7 +801,7 @@ const organicStore = (() => {
   }
   async function control(m) {
     const g = (await grants())[m.tabId];
-    ensure(g && g.status !== "ended");
+    ensure(g && siteOf(g) === siteOf(m) && g.status !== "ended");
     const check = m.type === "organic.recheck";
     if (check) {
       ensure(g.status === "active");
@@ -818,9 +874,11 @@ const organicStore = (() => {
   let configuring = Promise.resolve();
   async function configure(m) {
     const clear = m.type === "organic.clear";
-    const previous = await readPreferences();
+    const site = siteOf(m);
+    const affected = clear ? sites : [site];
+    const previous = await readPreferences(site);
     const preferences = clear
-      ? { ...previous, enabled: false }
+      ? { enabled: false, thought: false }
       : { enabled: m.enabled, thought: m.thought };
     ensure(
       typeof preferences.enabled === "boolean" &&
@@ -832,13 +890,28 @@ const organicStore = (() => {
       previous.thought !== preferences.thought;
     const targets =
       !clear && changed
-        ? Object.values(await exclusive(grants)).filter((g) => g.automatic)
+        ? Object.values(await exclusive(grants)).filter(
+            (g) => g.automatic && siteOf(g) === site,
+          )
         : [];
     const reasons = await Promise.all(targets.map(freeze));
     await exclusive(async () => {
-      await chrome.storage.local.set({ [PREFERENCES]: preferences });
-      if (clear || changed) await chrome.storage.session.remove(RESUMES);
-      if (clear) return remove(m);
+      await chrome.storage.local.set(
+        Object.fromEntries(
+          affected.map((s) => [preferenceKey(s), preferences]),
+        ),
+      );
+      if (clear) {
+        await chrome.storage.session.remove(RESUMES);
+        return remove(m);
+      }
+      if (changed) {
+        const index = await resumptions();
+        for (const records of Object.values(index))
+          for (const [path, record] of Object.entries(records))
+            if (siteOf(record) === site) delete records[path];
+        await chrome.storage.session.set({ [RESUMES]: index });
+      }
       if (!targets.length) return;
       const all = await grants();
       for (const [i, g] of targets.entries()) {
@@ -851,38 +924,44 @@ const organicStore = (() => {
         await setGrant(all, g.tabId, null);
       }
     });
-    const tabs = await chrome.tabs.query({ url: ORIGIN + "/*" });
-    for (const tab of tabs)
-      chrome.tabs
-        .sendMessage(
-          tab.id,
-          { type: "organic.preferencesChanged", preferences },
-          { frameId: 0 },
-        )
-        .catch(() => {});
+    for (const s of affected) {
+      const tabs = await chrome.tabs.query({ url: s.origin + "/*" });
+      for (const tab of tabs)
+        chrome.tabs
+          .sendMessage(
+            tab.id,
+            { type: "organic.preferencesChanged", site: s.id, preferences },
+            { frameId: 0 },
+          )
+          .catch(() => {});
+    }
     if (!clear) notify(null);
     return { preferences };
   }
 
   async function routeMessage(m, sender) {
     if (m.type === "organic.hello") {
-      validateSender(sender);
-      return { documentId: sender.documentId };
+      const site = validateSender(sender, m);
+      return {
+        documentId: sender.documentId,
+        site: site.id,
+        preferences: await readPreferences(site),
+      };
     }
     if (m.type === "organic.write" || m.type === "organic.sealed")
       return exclusive(() => write(m, sender));
     if (m.type === "organic.preferences" || m.type === "organic.claim") {
-      validateSender(sender);
+      const site = validateSender(sender, m);
       if (m.type === "organic.preferences")
         return {
-          preferences: await readPreferences(),
+          preferences: await readPreferences(site),
           patrol: patrol(
             sender.tab.id,
             (await chrome.storage.session.get("queue")).queue,
           ),
         };
       await configuring;
-      return exclusive(() => claim(m, sender));
+      return exclusive(() => claim(m, sender, site));
     }
     ensure(
       sender.id === chrome.runtime.id && sender.url?.split("#", 1)[0] === panel,
@@ -905,15 +984,18 @@ const organicStore = (() => {
       "没有有效的目标标签页",
     );
     if (m.type === "organic.status") {
-      const g = (await grants())[m.tabId];
+      const site = siteOf(m);
+      let g = (await grants())[m.tabId];
       // Paused content has no observer. Recheck its document and route before
       // offering resume, including SPA changes with no visible tab URL event.
-      if (g?.status === "paused") await reconcile(g);
+      if (g?.status === "paused" && siteOf(g) === site) {
+        await reconcile(g);
+        g = (await grants())[m.tabId];
+      }
       return {
-        preferences: await readPreferences(),
-        state: publicState(
-          g?.status === "paused" ? (await grants())[m.tabId] : g,
-        ),
+        site: site.id,
+        preferences: await readPreferences(site),
+        state: g && siteOf(g) === site ? publicState(g) : null,
       };
     }
     if (["organic.start", "organic.resume"].includes(m.type)) return start(m);
@@ -974,10 +1056,12 @@ const organicStore = (() => {
       { type: "organic.handshake" },
       g.documentId,
     ).catch(() => null);
-    if (current?.documentId !== g.documentId) return closeTab(g.tabId, g);
+    const site = siteOf(g);
+    if (current?.documentId !== g.documentId || siteOf(current) !== site)
+      return closeTab(g.tabId, g);
     if (
-      pathOf(current.path) !== g.path &&
-      (g.status === "paused" || permanent.test(g.path))
+      site.path(current.path) !== g.path &&
+      (g.status === "paused" || site.permanent.test(g.path))
     ) {
       // Flush only the already-frozen old scope. Never request a rescan on
       // the destination page, even if it shares the original document ID.

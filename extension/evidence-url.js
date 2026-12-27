@@ -22,7 +22,7 @@ function collectorSafeHash(hash) {
     )
       return hash;
     if (
-      /^#(?:(?:content|similar|abstract|references|article|section|fulltext|related)#|page=|p|sec(?:tion)?[-_.:]?|chapter[-_.:]?)?\d+(?:[.-]\d+)*$/i.test(
+      /^#(?:(?:content|similar|abstract|references|article|section|introduction|fulltext|related)#|page=|p|sec(?:tion)?[-_.:]?|chapter[-_.:]?)?\d+(?:[.-]\d+)*$/i.test(
         decoded,
       )
     )

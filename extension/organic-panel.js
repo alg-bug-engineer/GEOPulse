@@ -12,34 +12,52 @@
   const reload = $("organicReload");
   const label = $("organicState");
   const scope = $("organicScope");
-  const issues = {
-    other: ["未打开豆包", "请打开或切换到豆包网页对话。"],
-    route: ["非对话页", "请在豆包打开普通对话，或新建一个对话。"],
-    login: ["请先登录", "请在豆包网页登录，登录后会自动连接。"],
-    verify: ["验证中", "请在豆包网页完成验证，随后会自动连接。"],
-    patrol: [
-      "采集任务中",
-      "当前标签页正在执行采集任务。请另开豆包对话，或等待任务结束。",
-    ],
-    loading: ["正在连接", "正在等待豆包页面就绪…"],
-    slow: [
-      "页面响应较慢",
-      "尚未收到豆包页面的响应，扩展会继续重试。请检查网页是否能正常操作。",
-    ],
-    access: [
-      "需要网站权限",
-      "请在 Chrome 扩展设置中允许本扩展访问 www.doubao.com，再点「重新连接」。",
-    ],
-    invalid: ["连接失败", "请先重新连接，仍未响应时请刷新豆包网页。"],
-    background: [
-      "连接失败",
-      "扩展后台未响应。请重新连接，或关闭侧栏后重新打开。",
-    ],
-  };
+  const links = [
+    [$("organicOpen"), organicSites.doubao],
+    [$("organicOpenDeepSeek"), organicSites.deepseek],
+  ];
+  for (const [anchor, site] of links) anchor.href = site.home;
+  function issue(code) {
+    const name = shownSite?.name || "豆包或 DeepSeek";
+    const host = shownSite
+      ? new URL(shownSite.origin).hostname
+      : "www.doubao.com 或 chat.deepseek.com";
+    const messages = {
+      other: [
+        "未打开对话页",
+        "请打开豆包或 DeepSeek 网页对话。两个站点分别设置，记录都保存在下方随聊库。",
+      ],
+      route: ["非对话页", "请在" + name + "打开普通对话，或新建一个对话。"],
+      login: ["请先登录", "请在" + name + "网页登录，登录后会自动连接。"],
+      verify: ["验证中", "请在" + name + "网页完成验证，随后会自动连接。"],
+      patrol: [
+        "采集任务中",
+        "当前标签页正在执行采集任务。请另开" + name + "对话，或等待任务结束。",
+      ],
+      loading: ["正在连接", "正在等待" + name + "页面就绪…"],
+      slow: [
+        "页面响应较慢",
+        "尚未收到" +
+          name +
+          "页面的响应，扩展会继续重试。请检查网页是否能正常操作。",
+      ],
+      access: [
+        "需要网站权限",
+        "请在 Chrome 扩展设置中允许本扩展访问 " + host + "，再点「重新连接」。",
+      ],
+      invalid: ["连接失败", "请先重新连接，仍未响应时请刷新" + name + "网页。"],
+      background: [
+        "连接失败",
+        "扩展后台未响应。请重新连接，或关闭侧栏后重新打开。",
+      ],
+    };
+    return messages[code] || messages.invalid;
+  }
   let busy = false,
     init,
     refreshNo = 0,
     shownTab,
+    shownSite,
     recovery,
     timer,
     saved;
@@ -69,7 +87,8 @@
     label.dataset.error = "true";
     label.textContent = "版本未同步";
     enabled.disabled = thought.disabled = true;
-    retry.hidden = check.hidden = save.hidden = $("organicOpen").hidden = true;
+    retry.hidden = check.hidden = save.hidden = true;
+    for (const [anchor] of links) anchor.hidden = true;
     reload.hidden = false;
     reload.disabled = false;
     const detail =
@@ -117,8 +136,34 @@
     (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
   async function target() {
     const tab = await activeTab();
-    if (!tab?.id) throw Error("找不到当前标签页，请切换到豆包网页对话");
-    return tab.id;
+    if (!tab?.id)
+      throw Error("找不到当前标签页，请切换到豆包或 DeepSeek 网页对话");
+    return { tabId: tab.id, site: organicSites.fromURL(tab.url) };
+  }
+  async function verifyTarget() {
+    // A navigation may reuse a tab ID. Never apply the visible switch or
+    // thought setting to the site that replaced it during the click.
+    const { tabId, site } = await target();
+    if (!site || site !== shownSite || shownTab !== tabId || !saved)
+      throw Error("标签页已切换，请重新确认目标页");
+    return tabId;
+  }
+  function showTarget(tabId, site) {
+    shownTab = tabId;
+    shownSite = site;
+    saved = recovery = null;
+    enabled.disabled = thought.disabled = true;
+    enabled.checked = thought.checked = false;
+    const name = site?.id === "deepseek" ? "DeepSeek " : site?.name || "";
+    $("organicHeading").textContent = name + "网页随聊";
+    $("organicPreferences").hidden = !site;
+    $("organicAdvice").textContent = site
+      ? "开启后，所有" +
+        (site.id === "deepseek" ? " DeepSeek " : site.name) +
+        "网页对话都会自动记录，关闭侧栏也生效。只存本机，不记录草稿，不自动补录历史。"
+      : "";
+    feedback("");
+    render(null, { code: "loading" });
   }
   // Only bound read/repair calls. Never time out and re-run an operation
   // that could save a snapshot or change recording settings twice.
@@ -172,13 +217,14 @@
   }
   function render(state, page) {
     reload.hidden = true;
-    const ready = !!page?.ok;
+    if ((state?.site || "doubao") !== shownSite?.id) state = null;
+    const ready = !!page?.ok && !!shownSite;
     const sameChat = !state?.path || !page?.path || page.path === state.path;
     const running =
       state?.status === "active" &&
-      (sameChat || !/^\/chat\/\d+$/.test(state.path));
+      (sameChat || !shownSite.permanent.test(state.path));
     const code = page?.code;
-    const [title, help] = issues[code] || issues.invalid;
+    const [title, help] = issue(code);
     const failure =
       ready &&
       enabled.checked &&
@@ -191,7 +237,15 @@
     const error =
       !!failure ||
       (!ready &&
-        (!issues[code] || ["access", "invalid", "background"].includes(code)));
+        ![
+          "other",
+          "route",
+          "login",
+          "verify",
+          "patrol",
+          "loading",
+          "slow",
+        ].includes(code));
     label.dataset.ready = String(ready);
     label.dataset.error = String(error);
     label.textContent = !ready
@@ -205,14 +259,17 @@
             : "已连接";
     retry.hidden = ready || ["other", "route", "loading"].includes(code);
     retry.disabled = busy;
-    $("organicOpen").hidden =
-      ready || !["other", "route", "patrol"].includes(code);
+    for (const [anchor, site] of links)
+      anchor.hidden =
+        ready ||
+        !["other", "route", "patrol"].includes(code) ||
+        (!!shownSite && site !== shownSite);
     check.hidden = !running;
     check.disabled = busy || !ready;
     save.hidden = running || !ready || !page.rows;
     save.disabled = busy || save.hidden;
     if (!ready || failure) {
-      scope.textContent = failure || help;
+      scope.textContent = failure || (code === "access" && page?.error) || help;
       return;
     }
     const stamp = state?.savedAt
@@ -226,7 +283,7 @@
           state.missing &&
             "有 " +
               state.missing +
-              " 项待核对，请在豆包展开资料或思考后重新核对",
+              " 项待核对，请在原页展开资料或思考后重新核对",
         ]
           .filter(Boolean)
           .join(" · ")
@@ -248,22 +305,31 @@
     clearTimeout(timer);
     const id = ++refreshNo;
     try {
-      const tabId = await target();
+      const { tabId, site } = await target();
       if (id !== refreshNo) return;
-      if (shownTab !== tabId) {
-        feedback("");
-        shownTab = tabId;
-        render(null, { code: "loading" });
-      }
-      const status = await response(call("status", tabId), null);
+      if (shownTab !== tabId || shownSite !== site) showTarget(tabId, site);
+      const status = await response(
+        call("status", tabId, { site: site?.id || "doubao" }),
+        null,
+      );
       if (!status) throw Error("后台未响应");
       const { state, preferences } = status;
       if (id !== refreshNo) return;
-      if (await needsReload(typeof preferences?.enabled !== "boolean")) return;
+      // A 5.10 worker can return valid Doubao preferences even when asked
+      // for DeepSeek. Do not expose a toggle until the site is confirmed.
+      const mismatch =
+        typeof preferences?.enabled !== "boolean" ||
+        (site && (status.site || "doubao") !== site.id);
+      if (await needsReload(mismatch)) return;
       if (id !== refreshNo) return;
-      sync(preferences);
+      if (site) sync(preferences);
       let page = await connect(tabId, id);
       if (id !== refreshNo) return;
+      if (page?.ok && (page.site || "doubao") !== site?.id) {
+        if (attempt < 2) return refresh(attempt + 1);
+        enabled.disabled = thought.disabled = true;
+        page = { code: "invalid" };
+      }
       if (page?.code === "loading" && attempt >= 5) page = { code: "slow" };
       render(state, page);
       if (page?.ok) recovery = null;
@@ -293,9 +359,11 @@
       b.disabled = true;
     feedback("");
     try {
-      const tabId = await target();
+      const tabId = await verifyTarget();
+      const site = shownSite.id;
       if (action === "configure") {
         const { preferences } = await call("configure", tabId, {
+          site,
           enabled: enabled.checked,
           thought: thought.checked,
         });
@@ -305,11 +373,11 @@
           feedback("思考设置从下一条消息起生效。");
         return;
       }
-      if (shownTab !== tabId) throw Error("标签页已切换，请重新确认目标页");
       if (action === "save") {
         const page = await handshake(tabId);
-        if (!page?.ok)
-          throw Error(issues[page?.code]?.[1] || issues.invalid[1]);
+        if (!page?.ok) throw Error(issue(page?.code)[1]);
+        if ((page.site || "doubao") !== site)
+          throw Error("对话站点已切换，请重新确认目标页");
         const { path, documentId, rows } = page;
         if (!rows) throw Error("当前没有已加载的消息。");
         if (
@@ -322,9 +390,9 @@
           )
         )
           return;
-        if ((await target()) !== tabId)
-          throw Error("标签页已切换，请重新确认目标页");
+        await verifyTarget();
         await call("start", tabId, {
+          site,
           path,
           documentId,
           mode: "snapshot",
@@ -332,7 +400,7 @@
         });
         feedback("已保存当前可见内容，请在下方核对。");
       } else {
-        await call("recheck", tabId);
+        await call("recheck", tabId, { site });
         feedback("已核对当前已加载内容。");
       }
     } catch (error) {
@@ -375,13 +443,9 @@
     try {
       const tab = await activeTab();
       if (!tab?.id || !tab.url || guard.signal.aborted) return;
-      const url = new URL(tab.url);
-      if (
-        url.origin !== "https://www.doubao.com" ||
-        !/^\/chat(?:\/(?:local_[\w-]{1,160}|\d{1,100}))?\/?$/.test(url.pathname)
-      )
-        return;
-      const { preferences } = await call("status", tab.id);
+      const site = organicSites.fromURL(tab.url);
+      if (!site?.path(new URL(tab.url).pathname)) return;
+      const { preferences } = await call("status", tab.id, { site: site.id });
       if (!preferences?.enabled || guard.signal.aborted) return;
       // The worker may still be restoring a paused queue after a restart.
       await restoredQueue;

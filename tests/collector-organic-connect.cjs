@@ -7,7 +7,8 @@ const fs = require("node:fs"),
   path = require("node:path"),
   assert = require("node:assert/strict");
 const source = path.resolve(__dirname, "../extension");
-async function check(allowed, stale = false) {
+async function check(allowed, stale = false, deepseek = false) {
+  const hostname = deepseek ? "chat.deepseek.com" : "www.doubao.com";
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bcl-repair-"));
   fs.cpSync(source, dir, { recursive: true });
   const file = path.join(dir, "manifest.json"),
@@ -15,7 +16,7 @@ async function check(allowed, stale = false) {
   m.content_scripts = m.content_scripts
     .map((s) => ({
       ...s,
-      matches: s.matches.filter((x) => !x.includes("doubao.com")),
+      matches: s.matches.filter((x) => !x.includes(hostname)),
     }))
     .filter((s) => s.matches.length);
   if (!allowed) delete m.host_permissions;
@@ -56,13 +57,15 @@ async function check(allowed, stale = false) {
     await ctx.route("https://**/*", (r) =>
       r.fulfill({
         contentType: "text/html",
-        body: '<!doctype html><meta charset="utf8"><main></main><textarea data-testid=chat_input_input>untouched</textarea>',
+        body: '<!doctype html><meta charset="utf8"><main></main><textarea id=chat-input data-testid=chat_input_input>untouched</textarea>',
       }),
     );
     await panel.goto(url);
     // The synthetic document navigates after installation, so it cannot
     // benefit from the initial install-time repair of open Doubao tabs.
-    await chat.goto("https://www.doubao.com/chat/1222");
+    await chat.goto(
+      "https://" + hostname + (deepseek ? "/a/chat/s/fixture" : "/chat/1222"),
+    );
     await chat.bringToFront();
     const probe = () =>
       worker.evaluate(async () => {
@@ -173,6 +176,8 @@ async function checkUpgrade(ctx, worker, panel, chat, dir) {
 (async () => {
   await check(true);
   await check(false);
+  await check(true, false, true);
+  await check(false, false, true);
   await check(true, true);
 })().catch((err) => {
   console.error(err);

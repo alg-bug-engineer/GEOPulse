@@ -47,8 +47,19 @@ window.organicReader = (() => {
     a.target = "_blank";
     a.rel = "noopener noreferrer";
   }
-  function original(path) {
-    return /^\/chat\/\d+\/?$/.test(path) ? "https://www.doubao.com" + path : "";
+  // Records created before multi-site capture belonged to Doubao. Never
+  // derive a destination from the active tab or use a record-supplied host.
+  function siteOf(record) {
+    if (record.site === "deepseek") return organicSites.deepseek;
+    if (record.site == null || record.site === "doubao")
+      return organicSites.doubao;
+    return { id: "unknown", name: "未知站点" };
+  }
+  function original(record) {
+    const site = siteOf(record);
+    if (!site.permanent || typeof record.path !== "string") return "";
+    const path = record.path.replace(/\/$/, "");
+    return site.permanent.test(path) ? site.origin + path : "";
   }
   // Keep URL credentials out of all views, including link labels, code blocks
   // and plain text. Equal-length masking preserves UTF-16 offsets.
@@ -99,7 +110,8 @@ window.organicReader = (() => {
       JSON.stringify(
         {
           schemaVersion: 1,
-          platform: "豆包",
+          site: siteOf(record).id,
+          platform: siteOf(record).name,
           id,
           title,
           mode,
@@ -163,7 +175,11 @@ window.organicReader = (() => {
           : "";
   const stepTitle = (s) =>
     [
-      s.kind === "thought" ? s.title || "页面展示的思考" : "搜索",
+      s.kind === "thought"
+        ? s.title || "页面展示的思考"
+        : s.id?.startsWith("search-browse-")
+          ? "浏览网页"
+          : "搜索",
       s.provenance,
       time(s.observedAt),
       s.supplementedAt && "展开后补记 " + time(s.supplementedAt),
@@ -329,9 +345,9 @@ window.organicReader = (() => {
     const token = crypto.randomUUID();
     const footnote = new RegExp(token + "(\\d+);", "g");
     const lines = [
-      "# 豆包随聊",
+      "# " + r.platform + "随聊",
       time(r.savedAt),
-      original(r.path),
+      original(r),
       ...r.gaps.map(escape),
     ];
     let ref = 0;
@@ -421,7 +437,12 @@ window.organicReader = (() => {
     const cols = ["会话", "轮次", "版本", "消息", "步骤", "出现", "轮次编号"];
     const turns = new Map();
     function sheet(name, headers) {
-      return { name, headers: [...cols, ...headers, "分段"], rows: [] };
+      return {
+        name,
+        headers: [...cols, ...headers, "平台", "分段"],
+        fieldCount: headers.length,
+        rows: [],
+      };
     }
     const answers = sheet("问答明细", [
       "问题",
@@ -494,7 +515,11 @@ window.organicReader = (() => {
       const question = questions.get(m.turnId);
       if (!turns.has(m.turnId)) turns.set(m.turnId, turns.size + 1);
       function row(target, step, occurrence, fields) {
-        const cells = fields.map(split);
+        // Query rows have fewer values than result rows in the same sheet.
+        // Keep the platform and segment columns aligned for both kinds.
+        const cells = Array.from({ length: target.fieldCount }, (_, i) =>
+          split(fields[i]),
+        );
         const count = Math.max(...cells.map((c) => c.length));
         for (let n = 0; n < count; n++)
           target.rows.push([
@@ -506,6 +531,7 @@ window.organicReader = (() => {
             occurrence,
             m.turnId,
             ...cells.map((c) => c[n] ?? ""),
+            r.platform,
             n + 1 + "/" + count,
           ]);
       }
@@ -523,7 +549,7 @@ window.organicReader = (() => {
               ...(m.gaps || []),
             ]),
           ].join("\n"),
-          original(r.path),
+          original(r),
           question?.id,
           question?.parentId,
         ]);
@@ -616,7 +642,7 @@ window.organicReader = (() => {
                   });
           if (!box.isConnected) return;
           const a = document.createElement("a");
-          a.download = "doubao-" + r.savedAt + "." + ext;
+          a.download = r.site + "-" + r.savedAt + "." + ext;
           a.href = URL.createObjectURL(blob);
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -639,7 +665,7 @@ window.organicReader = (() => {
       else turns.get(m.turnId).versions.push(m);
     }
     const bar = add(host, "div", "", "row");
-    add(bar, "h2", "豆包 · " + turns.size + " 轮");
+    add(bar, "h2", r.platform + " · " + turns.size + " 轮");
     const toggle = button(bar, "过程视图", () => {
       const enabled = toggle.getAttribute("aria-pressed") !== "true";
       toggle.setAttribute("aria-pressed", String(enabled));
@@ -654,10 +680,10 @@ window.organicReader = (() => {
         " · " +
         time(r.savedAt),
     );
-    if (original(r.path))
-      external(host, original(r.path), "在豆包打开原对话 ↗");
+    external(host, original(r), "在" + r.platform + "打开原对话 ↗");
     for (const note of r.gaps) {
-      if (note !== "从开启后的新问题开始记录") add(host, "p", note, "sourceWarning");
+      if (note !== "从开启后的新问题开始记录")
+        add(host, "p", note, "sourceWarning");
     }
     exportControls(host, r, selected);
     const positions = new Map(r.messages.map((m) => [m.id, m.turnId]));
@@ -692,7 +718,7 @@ window.organicReader = (() => {
       choose.onchange = () => {
         const m = versions[choose.selectedIndex];
         selected.set(key, m.id);
-        info.textContent = "豆包 · " + state(m);
+        info.textContent = r.platform + " · " + state(m);
         area.replaceChildren();
         add(area, "time", time(m.at));
         process(area, m, r.thought);
@@ -721,6 +747,7 @@ window.organicReader = (() => {
     total,
     feedback,
     query,
+    site,
     from,
     to,
     clear,
@@ -778,6 +805,7 @@ window.organicReader = (() => {
     try {
       const data = await request("list", {
         query: query.value.trim(),
+        site: site.value,
         limit,
         offset,
         from: localDate(from),
@@ -798,18 +826,19 @@ window.organicReader = (() => {
         add(
           entries,
           "p",
-          query.value || from.value || to.value
+          query.value || site.value || from.value || to.value
             ? "没有匹配的记录，请调整筛选条件。"
             : "尚无随聊记录。开始记录后，可在这里离线回看。",
         );
       }
       for (const item of data.items) {
         const row = button(entries, "", () => open(item.id), "org-entry");
-        add(row, "strong", mask(item.title || "豆包对话"));
+        add(row, "strong", mask(item.title || "未命名对话"));
         add(
           row,
           "small",
           [
+            siteOf(item).name,
             item.mode === "snapshot" ? "已加载对话" : "随聊",
             time(item.savedAt),
             item.count + " 条消息",
@@ -846,7 +875,7 @@ window.organicReader = (() => {
   async function remove(action, id) {
     const prompts = {
       clear:
-        "关闭自动记录并清空本机随聊库？筛选范围之外的记录也会删除，此操作不可恢复。",
+        "关闭豆包和 DeepSeek 的自动记录并清空本机随聊库？筛选范围之外的记录也会删除，此操作不可恢复。",
       delete: "结束本段记录并删除全部版本、引用与过程？此操作不可恢复。",
       eraseThought:
         "结束本段记录并删除所有版本中已保存的思考内容和相关链接？此操作不可恢复。",
@@ -872,7 +901,7 @@ window.organicReader = (() => {
     feedback.textContent = "";
     const bar = add(reader, "div", "", "row");
     button(bar, "← 随聊库", back, "quiet");
-    update = button(bar, "载入最新记录", () => open(id));
+    update = button(bar, "载入最新记录", () => open(id), "quiet");
     update.hidden = true;
     try {
       const { record } = await request("get", { id });
@@ -927,11 +956,18 @@ window.organicReader = (() => {
       "quiet org-danger",
     );
     clear.disabled = true;
-    query = add(list, "input", "", "org-filter");
+    const find = add(list, "div", "", "org-search");
+    query = add(find, "input", "", "org-filter");
     query.type = "search";
     query.maxLength = 500;
-    query.placeholder = "搜索提问、回答、检索词或域名";
-    query.setAttribute("aria-label", query.placeholder);
+    query.placeholder = "搜索提问、回答或来源";
+    query.title = "搜索提问、回答、检索词或域名";
+    query.setAttribute("aria-label", query.title);
+    site = add(find, "select", "", "org-filter");
+    site.setAttribute("aria-label", "按随聊站点筛选");
+    site.add(new Option("全部站点", ""));
+    for (const source of [organicSites.doubao, organicSites.deepseek])
+      site.add(new Option(source.name, source.id));
     const dates = fold(list, "按保存日期筛选");
     const filters = add(dates, "div", "", "controls");
     function date(label) {
@@ -948,6 +984,7 @@ window.organicReader = (() => {
     reader = add(root, "div");
     reader.hidden = true;
     query.oninput =
+      site.onchange =
       from.onchange =
       to.onchange =
         () => {

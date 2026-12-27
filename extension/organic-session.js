@@ -1,20 +1,20 @@
-// Isolated world, Doubao only. No editor reads, navigation, clicks or requests.
+// Isolated world, supported chat origins only. No editor reads, navigation, clicks or requests.
 // A visible user echo AND a user-initiated send are required for a live turn.
 (() => {
-  if (location.origin !== "https://www.doubao.com" || window.organicSession)
-    return;
+  const site = organicSites.fromURL(location.href);
+  if (!site || window.organicSession) return;
+  const deepseek = site.id === "deepseek";
   const evidence = window.organicEvidence;
-  const rowSelector =
-    '[data-testid="send_message"],[data-testid="receive_message"]';
+  const rowSelector = evidence.rowSelector;
   const uuid = () => crypto.randomUUID();
-  const path = () =>
-    location.pathname === "/" && document.querySelector(composer)
-      ? "/chat"
-      : location.pathname.replace(/\/$/, "");
-  const allowedPath = /^\/chat(?:\/(?:local_[\w-]{1,160}|\d{1,100}))?$/;
-  const permanent = /^\/chat\/\d+$/;
+  const path = () => site.path(location.pathname);
+  const permanent = site.permanent;
   const runtime = (type, data) =>
-    chrome.runtime.sendMessage({ type: "organic." + type, ...data });
+    chrome.runtime.sendMessage({
+      type: "organic." + type,
+      site: site.id,
+      ...data,
+    });
   const visible = (el) =>
     el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     el.getClientRects().length;
@@ -27,11 +27,34 @@
         "input[autocomplete=one-time-code],#challenge-stage,[data-testid=captcha]",
       )
     )
-      return problem("verify", "请先在豆包网页完成验证，完成后会自动重连。");
-    if (showing("[data-testid=to_login_button],input[type=password]"))
-      return problem("login", "请在豆包网页登录，登录后会自动连接。");
-    if (!allowedPath.test(path()))
-      return problem("route", "已连接豆包，请打开普通对话或新建对话。");
+      return problem(
+        "verify",
+        "请先在" + site.name + "网页完成验证，完成后会自动重连。",
+      );
+    if (
+      showing("[data-testid=to_login_button],input[type=password]") ||
+      (deepseek &&
+        (/^\/(?:sign_in|login|sign_up)(?:\/|$)/.test(location.pathname) ||
+          showing('[data-testid=login-button],a[href^="/sign_in"]')))
+    )
+      return problem(
+        "login",
+        "请在" + site.name + "网页登录，登录后会自动连接。",
+      );
+    if (
+      !path() ||
+      (!deepseek &&
+        location.pathname === "/" &&
+        !document.querySelector(composer))
+    )
+      return problem("route", "请打开" + site.name + "普通对话或新建对话。");
+    if (
+      deepseek &&
+      !active &&
+      !document.querySelector(composer) &&
+      !document.querySelector(rowSelector)
+    )
+      return problem("loading", "正在等待 DeepSeek 对话加载。");
     if (window.organicPatrolBusy?.())
       return problem(
         "patrol",
@@ -74,12 +97,89 @@
         setTimeout(() => boot(retries - 1), 600);
     });
   }
-  const composer =
-    "[data-testid=chat_input_input],.tiptap.ProseMirror[contenteditable=true],.guidance-input-content .ProseMirror[contenteditable=true],[data-testid=chat_input] textarea,[data-testid=chat_input_container] textarea";
+  const composer = deepseek
+    ? '#chat-input,textarea[name="search"][placeholder*="DeepSeek" i],textarea[placeholder*="DeepSeek" i],[data-testid=chat-input]'
+    : "[data-testid=chat_input_input],.tiptap.ProseMirror[contenteditable=true],.guidance-input-content .ProseMirror[contenteditable=true],[data-testid=chat_input] textarea,[data-testid=chat_input_container] textarea";
   const sendButton =
     "[data-testid=chat_input_send_button],#flow-end-msg-send[data-chat-action=send],[data-testid=message_edit_confirm],button[type=submit][data-action=send],[data-testid=suggest_message_item]";
+  // DeepSeek's chat editor is actually named "search". Its file button
+  // sits beside Send. Never inspect the value of a draft to distinguish them.
+  function dsSend(event, el) {
+    if (
+      el.closest(
+        "nav,aside,[role=search],[role=dialog],.ds-markdown,pre,code,[disabled],[aria-disabled=true],.ds-button--disabled",
+      )
+    )
+      return false;
+    if (
+      event.type === "click" &&
+      el.closest("[data-testid=message_edit_confirm]")
+    )
+      return true;
+    const button = el.closest(
+      "button,[role=button],#chat-send-button,[data-testid=chat-send-button]",
+    );
+    const editor =
+      event.type === "keydown"
+        ? el.closest(composer)
+        : [...document.querySelectorAll(composer)].find((input) => {
+            const box =
+              input.closest("form,.composer,[data-testid=chat-composer]") ||
+              input.parentElement?.parentElement;
+            return (
+              button &&
+              visible(input) &&
+              box?.contains(button) &&
+              (!box.matches("body,main,[role=main]") ||
+                button.matches(
+                  "#chat-send-button,[data-testid=chat-send-button]",
+                ))
+            );
+          });
+    if (
+      !editor ||
+      !visible(editor) ||
+      editor.closest("nav,aside,[role=search],[role=dialog]")
+    )
+      return false;
+    const hint = editor.getAttribute("placeholder") || "";
+    if (/搜索|查找|评论|反馈|history|search|feedback/i.test(hint)) return false;
+    if (
+      !editor.matches("#chat-input,[data-testid=chat-input]") &&
+      !/发送消息|发消息|提问|message|ask/i.test(hint)
+    )
+      return false;
+    if (event.type === "keydown") return true;
+    return (
+      !!button &&
+      (button.matches("#chat-send-button,[data-testid=chat-send-button]") ||
+        /^(发送(?:消息)?|send(?: message)?)$/i.test(
+          (
+            button.getAttribute("aria-label") ||
+            button.title ||
+            button.textContent
+          ).trim(),
+        ) ||
+        [...button.querySelectorAll("svg path[d]")].some((n) =>
+          /^M8\.3125 0\.(?:980206|981587)C8\.66/.test(
+            n.getAttribute("d").trim().replace(/\s+/g, " "),
+          ),
+        ))
+    );
+  }
   function isSend(event) {
     const el = event.target;
+    if (deepseek) {
+      if (
+        event.type === "keydown" &&
+        (event.key !== "Enter" ||
+          event.shiftKey ||
+          event.isComposing ||
+          event.keyCode === 229)
+      )
+        return false;
+      return dsSend(event, el);
+    }
     if (event.type === "keydown")
       return (
         event.key === "Enter" &&
@@ -115,6 +215,7 @@
       (event.type === "keydown" && event.key !== "Enter")
     )
       return;
+    if (deepseek && event.type === "click") evidence.onAction(event);
     if (!active && !preferences.enabled) return;
     const send = isSend(event);
     if (active) active.onAction(event, send);
@@ -402,7 +503,7 @@
       }
       const promotion =
         !permanent.test(currentPath) &&
-        (permanent.test(next) || currentPath === "/chat");
+        (permanent.test(next) || currentPath === site.blank);
       const echo =
         lastTurn &&
         rows.find((r) => r.role === "user" && get(r) === lastTurn.user);
@@ -466,13 +567,19 @@
         }
         const row = el.closest(rowSelector);
         const entry = row && known.get(row);
-        if (el.closest("[data-testid=message_action_edit]")) {
+        if (
+          el.closest("[data-testid=message_action_edit]") ||
+          (deepseek && el.closest('[aria-label="编辑"],[aria-label=Edit i]'))
+        ) {
           editing = entry || null;
           return;
         }
         if (
           el.closest(
-            "[data-testid=chat_input_local_break_button],[data-testid=stop_generate_button]",
+            "[data-testid=chat_input_local_break_button],[data-testid=stop_generate_button]" +
+              (deepseek
+                ? ',[aria-label="停止生成"],[aria-label="Stop generating" i]'
+                : ""),
           )
         ) {
           if (lastTurn?.answer?.message.status === "generating") {
@@ -482,7 +589,13 @@
           }
           return;
         }
-        if (el.closest("[data-testid=message_action_regenerate]")) {
+        if (
+          el.closest("[data-testid=message_action_regenerate]") ||
+          (deepseek &&
+            el.closest(
+              '[aria-label="重新生成"],[aria-label=Regenerate i],[aria-label=Retry i]',
+            ))
+        ) {
           if (!entry?.turn.user) return;
           ticket = {
             at: Date.now(),
@@ -500,6 +613,7 @@
     function onChanges(changes) {
       let urgent = false,
         relevant = false;
+      const portal = deepseek && evidence.portalRow();
       for (const mutation of changes) {
         const el =
           mutation.target.nodeType === 1
@@ -507,6 +621,39 @@
             : mutation.target.parentElement;
         if (!el) continue;
         const owner = el.closest(rowSelector);
+        // DeepSeek mounts the finished reply's toolbar beside the message,
+        // sometimes a few frames after the last token. It can also populate
+        // an existing toolbar instead of inserting the entire group.
+        if (deepseek && !owner) {
+          const bar =
+            el.closest(".ds-message + .ds-flex") ||
+            [...mutation.addedNodes].find(
+              (n) => n.nodeType === 1 && n.matches(".ds-message + .ds-flex"),
+            );
+          const reply = bar?.previousElementSibling;
+          if (reply && known.has(reply)) {
+            changed.add(reply);
+            relevant = true;
+          }
+        }
+        if (
+          !owner &&
+          portal &&
+          (el.closest(
+            ".search-view-card__title,.search-view-card__snippet,.ds-search-result,a[href]",
+          ) ||
+            [...mutation.addedNodes].some(
+              (n) =>
+                n.nodeType === 1 &&
+                (n.matches(".search-view-card__title,.ds-search-result") ||
+                  n.querySelector(
+                    ".search-view-card__title,.ds-search-result",
+                  )),
+            ))
+        ) {
+          changed.add(portal);
+          relevant = true;
+        }
         if (owner) {
           changed.add(owner);
           relevant = true;
@@ -515,6 +662,9 @@
               '[data-thinking-box],[class*="thinking-box-root"],[data-testid*=think],[data-testid*=search_]',
             ) ||
             mutation.attributeName === "data-status" ||
+            (deepseek &&
+              (el.closest(".ds-think-header,.ds-thinking-header") ||
+                mutation.attributeName === "aria-expanded")) ||
             [...mutation.addedNodes].some(
               (n) =>
                 n.nodeType === 1 &&
@@ -699,7 +849,8 @@
             } else if (update(entry, evidence.merge(old, data))) {
               if (
                 old.status !== data.status ||
-                (old.status === "complete" && old.text !== entry.message.text) ||
+                (old.status === "complete" &&
+                  old.text !== entry.message.text) ||
                 entry.message.steps.length !== old.steps.length ||
                 entry.message.steps.some(
                   (step, i) =>
@@ -739,7 +890,7 @@
       const steps = [...m.steps, step].sort(
         (a, b) => a.observedAt - b.observedAt,
       );
-      update(t.answer, { ...m, steps });
+      update(t.answer, evidence.finalize({ ...m, steps }));
       saveTimer ??= setTimeout(commit, 1800);
     }
     function stream(event) {
@@ -952,6 +1103,7 @@
           "data-message-id",
           "data-thinking-box",
           "aria-describedby",
+          ...(deepseek ? ["aria-label"] : []),
         ],
       });
       window.addEventListener("message", stream, { signal });
@@ -1004,20 +1156,27 @@
     )
       return;
     (async () => {
-      if (m.type === "organic.probe") return { ok: true };
+      if (m.site && m.site !== site.id)
+        return problem("other", "当前站点已切换");
+      if (m.type === "organic.probe") return { ok: true, site: site.id };
       if (m.type === "organic.preferencesChanged") {
         configure(m.preferences);
         return { ok: true };
       }
       if (m.type === "organic.handshake") {
         if (!document.body || document.readyState === "loading")
-          return problem("loading", "正在加载豆包页面，完成后会自动连接。");
+          return problem(
+            "loading",
+            "正在加载" + site.name + "页面，完成后会自动连接。",
+          );
         const issue = blocked();
         if (issue) return issue;
-        if (!revision) await readPreferences();
+        const before = revision;
         const result = await runtime("hello", {});
         if (!result?.ok)
           return problem("invalid", "扩展连接已断开，请重试连接。");
+        // Reconcile a missed preference broadcast on a restored/frozen tab.
+        if (before === revision) configure(result.preferences);
         return {
           ...result,
           path: path(),
