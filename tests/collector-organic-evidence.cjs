@@ -1413,6 +1413,129 @@ async function webChat(browser, site) {
     const rewritten = await combine(retained, await read(1));
     assert.equal(rewritten.links[1].url, "");
     assert.equal(rewritten.links[2].url, "");
+
+    // Gemini inserts chips while streaming. Equal site names and a new
+    // occurrence at a previous index must not transfer the original URLs.
+    await mount(
+      `<style>source-inline-chip,sources-carousel-inline{display:inline-block}</style><model-response><message-content><div>答案<sources-carousel-inline><source-inline-chip id="original"><div class="source-inline-chip-container"><button class="multiple-button" aria-haspopup=dialog aria-expanded=false><span class=source-title>site.invalid</span><div>+ 1</div></button></div></source-inline-chip></sources-carousel-inline>尾句</div></message-content></model-response>`,
+    );
+    const chipState = (id, message) =>
+      page.evaluate(
+        ([id, message]) =>
+          organicEvidence.geminiChipState(document.getElementById(id), message),
+        [id, message],
+      );
+    const show = (id, urls, busy = false) =>
+      page.evaluate(
+        ([id, urls, busy]) => {
+          const chip = document.getElementById(id);
+          chip.querySelector("button").setAttribute("aria-expanded", "true");
+          chip.querySelector("[role=dialog]")?.remove();
+          const card = document.createElement("div");
+          card.className = "hover-card-container";
+          card.setAttribute("role", "dialog");
+          card.setAttribute("aria-busy", String(busy));
+          card.innerHTML = urls
+            .map(
+              (url, i) =>
+                '<inline-source-card><a href="' +
+                url +
+                '"><span class=title>' +
+                id +
+                i +
+                "</span></a></inline-source-card>",
+            )
+            .join("");
+          chip.append(card);
+        },
+        [id, urls, busy],
+      );
+    const unopened = await read(0);
+    assert.doesNotMatch(unopened.gaps.join(), /缺少部分链接/);
+    assert.deepEqual(await chipState("original", unopened), {
+      expanded: false,
+      ready: false,
+      urls: [],
+      expected: 2,
+      saved: 0,
+    });
+    await show("original", [firstURL]);
+    const partial = await combine(unopened, await read(0));
+    assert.ok(partial.gaps.includes("1 处引文缺少部分链接"));
+    assert.doesNotMatch(partial.gaps.join(), /未匹配/);
+    assert.deepEqual(await chipState("original", partial), {
+      expanded: true,
+      ready: false,
+      urls: [firstURL],
+      expected: 2,
+      saved: 1,
+    });
+    await show("original", [firstURL, nextURL], true);
+    assert.equal((await chipState("original", partial)).ready, false);
+    await page.evaluate(() =>
+      document.querySelector("[role=dialog]").removeAttribute("aria-busy"),
+    );
+    const completePair = await combine(partial, await read(0));
+    assert.doesNotMatch(completePair.gaps.join(), /缺少部分链接|未匹配/);
+    assert.deepEqual(await chipState("original", completePair), {
+      expanded: true,
+      ready: true,
+      urls: [firstURL, nextURL],
+      expected: 2,
+      saved: 2,
+    });
+    await page.evaluate(() => {
+      const original = document.getElementById("original");
+      original.querySelector("button").setAttribute("aria-expanded", "false");
+      const earlier = original.cloneNode(true);
+      earlier.id = "earlier";
+      earlier.querySelector("[role=dialog]").remove();
+      original.before(earlier);
+    });
+    const inserted = await combine(completePair, await read(0));
+    assert.equal((await chipState("earlier", inserted)).saved, 0);
+    assert.equal((await chipState("original", inserted)).saved, 2);
+    assert.equal(inserted.links[0].url, "");
+    assert.equal(inserted.links[0].targets, undefined);
+    assert.deepEqual(inserted.links[1].targets, completePair.links[0].targets);
+    assert.equal(
+      inserted.links[1].position,
+      inserted.text.lastIndexOf("site.invalid"),
+    );
+    await show("earlier", [otherURL, nextURL]);
+    const filled = await combine(inserted, await read(0));
+    assert.deepEqual(
+      filled.links[0].targets.map((t) => t.url),
+      [otherURL, nextURL],
+    );
+    assert.deepEqual(
+      filled.links[1].targets.map((t) => t.url),
+      [firstURL, nextURL],
+    );
+    assert.equal(filled.links[1].targets[1].title, "original1");
+    assert.equal(filled.links[0].targets[1].title, "earlier1");
+    assert.equal((await chipState("earlier", filled)).saved, 2);
+    assert.equal((await chipState("original", filled)).saved, 2);
+    assert.deepEqual(
+      filled.steps[0].results.map((r) => r.url),
+      [firstURL, nextURL, otherURL],
+    );
+    await page.evaluate(() => {
+      document
+        .querySelector("#earlier button")
+        .setAttribute("aria-expanded", "false");
+      for (const chip of document.querySelectorAll("source-inline-chip"))
+        chip.replaceWith(chip.cloneNode(true));
+    });
+    const ambiguous = await combine(filled, await read(0));
+    assert.deepEqual(
+      ambiguous.links.map((l) => l.url),
+      ["", ""],
+    );
+    await page.evaluate(() => document.getElementById("earlier").remove());
+    const remounted = await combine(completePair, await read(0));
+    assert.equal((await chipState("original", remounted)).saved, 2);
+    assert.deepEqual(remounted.links[0].targets, completePair.links[0].targets);
   }
   await page.close();
   console.log(

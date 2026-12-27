@@ -1,4 +1,5 @@
 // Isolated world, supported chat origins only. No editor reads, navigation, clicks or requests.
+// Gemini alone can hover a recorded answer's own source disclosures.
 // A visible user echo AND a user-initiated send are required for a live turn.
 (() => {
   const site = organicSites.fromURL(location.href);
@@ -278,6 +279,162 @@
     session.onAction(event, true);
   }
 
+  // Gemini mounts the real links on hover, including several links on a
+  // single chip. Use the page's own mouse enter/leave behavior. No clicks,
+  // keyboard shortcuts, scrolling, focus changes or off-page requests.
+  function geminiSources(signal, allowed, capture) {
+    const queue = new Map();
+    const attempts = new WeakMap();
+    const toggle = "button[aria-haspopup=dialog][aria-expanded]";
+    let timer, current;
+    function schedule(delay) {
+      if (!timer && !signal.aborted && queue.size)
+        timer = setTimeout(advance, delay);
+    }
+    function enqueue(owner, entry) {
+      if (
+        entry.message.status !== "complete" ||
+        !entry.message.links.some((link) => link.kind === "citation")
+      )
+        return;
+      for (const chip of owner.querySelectorAll("source-inline-chip")) {
+        if (queue.has(chip) || (attempts.get(chip) || 0) >= 2) continue;
+        const state = evidence.geminiChipState(chip, entry.message);
+        if (!state || state.expanded || state.saved >= state.expected) continue;
+        queue.set(chip, { owner, chip, entry, since: Date.now() });
+      }
+      schedule(220);
+    }
+    function userOwns(chip) {
+      return chip.matches(":hover,:focus-within");
+    }
+    function hover(job, enter) {
+      const { chip, button } = job;
+      if (!chip.contains(button)) return;
+      const wrapper = button.closest(".source-inline-chip-container");
+      const targets = [chip];
+      if (wrapper && chip.contains(wrapper)) targets.push(wrapper);
+      targets.push(button);
+      // Some versions listen for a bubbling mouseover on the container.
+      // Only try that path if the first hover produced no disclosure.
+      if (job.over)
+        button.dispatchEvent(
+          new MouseEvent(enter ? "mouseover" : "mouseout", {
+            view: window,
+            bubbles: true,
+            relatedTarget: document.body,
+          }),
+        );
+      for (const el of enter ? targets : targets.reverse()) {
+        if (enter && button.getAttribute("aria-expanded") === "true") break;
+        el.dispatchEvent(
+          new MouseEvent(enter ? "mouseenter" : "mouseleave", {
+            view: window,
+            relatedTarget: document.body,
+          }),
+        );
+      }
+    }
+    function release() {
+      const job = current;
+      current = null;
+      if (job && job.chip.isConnected && !job.taken && !userOwns(job.chip))
+        hover(job, false);
+    }
+    // If the user enters the popup while it is open, it is theirs to close.
+    for (const type of ["pointerover", "pointerdown", "focusin"])
+      document.addEventListener(
+        type,
+        (event) => {
+          if (current && event.isTrusted && current.chip.contains(event.target))
+            current.taken = true;
+        },
+        { signal, capture: true },
+      );
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      queue.clear();
+      release();
+    });
+    function advance() {
+      timer = null;
+      const job = current || queue.values().next().value;
+      if (!job || signal.aborted) return;
+      const { owner, chip, entry } = job;
+      const now = Date.now();
+      const valid =
+        chip.isConnected && owner.contains(chip) && allowed(owner, entry);
+      const state = valid && evidence.geminiChipState(chip, entry.message);
+      if (!state || job.taken || now - job.since > 60000) {
+        queue.delete(chip);
+        release();
+        schedule(100);
+        return;
+      }
+      if (!current) {
+        const button = chip.querySelector(toggle);
+        if (
+          state.saved >= state.expected ||
+          state.expanded ||
+          !button ||
+          button.disabled ||
+          button.closest("a,form,[inert],[role=dialog]") ||
+          button.getAttribute("aria-expanded") !== "false"
+        ) {
+          queue.delete(chip);
+          schedule(50);
+          return;
+        }
+        // Do not displace a card that the user has open in any turn.
+        if (
+          userOwns(chip) ||
+          document.querySelector(
+            "source-inline-chip button[aria-haspopup=dialog][aria-expanded=true]",
+          )
+        ) {
+          schedule(450);
+          return;
+        }
+        attempts.set(chip, (attempts.get(chip) || 0) + 1);
+        current = Object.assign(job, {
+          button,
+          started: now,
+          seen: null,
+          over: attempts.get(chip) === 2 && !job.opened,
+        });
+        hover(job, true);
+        schedule(110);
+        return;
+      }
+      if (state.expanded) job.opened = true;
+      const urls = state.ready ? JSON.stringify(state.urls) : null;
+      if (urls !== job.seen) {
+        job.seen = urls;
+        job.stable = now;
+      }
+      const complete = urls && now - job.stable >= 250;
+      if (!complete && now - job.started < 1600) {
+        schedule(100);
+        return;
+      }
+      // Read before leave even if the dialog appears via a CSS transition.
+      // The normal observer/merge path remains the sole writer.
+      if (state.expanded) capture(owner);
+      queue.delete(chip);
+      if (!complete && attempts.get(chip) < 2 && !signal.aborted)
+        queue.set(chip, job);
+      else attempts.set(chip, 2);
+      release();
+      schedule(250);
+    }
+    return {
+      enqueue,
+      get pending() {
+        return queue.size;
+      },
+    };
+  }
+
   function create(grant) {
     const { thought, mode, automatic = false } = grant;
     let { id, epoch } = grant;
@@ -327,7 +484,32 @@
       discarded = false,
       failed;
     const observer = new MutationObserver(onChanges);
+    const sources =
+      gemini &&
+      automatic &&
+      live &&
+      geminiSources(
+        signal,
+        (owner, entry) =>
+          !stopping &&
+          !!chrome.runtime?.id &&
+          preferences.enabled &&
+          !ticket?.left &&
+          path() === currentPath &&
+          !blocked() &&
+          entry.turn.answer === entry &&
+          known.get(owner) === entry &&
+          entry.message.status === "complete" &&
+          evidence.rows().some((row) => row.el === owner && get(row) === entry),
+        (owner) => {
+          changed.add(owner);
+          scan();
+        },
+      );
     const api = {
+      get pendingSources() {
+        return sources?.pending || 0;
+      },
       get id() {
         return id;
       },
@@ -1088,6 +1270,8 @@
             }
           }
           known.set(row.el, entry);
+          if (sources && entry.turn.answer === entry)
+            sources.enqueue(row.el, entry);
         }
         changed.clear();
         if (!dirty.size) return;
@@ -1480,6 +1664,7 @@
           ...result,
           path: path(),
           rows: evidence.rows().length,
+          pendingSources: active?.pendingSources || 0,
           failure,
         };
       }

@@ -155,6 +155,103 @@ function fixture({ id, blank, prefix }) {
     </script>`;
 }
 
+// The page supplies URLs only after its native hover handler runs. Like
+// Gemini, it removes the entire dialog again on mouseleave.
+function nativeGeminiCards(urls) {
+  const audit = (window.cardAudit = {
+    opens: {},
+    closes: {},
+    interactions: [],
+  });
+  const editor = document.querySelector("[contenteditable]");
+  for (const name of ["click", "focusin"])
+    document.addEventListener(
+      name,
+      (event) => {
+        if (event.target.closest("source-inline-chip"))
+          audit.interactions.push(name);
+      },
+      true,
+    );
+  editor.addEventListener("blur", () => audit.interactions.push("blur"));
+  function chip(label, sources, delay = 0, opened = false) {
+    const node = document.createElement("source-inline-chip");
+    node.innerHTML =
+      '<div class="source-inline-chip-container"><button aria-haspopup="dialog" aria-expanded="false"><span class="source-title"></span></button></div>';
+    const button = node.querySelector("button");
+    button.setAttribute(
+      "aria-label",
+      "View source details for citation from " + label,
+    );
+    button.firstChild.textContent = label;
+    let dialog, timers;
+    function show() {
+      button.setAttribute("aria-expanded", "true");
+      dialog = document.createElement("span");
+      dialog.className = "hover-card-container";
+      dialog.setAttribute("role", "dialog");
+      button.after(dialog);
+      // Each card can arrive separately, or the dialog can stay empty.
+      timers = sources.map((i, index) =>
+        setTimeout(
+          () => {
+            const card = document.createElement("inline-source-card");
+            card.innerHTML =
+              '<a><span class="title"></span><span class="snippet"></span></a>';
+            card.firstChild.href = urls[i];
+            card.querySelector(".title").textContent = "标题" + i;
+            card.querySelector(".snippet").textContent = "摘要" + i;
+            dialog.append(card);
+          },
+          delay + index * 520,
+        ),
+      );
+    }
+    for (const target of [node, button]) {
+      target.addEventListener("mouseenter", () => {
+        if (dialog) return;
+        audit.opens[label] = (audit.opens[label] || 0) + 1;
+        show();
+      });
+      target.addEventListener("mouseleave", () => {
+        if (!dialog) return;
+        audit.closes[label] = (audit.closes[label] || 0) + 1;
+        timers.forEach(clearTimeout);
+        dialog.remove();
+        dialog = null;
+        button.setAttribute("aria-expanded", "false");
+      });
+    }
+    if (opened) show();
+    return node;
+  }
+  function replace(...chips) {
+    const row = document.querySelector("#chat > :last-child model-response");
+    row.removeAttribute("aria-busy");
+    const carousel = document.createElement("sources-carousel-inline");
+    carousel.append(...chips);
+    row.querySelector("source-footnote").replaceWith(carousel);
+  }
+  replace(chip("历史", [0]));
+  window.appendUnsent = () => {
+    window.pair("UNRECORDED_PRIVATE");
+    replace(chip("未记录", [1]));
+  };
+  document.addEventListener("keydown", (event) => {
+    if (event.target !== editor || event.key !== "Enter") return;
+    if (
+      document.querySelector("#chat > :last-child .question").textContent ===
+      "自动补全"
+    )
+      replace(
+        chip("多来源 + 1", [0, 1]),
+        chip("延迟来源", [2], 350),
+        chip("无效卡", []),
+      );
+    else replace(chip("用户已开", [3], 0, true));
+  });
+}
+
 (async () => {
   const ctx = await chromium.launchPersistentContext("", {
     executablePath: chromium.executablePath(),
@@ -568,7 +665,125 @@ function fixture({ id, blank, prefix }) {
     assert.match(versions[1].text, /^另一份答复/);
     assert.equal(versions[1].version, 2);
     assert.ok(versions[1].gaps.includes("版本关系待确认"));
-    for (const site of sites) {
+
+    // A fresh tab inherits the preference. Keep the panel closed throughout
+    // the automatic hover pass, without clicking a citation or opening a URL.
+    await panel.close();
+    const auto = { ...gemini, page: await ctx.newPage() };
+    await auto.page.goto(auto.origin + auto.prefix + "old");
+    await auto.page.mouse.move(850, 560);
+    const urls = [
+      "https://source.invalid/a",
+      "https://source.invalid/b",
+      "https://source.invalid/c#:~:text=" +
+        encodeURIComponent("长引用".repeat(150)),
+      "https://source.invalid/user",
+    ];
+    await auto.page.evaluate(nativeGeminiCards, urls);
+    await open(auto, "等待发送");
+    await panel.close();
+    await auto.page.bringToFront();
+    await send(auto.page, "自动补全");
+    // An echoed question added without a trusted send after capture has
+    // started is not a recorded turn either.
+    await auto.page.waitForFunction(() => window.cardAudit.opens["多来源 + 1"]);
+    await auto.page.evaluate(() => window.appendUnsent());
+    await auto.page.waitForFunction(
+      () => {
+        const { closes } = window.cardAudit;
+        return closes["多来源 + 1"] && closes["延迟来源"] && closes["无效卡"];
+      },
+      null,
+      { timeout: 16000 },
+    );
+    // A permanently empty dialog must settle, even if opening and closing it
+    // generates more mutations. Allow one retry and a second timeout.
+    await auto.page.waitForTimeout(2800);
+    const audit = await auto.page.evaluate(() => window.cardAudit);
+    assert.deepEqual(audit.interactions, []);
+    assert.ok([1, 2].includes(audit.opens["无效卡"]));
+    assert.deepEqual(audit.opens, {
+      "多来源 + 1": 1,
+      延迟来源: 1,
+      无效卡: audit.opens["无效卡"],
+    });
+    assert.deepEqual(audit.closes, audit.opens);
+    assert.equal(
+      await auto.page
+        .locator("source-inline-chip [aria-expanded=true]")
+        .count(),
+      0,
+    );
+    assert.ok(
+      await auto.page.evaluate(() =>
+        document.activeElement.matches("[contenteditable]"),
+      ),
+    );
+    await send(auto.page, "手动查看");
+    await auto.page
+      .locator("#chat > :last-child inline-source-card a")
+      .waitFor();
+    await open(auto, "记录中");
+    let automatic;
+    for (let i = 0; i < 60; i++) {
+      automatic = (await records("gemini")).find(
+        (r) => r.path === auto.prefix + "old",
+      );
+      if (automatic?.messages[3]?.links.some((l) => l.url === urls[3])) break;
+      await auto.page.waitForTimeout(100);
+    }
+    assert.equal(automatic.messages.length, 4);
+    assert.equal(automatic.messages[3].links.at(-1).url, urls[3]);
+    assert.doesNotMatch(JSON.stringify(automatic), /PRIVATE|版本关系待确认/);
+    const answer = automatic.messages[1];
+    const refs = answer.links.filter((l) => l.kind === "citation");
+    assert.deepEqual(
+      refs.map((l) => l.url),
+      [urls[0], urls[2], ""],
+    );
+    assert.deepEqual(
+      refs[0].targets.map((t) => t.url),
+      urls.slice(0, 2),
+    );
+    assert.equal(refs[2].match, "unmatched");
+    assert.doesNotMatch(answer.text, /标题|摘要/);
+    const cards = answer.steps.find((s) => s.kind === "search").results;
+    assert.deepEqual(
+      cards.map((r) => r.url),
+      urls.slice(0, 3),
+    );
+    assert.deepEqual(
+      cards.map((r) => r.snippet),
+      ["摘要0", "摘要1", "摘要2"],
+    );
+    const frozen = await ctx.newPage();
+    await frozen.goto(
+      panelUrl + "#organic=" + encodeURIComponent(automatic.id),
+    );
+    const hrefs = (selector) =>
+      frozen.locator(selector).evaluateAll((nodes) => nodes.map((a) => a.href));
+    await frozen
+      .getByRole("button", { name: "多来源 + 1", exact: true })
+      .click();
+    assert.deepEqual(await hrefs(".org-target a"), urls.slice(0, 2));
+    await frozen.getByRole("button", { name: "延迟来源", exact: true }).click();
+    assert.deepEqual(await hrefs(".org-target a"), [urls[2]]);
+    await frozen.getByText("过程视图", { exact: true }).click();
+    await frozen.locator(".evidence a").nth(3).waitFor();
+    assert.deepEqual(await hrefs(".evidence a"), urls);
+    await frozen.close();
+    // A popover already open when the row appears belongs to the user.
+    assert.equal(
+      await auto.page
+        .locator("#chat > :last-child button[aria-haspopup=dialog]")
+        .getAttribute("aria-expanded"),
+      "true",
+    );
+    assert.deepEqual(
+      await auto.page.evaluate(() => window.cardAudit.closes),
+      audit.closes,
+    );
+    for (const site of [...sites, auto]) {
       assert.deepEqual(await site.page.evaluate(() => window.streamEvents), []);
       assert.equal(
         await site.page.evaluate(() => !!window.__GEO_PULSE_SSE_INTERCEPTOR__),

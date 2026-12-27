@@ -243,7 +243,9 @@
       ? (canBatch(site.name)
           ? "本站支持批量采集和随聊。"
           : "本站仅支持随聊，扩展不会自动发问。") +
-        "开启后自动记录本站新问答，关闭侧栏也生效。只存本机，不记录草稿，不自动补录历史。"
+        (site.id === "gemini"
+          ? "开启后自动记录新问答，短暂展开引用卡补全链接，不访问来源网站。关闭侧栏也生效。只存本机，不记录草稿和历史。"
+          : "开启后自动记录本站新问答，关闭侧栏也生效。只存本机，不记录草稿，不自动补录历史。")
       : "";
     feedback("");
     render(null, { code: "loading" });
@@ -372,10 +374,15 @@
               ? "等待网页显示已发送的问题，草稿不会保存。"
               : "正在保存新消息",
           stamp,
-          state.missing &&
-            "有 " +
-              state.missing +
-              " 项待核对，请在原页展开资料或思考后重新核对",
+          page.pendingSources
+            ? "正在补全引用，还剩 " + page.pendingSources + " 处"
+            : state.missing
+              ? shownSite?.id === "gemini"
+                ? "有 " + state.missing + " 项未补全，可在回放中查看"
+                : "有 " +
+                  state.missing +
+                  " 项待核对，请在原页展开资料或思考后重新核对"
+              : "",
         ]
           .filter(Boolean)
           .join(" · ")
@@ -430,7 +437,9 @@
       const pending = ["login", "verify", "patrol", "loading", "slow"].includes(
         page?.code,
       );
-      if (pending || (page?.ok && !page.rows && attempt < 2)) {
+      if (page?.pendingSources) {
+        timer = setTimeout(() => refresh(), 1100);
+      } else if (pending || (page?.ok && !page.rows && attempt < 2)) {
         const delay =
           attempt < 2 && (page?.ok || page?.code === "loading") ? 900 : 2500;
         timer = setTimeout(() => refresh(attempt + 1), delay);

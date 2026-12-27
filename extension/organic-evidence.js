@@ -742,6 +742,14 @@
         browsed.push({ url, title, observedOrder: browsed.length + 1 });
     }
   }
+  // Identity is local to this page and survives cloning a snapshot. The
+  // store's allowlist deliberately omits this transient observation key.
+  const chipIds = new WeakMap();
+  let nextChipId = 0;
+  function chipId(chip) {
+    if (!chipIds.has(chip)) chipIds.set(chip, ++nextChipId);
+    return chipIds.get(chip);
+  }
   // A Gemini citation exposes its actual links only while the nested
   // source dialog is visible. Never treat that dialog's text as prose.
   function inlineCards(chip) {
@@ -770,6 +778,55 @@
         });
     }
     return items;
+  }
+  const chipCount = /[+＋]\s*(\d{1,4})\s*$/;
+  const expectedSources = (name) => 1 + Number(name.match(chipCount)?.[1] || 0);
+  const savedSources = (link) =>
+    link
+      ? new Set(
+          (link.targets?.length ? link.targets : [link])
+            .map((t) => t.url)
+            .filter(Boolean),
+        ).size
+      : 0;
+  function geminiChipState(chip, message) {
+    if (!gemini || !chip?.matches("source-inline-chip")) return null;
+    const row = chip.closest(rowSelector);
+    const button = chip.querySelector(
+      "button[aria-haspopup=dialog][aria-expanded]",
+    );
+    if (
+      !row?.matches("model-response,response-container") ||
+      !owner(row, chip) ||
+      chip.closest(thought) ||
+      !chip.closest(body + ",.markdown,.response-content") ||
+      !button ||
+      !visible(button) ||
+      button.closest("source-inline-chip") !== chip
+    )
+      return null;
+    const name = label(button);
+    const expected = expectedSources(name);
+    const expanded = button.getAttribute("aria-expanded") === "true";
+    const cards = expanded ? inlineCards(chip) : [];
+    const urls = [...new Set(cards.map((c) => c.url))];
+    const ready =
+      urls.length >= expected &&
+      cards.every((c) => c.title) &&
+      !all(chip, "[aria-busy=true],[role=progressbar]").some(visible) &&
+      all(chip, "[role=dialog].hover-card-container inline-source-card").filter(
+        visible,
+      ).length <= cards.length;
+    const key = chipId(chip);
+    const link = message?.links?.find(
+      (l) =>
+        l.chipId === key &&
+        l.kind === "citation" &&
+        l.match === "direct" &&
+        l.label === name &&
+        JSON.stringify(l.sourceIds) === JSON.stringify(sourceIds(chip)),
+    );
+    return { expanded, ready, urls, saved: savedSources(link), expected };
   }
   // Only dedicated, rendered UI supplies queries and source cards. Ordinary
   // answer links and text such as "I searched..." remain in the answer.
@@ -962,23 +1019,26 @@
       .slice(0, 30);
   }
   function linkFor(el, citation) {
-    const inner = all(el, targets).filter(
-      (n) =>
-        visible(n) &&
-        !n.closest(excluded) &&
-        (!web || n.closest(thought) === el.closest(thought)),
-    );
-    const addresses = el.matches(targets) ? [el] : inner;
+    const chip = gemini && el.matches("source-inline-chip");
+    const inner = chip
+      ? []
+      : all(el, targets).filter(
+          (n) =>
+            visible(n) &&
+            !n.closest(excluded) &&
+            (!web || n.closest(thought) === el.closest(thought)),
+        );
+    const addresses = !chip && el.matches(targets) ? [el] : inner;
     const urls = [...new Set(addresses.map(href).filter(Boolean))];
     // Only a unique, explicitly related, visible tooltip can supply a URL
     // on hover. Never sample other open drawers elsewhere on the page.
     let hover;
-    if (gemini && el.matches("source-inline-chip")) {
-      const cards = inlineCards(el);
-      hover = cards[0];
-      for (const { url } of cards) if (!urls.includes(url)) urls.push(url);
+    const direct = chip ? inlineCards(el) : [];
+    if (chip) {
+      hover = direct[0];
+      for (const { url } of direct) if (!urls.includes(url)) urls.push(url);
     }
-    if (citation && !urls.length) {
+    if (!chip && citation && !urls.length) {
       if (web && portal?.trigger === el) {
         const panel = webPortal(el.closest(rowSelector));
         const anchors =
@@ -1013,14 +1073,21 @@
     }
     return {
       kind: citation ? "citation" : "link",
-      label: label(el) || clean(el.getAttribute("aria-label")).slice(0, 250),
+      ...(chip && { chipId: chipId(el) }),
+      label:
+        (chip && label(el.querySelector("button[aria-haspopup=dialog]"))) ||
+        label(el) ||
+        clean(el.getAttribute("aria-label")).slice(0, 250),
       title: clean(el.dataset.copyLabel || el.title || hover?.title).slice(
         0,
         500,
       ),
       url: urls[0] || "",
       ...(urls.length > 1 && {
-        targets: urls.map((url) => ({ url, title: "" })),
+        targets: urls.map((url) => ({
+          url,
+          title: direct.find((c) => c.url === url)?.title || "",
+        })),
       }),
       ...(citation && { sourceIds: sourceIds(el) }),
     };
@@ -1159,7 +1226,14 @@
             !n.closest(excluded) &&
             (process || !n.closest(thought)),
         );
-      for (const child of lines?.length === 1 ? lines : node.childNodes) {
+      // The chip is a single inline occurrence. A nested div used for
+      // layout or a transient dialog must not create extra text or breaks.
+      const atomic = gemini && hasLink && name === "source-inline-chip";
+      for (const child of atomic
+        ? []
+        : lines?.length === 1
+          ? lines
+          : node.childNodes) {
         const value = walk(
           child,
           [...path, tree.children.length],
@@ -1225,6 +1299,7 @@
           matches.push(byId[0]);
         }
       } else if (
+        !(gemini && link.chipId) &&
         (groups.length === 1 || (deepseek && !groups.length)) &&
         /^\[?\d{1,4}\]?$/.test(link.label)
       ) {
@@ -1331,10 +1406,18 @@
   function finalize(message) {
     const links = bind(message.links, message.steps);
     const notes = new Set(
-      message.gaps.filter((reason) => !/^\d+ 处引文来源未匹配$/.test(reason)),
+      message.gaps.filter(
+        (reason) => !/^\d+ 处引文(?:来源未匹配|缺少部分链接)$/.test(reason),
+      ),
     );
     const unbound = links.filter((l) => l.kind === "citation" && !l.url).length;
     if (unbound) notes.add(unbound + " 处引文来源未匹配");
+    if (gemini) {
+      const partial = links.filter(
+        (l) => l.chipId && l.url && savedSources(l) < expectedSources(l.label),
+      ).length;
+      if (partial) notes.add(partial + " 处引文缺少部分链接");
+    }
     let index = 0;
     for (const step of message.steps) {
       if (step.kind !== "search" || step.provenance !== "原页") continue;
@@ -1636,7 +1719,13 @@
   function mergeGeminiChip(before, link, cards) {
     const current = link.url
       ? link
-      : { ...before, anchorText: link.anchorText };
+      : {
+          ...before,
+          ...link,
+          title: before.title,
+          url: before.url,
+          match: before.match,
+        };
     if (current.match !== "direct") return current;
     if (!link.url && !before.targets?.length) return current;
     const targets = new Map();
@@ -1646,13 +1735,37 @@
         if (!card) return current;
         targets.set(item.url, {
           url: item.url,
-          title: card.title || item.title,
+          title: item.title || card.title,
         });
       }
     }
     if (targets.size < 2) return current;
     const list = [...targets.values()];
     return { ...current, ...list[0], targets: list };
+  }
+  // Removing just the rendered chip labels gives stable prose offsets even
+  // when a second, identically named marker is inserted before the first.
+  // The node id alone cannot prove identity if the answer text was rewritten.
+  function chipIndex(message) {
+    const chips = new Map(),
+      counts = new Map();
+    let text = "",
+      start = 0;
+    for (const link of message.links) {
+      if (link.kind !== "citation") continue;
+      counts.set(link.label, (counts.get(link.label) || 0) + 1);
+      if (
+        !link.chipId ||
+        !link.label ||
+        link.position < start ||
+        !message.text.startsWith(link.label, link.position)
+      )
+        continue;
+      text += message.text.slice(start, link.position);
+      chips.set(link.chipId, { link, offset: text.length });
+      start = link.position + link.label.length;
+    }
+    return { chips, counts, text: text + message.text.slice(start) };
   }
   function merge(old, current) {
     if (!old || old.role !== current.role) return current;
@@ -1705,10 +1818,11 @@
       message.text = old.text;
       message.tree = old.tree;
       message.links = old.links;
-    } else if (
-      old.text === current.text ||
-      (gemini && old.text && current.text.startsWith(old.text))
-    ) {
+    } else if (gemini || old.text === current.text) {
+      const samePrefix = current.text.startsWith(old.text);
+      const prev = gemini && chipIndex(old);
+      const now = gemini && chipIndex(current);
+      const sameProse = gemini && now.text.startsWith(prev.text);
       // A tooltip may have disappeared by the next checkpoint. Preserve it
       // only for the same version, unchanged text prefix and occurrence.
       const cards =
@@ -1721,16 +1835,47 @@
             .map((r) => [r.url, r]),
         );
       message.links = message.links.map((l, i) => {
-        const before = old.links[i];
+        const prior = gemini && l.chipId && prev.chips.get(l.chipId);
+        const stable =
+          prior &&
+          sameProse &&
+          prior.offset === now.chips.get(l.chipId)?.offset;
+        const before = stable ? prior.link : old.links[i];
+        if (!stable) {
+          if (
+            !samePrefix ||
+            !before ||
+            before.position !== l.position ||
+            JSON.stringify(before.path) !== JSON.stringify(l.path)
+          )
+            return l;
+          // A uniquely named, unchanged occurrence can survive a DOM
+          // remount. Never transfer a result to another live chip or to
+          // ambiguous names after a remount.
+          if (
+            gemini &&
+            (l.chipId || before.chipId) &&
+            l.chipId !== before.chipId &&
+            (!l.chipId ||
+              l.url ||
+              prior ||
+              now.chips.has(before.chipId) ||
+              prev.counts.get(l.label) !== 1 ||
+              now.counts.get(l.label) !== 1)
+          )
+            return l;
+        }
         if (
           (gemini || !l.url) &&
           l.kind === "citation" &&
           before?.kind === l.kind &&
           before.match === "direct" &&
-          before.position === l.position &&
-          before.label === l.label &&
-          JSON.stringify(before.sourceIds) === JSON.stringify(l.sourceIds) &&
-          JSON.stringify(before.path) === JSON.stringify(l.path)
+          (before.label === l.label ||
+            (stable &&
+              before.label.replace(chipCount, "").trim() &&
+              before.label.replace(chipCount, "").trim() ===
+                l.label.replace(chipCount, "").trim())) &&
+          JSON.stringify(before.sourceIds) === JSON.stringify(l.sourceIds)
         )
           return gemini ? mergeGeminiChip(before, l, cards) : before;
         return l;
@@ -1760,5 +1905,6 @@
     rowSelector,
     onAction,
     portalRow,
+    geminiChipState,
   });
 })();
