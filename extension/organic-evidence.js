@@ -57,6 +57,7 @@
       : []),
   ].join(",");
   const hidden = "[hidden],[inert],[aria-hidden=true]";
+  const missingThought = "思考详情未展开或原页未提供可见内容";
   const targets = "a[href],[data-url],[data-copy-href]";
   // Doubao also sets data-copy-href on ordinary Markdown anchors.
   const badges =
@@ -890,7 +891,9 @@
         ),
       );
       panelIds(pieces);
-      const heading = firstLabel(row, ".ds-think-header,.ds-thinking-header");
+      const heading =
+        firstLabel(row, ".ds-think-header,.ds-thinking-header") ||
+        label(dsThoughtTrigger(row));
       let count = 0;
       for (const node of pieces) {
         if (!owner(row, node) || node.closest(dsAnswer)) continue;
@@ -904,7 +907,7 @@
         ]);
         count++;
       }
-      if (!count && heading) gaps.add("思考详情未展开，仅记录可见状态");
+      if (!count && heading) gaps.add(missingThought);
     }
     for (const node of [...parts.keys()].sort((a, b) =>
       a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
@@ -921,21 +924,174 @@
     "[data-testid=search-query],[data-test-id=search-query],search-query,.search-query";
   // In ChatGPT both speakers share a turn. Its expanded transcript is a
   // sibling of the answer, never a reason to read the full conversation.
-  function openHistory(row) {
-    if (!chatgpt || !row.matches("[data-turn-response]")) return [];
+  function historyTurn(row) {
+    if (!chatgpt || !row.matches("[data-turn-response]")) return;
     const turn = row.closest("[data-talvt-turn-state]");
-    if (!turn) return [];
+    if (!turn) return;
     const sameTurn = (n) =>
       n.closest("[data-talvt-turn-state]") === turn &&
       !n.closest(excluded + ",pre,code") &&
       visible(n);
     const replies = all(turn, "[data-turn-response]").filter(sameTurn);
-    if (replies.length !== 1 || replies[0] !== row) return [];
+    if (replies.length === 1 && replies[0] === row) return turn;
+  }
+  function openHistory(row, turn = historyTurn(row)) {
+    if (!turn) return [];
     return all(turn, "[data-history-section][data-open=true]").filter(
       (n) =>
-        sameTurn(n) &&
+        n.closest("[data-talvt-turn-state]") === turn &&
+        !n.closest(excluded + ",pre,code") &&
+        visible(n) &&
         (!n.closest(rowSelector) || n.closest(rowSelector) === row),
     );
+  }
+  function historyThoughts(sections) {
+    return sections.flatMap((section) =>
+      all(section, "[data-transcript-key^=chatgpt-reasoning-group]").filter(
+        (node) =>
+          node.closest("[data-history-section]") === section &&
+          !node.closest(excluded + ",pre,code") &&
+          visible(node),
+      ),
+    );
+  }
+  // DeepSeek currently uses generated class names and no button role.
+  // The timer belongs to its own control between two icons above the
+  // answer. Never promote a matching span from Markdown or a source card.
+  function dsThoughtTrigger(row) {
+    if (!row.matches(".ds-message") || dsRole(row) !== "assistant") return;
+    const answer = row.querySelector(":scope > " + dsAnswer);
+    const panel = answer?.previousElementSibling;
+    if (!panel || !visible(answer) || !panel.matches("div")) return;
+    const timers = all(
+      panel,
+      ":scope > div > div > div.ds-icon:has(svg) + span:has(+ div.ds-icon svg)",
+    ).filter(
+      (n) =>
+        safeDisclosure(row, n) &&
+        !n.closest(".ds-think-content," + dsCards) &&
+        getComputedStyle(n).cursor === "pointer" &&
+        /^(?:已(?:深度)?思考(?:\s*[（(]用时\s*(?:\d+\s*分(?:钟)?\s*)?\d+(?:\.\d+)?\s*秒[）)])?|Thought for \d+(?:\.\d+)? seconds?)$/i.test(
+          label(n),
+        ),
+    );
+    return timers.length === 1 ? timers[0] : null;
+  }
+
+  // Only report the page's own disclosure, never a prose button or a
+  // generic "More" action. Callers still decide whether a live, authorized
+  // answer can be opened. No simulated events or visibility changes here.
+  function thoughtDisclosure(row) {
+    if (
+      !row?.matches(rowSelector) ||
+      !visible(row) ||
+      row.closest(excluded + ",pre,code," + thought) ||
+      row.parentElement?.closest(rowSelector)
+    )
+      return null;
+    let trigger, root, details;
+    let expanded = false;
+    const unique = (scope, selector) => {
+      const candidates = all(scope, selector).filter(visible);
+      return candidates.length === 1 ? candidates[0] : null;
+    };
+    if (chatgpt) {
+      root = historyTurn(row);
+      if (!root || root.dataset.talvtTurnState !== "complete") return null;
+      trigger = unique(
+        root,
+        "[data-turn-recap=initial] button[data-turn-disclosure-button]:is([aria-expanded=true],[aria-expanded=false])",
+      );
+      if (
+        !trigger ||
+        trigger.closest("[data-talvt-turn-state]") !== root ||
+        trigger.closest(rowSelector + ",[data-history-section]") ||
+        !/^(?:已?思考|已?推理|thought\b|reasoned\b|reasoning\b)/i.test(
+          trigger.innerText.trim(),
+        )
+      )
+        return null;
+      const sections = openHistory(row, root).filter(
+        (section) => section.dataset.historySection === "recap:initial",
+      );
+      expanded = sections.length > 0;
+      details = historyThoughts(sections);
+    } else if (deepseek) {
+      trigger = dsThoughtTrigger(row);
+      if (!trigger) return null;
+      root = trigger.parentElement.parentElement.parentElement;
+      details = all(root, ".ds-think-content").filter(
+        (node) =>
+          owner(row, node) && !node.parentElement.closest(".ds-think-content"),
+      );
+    } else if (gemini) {
+      if (!row.matches("model-response,response-container")) return null;
+      root = unique(row, "model-thoughts");
+      if (!root || !fromProcess(row, root)) return null;
+      trigger = unique(
+        root,
+        "button:is([aria-expanded=true],[aria-expanded=false])",
+      );
+      if (
+        !safeDisclosure(row, trigger) ||
+        trigger.closest(".thoughts-content,.markdown,thinking-overlay") ||
+        !/^(?:(?:show|hide) (?:thinking|thoughts)|(?:显示|展开|收起|隐藏|查看)思考(?:过程|详情)?)$/i.test(
+          trigger.getAttribute("aria-label")?.trim() || label(trigger),
+        )
+      )
+        return null;
+      details =
+        trigger.getAttribute("aria-expanded") === "true"
+          ? all(root, ".thoughts-content,message-content").filter(
+              (node) =>
+                owner(row, node) &&
+                !node.parentElement.closest(
+                  ".thoughts-content,message-content",
+                ),
+            )
+          : [];
+    } else {
+      if (!row.matches("[data-testid=receive_message]")) return null;
+      root = unique(row, ".message-node-cot-summary");
+      if (!root || !fromProcess(row, root)) return null;
+      trigger = unique(
+        root,
+        '[class*="thinking-box-root"] [data-thinking-box=content] > [data-thinking-box=title] div[class*="group/thinking-title"].cursor-pointer.select-none:has(> span[data-thinking-box=title-icon])',
+      );
+      if (
+        !safeDisclosure(row, trigger) ||
+        !/^(?:已完成思考|已思考|思考完成)/.test(label(trigger))
+      )
+        return null;
+      details = all(root, "[data-thinking-box=step-message]").filter((node) =>
+        owner(row, node),
+      );
+    }
+    if (
+      !(trigger instanceof HTMLElement) ||
+      trigger.parentElement.closest(excluded + ",pre,code," + body) ||
+      trigger.closest(
+        "a,[role=link],:disabled,[aria-disabled=true],[data-url],[data-copy-href],form,[formaction],[form]",
+      ) ||
+      trigger.querySelector(
+        "a,[role=link],input,select,textarea,form,[data-url],[data-copy-href],button",
+      )
+    )
+      return null;
+    const parts = details.map((node) => {
+      const { text, links } = content([node], new Set(), new Set(), true);
+      return [text.trim(), links.map((link) => link.url)];
+    });
+    return {
+      trigger,
+      root,
+      expanded:
+        expanded ||
+        details.length > 0 ||
+        trigger.getAttribute("aria-expanded") === "true",
+      ready: parts.length > 0 && parts.every(([text]) => !!text),
+      signature: JSON.stringify(parts),
+    };
   }
   function historySearch(root, own, summaries, browsed) {
     const groups = new Set();
@@ -1336,17 +1492,7 @@
             !n.closest("pre,code,[data-history-section]"),
         ),
       );
-      for (const section of history) {
-        for (const node of all(
-          section,
-          "[data-transcript-key^=chatgpt-reasoning-group]",
-        ))
-          if (
-            node.closest("[data-history-section]") === section &&
-            !node.closest("pre,code")
-          )
-            pieces.add(node);
-      }
+      for (const node of historyThoughts(history)) pieces.add(node);
       panelIds(pieces);
       for (const node of pieces) {
         if (
@@ -1359,6 +1505,15 @@
         )
           continue;
         if (skip.has(node)) continue;
+        if (
+          gemini &&
+          node.matches("model-thoughts") &&
+          all(node, "button[aria-expanded=false]").some(
+            (button) =>
+              !button.closest("message-content,.thoughts-content,.markdown"),
+          )
+        )
+          continue;
         // During a fade the outgoing and incoming activity labels can
         // coexist. Keep each visible label separate, including its timing.
         const animated =
@@ -1374,7 +1529,11 @@
           add(
             { kind: "thought", title: "页面展示的思考", ...info },
             node,
-            "web-detail-" + panelKeys.get(node) + (i ? "." + (i + 1) : ""),
+            (gemini && node.matches("thinking-overlay")
+              ? "web-summary-"
+              : "web-detail-") +
+              panelKeys.get(node) +
+              (i ? "." + (i + 1) : ""),
           );
         }
       }
@@ -1973,7 +2132,7 @@
             );
           }
           if (!n && node.querySelector("[data-testid=expand-result-btn]"))
-            gaps.add("思考详情未展开，仅记录可见状态");
+            gaps.add(missingThought);
           continue;
         }
         const info = content([node], skipWithRoot(skip, node), gaps, true);
@@ -2006,7 +2165,16 @@
           "cards",
         );
       if (!allow) gaps.add("思考记录未开启");
-      else if (!steps.some((s) => s.kind === "thought"))
+      else if (
+        web &&
+        !steps.some((s) => s.id.startsWith("thought-web-detail-")) &&
+        thoughtDisclosure(el)
+      )
+        gaps.add(missingThought);
+      else if (
+        !steps.some((s) => s.kind === "thought") &&
+        !gaps.has(missingThought)
+      )
         gaps.add("未观察到页面展示的思考");
     }
     function blocks(selector) {
@@ -2132,13 +2300,9 @@
     };
   }
   function compatible(a, b) {
-    // A visible Gemini status can be replaced in the same DOM element.
-    // Preserve distinct steps, but keep streaming fragments of one together.
-    if (
-      gemini &&
-      a.kind === "thought" &&
-      a.id.startsWith("thought-web-detail-")
-    )
+    // Remounting a process list or rotating a status can put an unrelated
+    // step at a previous DOM position. Combine streaming prefixes only.
+    if (a.kind === "thought" && (gemini || a.id.includes("-detail-")))
       return a.text.startsWith(b.text) || b.text.startsWith(a.text);
     if (a.kind !== "search") return true;
     // A remounted group can reuse a position, or the page can replace a
@@ -2278,12 +2442,24 @@
       return current;
     const steps = [...old.steps];
     for (const step of current.steps) {
-      if (
-        gemini &&
-        step.kind === "thought" &&
-        steps.some((s) => s.kind === "thought" && s.text === step.text)
-      )
-        continue;
+      if (gemini && step.kind === "thought") {
+        const same = steps.findIndex(
+          (s) => s.kind === "thought" && s.text === step.text,
+        );
+        // Animated summaries can move between slots. A matching expanded
+        // paragraph can also add formatting or links to the same words.
+        if (same >= 0) {
+          if (step.id.startsWith("thought-web-summary-")) continue;
+          if (
+            steps[same].id.startsWith("thought-web-summary-") &&
+            !steps.some((s) => s.id === step.id)
+          ) {
+            const { observedAt, order } = steps[same];
+            steps[same] = { ...step, observedAt, order };
+            continue;
+          }
+        }
+      }
       let id = step.id;
       let at = steps.findIndex((s) => s.id === id && s.provenance === "原页");
       let attempt = 1;
@@ -2300,9 +2476,11 @@
         step.kind === "search"
           ? searchMerge(previous, step)
           : (step.text === step.title && previous.text !== previous.title) ||
-              (gemini &&
+              (step.kind === "thought" &&
                 previous.text.startsWith(step.text) &&
-                previous.text.length > step.text.length)
+                (previous.text.length > step.text.length ||
+                  (previous.text === step.text &&
+                    previous.links?.length > step.links?.length)))
             ? previous
             : step;
       steps[at] = {
@@ -2396,7 +2574,7 @@
         !(
           steps.some(
             (s) => s.kind === "thought" && s.id.includes("-detail-"),
-          ) && reason === "思考详情未展开，仅记录可见状态"
+          ) && reason === missingThought
         ) &&
         !(message.text && reason === "未识别可见正文"),
     );
@@ -2413,6 +2591,7 @@
     searchDisclosures,
     beginSearchDisclosure,
     endSearchDisclosure,
+    thoughtDisclosure,
     geminiChipState,
     chatgptChipState,
   });

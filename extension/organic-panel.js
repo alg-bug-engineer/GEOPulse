@@ -305,6 +305,20 @@
       recovery = null;
     return (result?.ok && (await handshake(tabId))) || attempt.problem;
   }
+  function progress(state, page) {
+    const remaining = (page.pendingThoughts || 0) + (page.pendingSources || 0);
+    if (!remaining)
+      return state.missing
+        ? "有 " + state.missing + " 项未补全，可在回放中查看"
+        : "";
+    const tasks = [
+      page.pendingThoughts && "思考",
+      page.pendingSources && "引用",
+    ]
+      .filter(Boolean)
+      .join("和");
+    return `正在补全${tasks}，还剩 ${remaining} 处`;
+  }
   function render(state, page) {
     reload.hidden = true;
     if ((state?.site || "doubao") !== shownSite?.id) state = null;
@@ -379,11 +393,7 @@
               ? "等待网页显示已发送的问题，草稿不会保存。"
               : "正在保存新消息",
           stamp,
-          page.pendingSources
-            ? "正在补全引用，还剩 " + page.pendingSources + " 处"
-            : state.missing
-              ? "有 " + state.missing + " 项未补全，可在回放中查看"
-              : "",
+          progress(state, page),
         ]
           .filter(Boolean)
           .join(" · ")
@@ -438,7 +448,7 @@
       const pending = ["login", "verify", "patrol", "loading", "slow"].includes(
         page?.code,
       );
-      if (page?.pendingSources) {
+      if (page?.pendingSources || page?.pendingThoughts) {
         timer = setTimeout(() => refresh(), 1100);
       } else if (pending || (page?.ok && !page.rows && attempt < 2)) {
         const delay =

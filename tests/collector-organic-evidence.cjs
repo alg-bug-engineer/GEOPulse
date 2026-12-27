@@ -32,6 +32,17 @@ const reply = (s) =>
   s +
   "</article>";
 const copy = '<button data-testid="message_action_copy">复制</button>';
+const thoughtState = (page, index = 0) =>
+  page.evaluate((index) => {
+    const row = organicEvidence.rows()[index].el;
+    const before = document.body.innerHTML;
+    const state = organicEvidence.thoughtDisclosure(row);
+    if (document.body.innerHTML !== before)
+      throw Error("Disclosure lookup mutated the page");
+    if (!state) return null;
+    const { trigger, root, ...result } = state;
+    return { ...result, contained: root.contains(trigger) };
+  }, index);
 
 (async () => {
   const browser = await chromium.launch({
@@ -558,9 +569,9 @@ const copy = '<button data-testid="message_action_copy">复制</button>';
       '<div class="message-node-cot-summary">' +
       '<div class="relative"><div class="group/thinking-box-root">' +
       '<div data-thinking-box="content"><div data-thinking-box="title">' +
+      '<div class="group/thinking-title cursor-pointer select-none"><span data-thinking-box="title-icon"><svg data-testid="expand-result-btn" hidden></svg></span>' +
       title +
-      "</div>" +
-      '<button data-testid="expand-result-btn">展开</button>' +
+      "</div></div>" +
       details
         .map(
           (detail) =>
@@ -593,6 +604,11 @@ const copy = '<button data-testid="message_action_copy">复制</button>';
       ["求解问题", "第一步", "第二步"],
     );
     await mount(reply(expert("已完成思考") + original + copy));
+    const foldedThought = await thoughtState(page);
+    assert.ok(foldedThought.contained);
+    assert.equal(foldedThought.expanded, false);
+    assert.equal(foldedThought.ready, false);
+    assert.doesNotMatch(foldedThought.signature, /PRIVATE/);
     const end = await merge(during, await read());
     assert.deepEqual(
       end.steps.map((s) => s.text),
@@ -606,6 +622,11 @@ const copy = '<button data-testid="message_action_copy">复制</button>';
       ),
     );
     const latest = await merge(end, await read());
+    const openThought = await thoughtState(page);
+    assert.equal(openThought.expanded, true);
+    assert.equal(openThought.ready, true);
+    assert.notEqual(foldedThought.signature, openThought.signature);
+    assert.doesNotMatch(openThought.signature, /PRIVATE/);
     assert.equal(latest.steps.at(-1).text, "第三步");
     assert.deepEqual(await merge(latest, await read()), latest);
     await mount(
@@ -616,6 +637,20 @@ const copy = '<button data-testid="message_action_copy">复制</button>';
       [["A", "B"]],
     );
     assert.doesNotMatch(JSON.stringify(await read(false)), /第一步|已完成思考/);
+    const fakeThought = expert("已完成思考");
+    for (const bad of [
+      text(fakeThought),
+      "<pre>" + fakeThought + "</pre>",
+      fakeThought + fakeThought,
+      fakeThought.replace("title-icon", "other"),
+      fakeThought.replace("cursor-pointer", "not-clickable"),
+      fakeThought.replace("已完成思考", "另一个操作"),
+      fakeThought.replace("已完成思考", '<a href="/elsewhere">已完成思考</a>'),
+      '<a href="/elsewhere">' + fakeThought + "</a>",
+    ]) {
+      await mount(reply(bad + original + copy));
+      assert.equal(await thoughtState(page), null);
+    }
     const badge = '<span data-citation="" aria-describedby="hover">[2]</span>';
     const tooltip =
       '<div id="hover" role="tooltip"><a href="https://hover.invalid/">资料二</a></div>';
@@ -1076,6 +1111,45 @@ async function deepSeek(browser) {
   assert.equal(retained.steps[1].text, "搜索到 17 个网页");
   assert.equal(retained.steps[3].results.length, 4);
   assert.equal(retained.steps[4].text, "思考丙");
+  const timer =
+    '<div class="ds-icon"><svg></svg></div><span style="cursor:pointer">已思考（用时 2 秒）</span><div class="ds-icon"><svg></svg></div>';
+  const dsReasoned = (header, content = "") =>
+    '<div class="ds-message"><div><div><div>' +
+    header +
+    "</div></div>" +
+    content +
+    '</div><div class="ds-assistant-message-main-content">答案</div></div>';
+  await mount(dsReasoned(timer));
+  assert.equal((await thoughtState(page)).expanded, false);
+  assert.match((await read(0, true)).gaps.join(), /未展开/);
+  assert.doesNotMatch(JSON.stringify(await read(0)), /用时|未展开/);
+  await mount(
+    dsReasoned(
+      timer,
+      "<div class=ds-think-content><div class=ds-markdown>甲</div></div><div class=ds-think-content>乙</div>",
+    ),
+  );
+  const dsOpen = await thoughtState(page);
+  assert.ok(dsOpen.expanded && dsOpen.ready);
+  const dsLoaded = await read(0, true);
+  assert.deepEqual(
+    dsLoaded.steps.map((s) => s.text),
+    ["甲", "乙"],
+  );
+  await mount(dsReasoned(timer));
+  const dsRetained = await merge(dsLoaded, await read(0, true));
+  assert.deepEqual(dsRetained.steps, dsLoaded.steps);
+  assert.doesNotMatch(dsRetained.gaps.join(), /未展开/);
+  for (const fake of [
+    timer.replace("cursor:pointer", "cursor:text"),
+    timer.replace("已思考（用时 2 秒）", "13 个网页"),
+    timer.replace("ds-icon", "other"),
+    timer.replace("<span ", '<span aria-disabled="true" '),
+    timer + timer,
+  ]) {
+    await mount(dsReasoned(fake));
+    assert.equal(await thoughtState(page), null);
+  }
   await page.close();
   console.log(
     "Passed organic DeepSeek row, visible thinking, portal isolation, citations and stream rank checks.",
@@ -1258,11 +1332,11 @@ async function webChat(browser, site) {
     await mount(`
       <div data-turn-key="turn-42"><section data-talvt-turn-state="complete">
         <div data-user-message-bubble><span>PRIVATE</span><div data-search-result-target><div dir=auto>共同外层的问题</div></div></div>
-        <div data-turn-recap><button data-turn-disclosure-button>思考了 13 秒</button></div>
-        <div data-history-section data-open=true>
+        <div data-turn-recap=initial><div><button data-turn-disclosure-button aria-expanded=true>思考了 13 秒</button></div></div>
+        <div data-history-section="recap:initial" data-open=true>
           <div data-transcript-key="chatgpt-reasoning-group-7"><h4 data-conversation-role=assistant>PRIVATE</h4><div data-markdown-text-style>展开思考<a href="https://notes.invalid/thought">内部注记</a></div><button aria-label="已搜索网页">仅在思考中</button></div>
         </div>
-        <div data-history-section data-open=true><div data-transcript-key="00000000-0000-0000-0000-000000000042">
+        <div data-history-section="recap:initial" data-open=true><div data-transcript-key="00000000-0000-0000-0000-000000000042">
           <div class="chatgpt-dil-tool-group"><div data-dil-response>
             <div class="citation-wrapper"><button data-d-component=pressable aria-label="已搜索网页">已搜索网页</button></div>
           </div></div>
@@ -1292,6 +1366,12 @@ async function webChat(browser, site) {
     );
     assert.equal((await read(0)).text, "共同外层的问题");
     const modern = await read(1, true);
+    const openState = await thoughtState(page, 1);
+    assert.equal(openState.expanded, true);
+    assert.equal(openState.ready, true);
+    assert.doesNotMatch(openState.signature, /PRIVATE|仅在思考中/);
+    assert.equal(await thoughtState(page, 0), null);
+    assert.equal(await thoughtState(page, 3), null);
     assert.equal(modern.status, "complete");
     assert.equal(modern.text, "回复官网site.invalid\n+1");
     assert.deepEqual(
@@ -1351,6 +1431,9 @@ async function webChat(browser, site) {
     assert.deepEqual(custom.steps[1].results, activity.steps[1].results);
     assert.doesNotMatch(JSON.stringify(custom), /PRIVATE|展开思考/);
     await page.evaluate(() => {
+      document
+        .querySelector("[data-turn-disclosure-button]")
+        .setAttribute("aria-expanded", "false");
       for (const section of document.querySelectorAll("[data-history-section]"))
         section.dataset.open = "false";
       document
@@ -1361,6 +1444,16 @@ async function webChat(browser, site) {
         );
     });
     const folded = await read(1, true);
+    const foldedState = await thoughtState(page, 1);
+    assert.equal(foldedState.expanded, false);
+    assert.equal(foldedState.ready, false);
+    assert.match(folded.gaps.join(), /思考详情未展开/);
+    const merged = await page.evaluate(
+      ([a, b]) => organicEvidence.merge(a, b),
+      [modern, folded],
+    );
+    assert.doesNotMatch(merged.gaps.join(), /思考详情未展开/);
+    assert.equal(merged.steps[0].text, "展开思考内部注记");
     assert.doesNotMatch(
       JSON.stringify(folded),
       /展开思考|内部注记|notes.invalid|已搜索网页/,
@@ -1373,6 +1466,11 @@ async function webChat(browser, site) {
     assert.equal(preserved.steps[0].results[0].title, "后续资料");
     assert.equal((await read(3)).text, "生成中");
     assert.equal((await read(3)).status, "generating");
+    await page.evaluate(() => {
+      const recap = document.querySelector("[data-turn-recap]");
+      recap.after(recap.cloneNode(true));
+    });
+    assert.equal(await thoughtState(page, 1), null);
 
     // ChatGPT's citation carousel changes the trigger's href and text in
     // place. The occurrence in the answer is identified by its copy reference.
@@ -1658,6 +1756,70 @@ async function webChat(browser, site) {
       ],
     );
     assert.equal(new Set(timeline.steps.map((s) => s.id)).size, 3);
+    const model = (
+      open,
+      detail,
+      caption = open ? "Hide thinking" : "Show thinking",
+    ) =>
+      `<model-response>
+        <model-thoughts>
+          <button aria-expanded="${open}">${caption}</button>
+          ${detail ? '<div class="thoughts-content"><message-content><div class="markdown">' + detail + "</div></message-content></div>" : ""}
+        </model-thoughts>
+        <message-content>回答</message-content>
+      </model-response>`;
+    await mount(model(false, ""));
+    assert.equal((await thoughtState(page)).expanded, false);
+    const waiting = await read(0, true);
+    assert.match(waiting.gaps.join(), /思考详情未展开/);
+    assert.equal(waiting.steps.length, 0);
+    await mount(
+      model(
+        true,
+        '<p>可见思考</p><p>二段<a href="https://note.invalid/help?token=PRIVATE">注释</a></p><span hidden>PRIVATE</span>',
+      ),
+    );
+    const details = await thoughtState(page);
+    assert.ok(details.expanded && details.ready);
+    assert.doesNotMatch(details.signature, /PRIVATE/);
+    assert.doesNotMatch(
+      JSON.stringify(await read(0)),
+      /注释|可见思考|note.invalid|PRIVATE/,
+    );
+    const loaded = await read(0, true);
+    assert.equal(loaded.text, "回答");
+    assert.equal(loaded.steps[0].text, "可见思考\n二段注释");
+    assert.equal(loaded.steps[0].links[0].url, "https://note.invalid/help");
+    const retainedThought = await page.evaluate(
+      ([a, b]) => organicEvidence.merge(organicEvidence.merge(a, b), a),
+      [waiting, loaded],
+    );
+    assert.deepEqual(retainedThought.steps, loaded.steps);
+    assert.doesNotMatch(retainedThought.gaps.join(), /未展开/);
+    await mount(model(false, "PRIVATE"));
+    assert.doesNotMatch(JSON.stringify(await read(0, true)), /PRIVATE/);
+    assert.doesNotMatch((await thoughtState(page)).signature, /PRIVATE/);
+    await mount(
+      "<model-response><thinking-overlay>同一阶段</thinking-overlay><message-content>回答</message-content></model-response>",
+    );
+    const brief = await read(0, true);
+    await mount(model(true, '同一<a href="https://note.invalid/2">阶段</a>'));
+    const richer = await page.evaluate(
+      ([a, b]) => organicEvidence.merge(a, b),
+      [brief, await read(0, true)],
+    );
+    assert.equal(richer.steps.length, 1);
+    assert.equal(richer.steps[0].links[0].url, "https://note.invalid/2");
+    for (const bad of [
+      model(false, "", "Show actions"),
+      model(false, "").replace('aria-expanded="false"', ""),
+      model(false, "").replace("<button ", "<button disabled "),
+      model(false, "").replace("model-thoughts", "thinking-overlay"),
+      model(false, "").replace("<button ", "<button aria-disabled=true "),
+    ]) {
+      await mount(bad);
+      assert.equal(await thoughtState(page), null);
+    }
     await mount(`
       <user-query><user-query-content><span class=cdk-visually-hidden>PRIVATE</span><div class=query-text><p class=query-text-line>测试来源</p></div></user-query-content></user-query>
       <model-response><message-content><div class="markdown markdown-main-panel">

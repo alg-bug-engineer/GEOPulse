@@ -1,6 +1,6 @@
 // Isolated world, supported chat origins only. No editor reads, navigation or requests.
-// Only a completed answer's own verified source controls may be activated.
-// Never click a link, the composer, a thought disclosure or Send.
+// Only a completed answer's own verified source and opt-in thought
+// disclosures may be activated. Never click a link, the composer or Send.
 // A visible user echo AND a user-initiated send are required for a live turn.
 (() => {
   const site = organicSites.fromURL(location.href);
@@ -768,6 +768,131 @@
     };
   }
 
+  // At most one thought disclosure belongs to the current send. Let it
+  // finish before hover cards: opening the transcript moves the answer.
+  function thoughtPanels(signal, allowed, capture, sources) {
+    const visited = new WeakSet();
+    let job, timer;
+    function finish() {
+      clearTimeout(timer);
+      if (!job) return;
+      const { owner, entry } = job;
+      job = null;
+      if (!signal.aborted && allowed(owner, entry))
+        sources.enqueue(owner, entry);
+    }
+    signal.addEventListener("abort", finish);
+    function interact(event) {
+      if (!job || !event.isTrusted) return;
+      if (
+        job.root.contains(event.target) ||
+        (event.type === "keydown" && event.key === "Escape")
+      )
+        finish();
+    }
+    for (const type of [
+      "pointerdown",
+      "wheel",
+      "touchstart",
+      "keydown",
+      "focusin",
+      "click",
+    ])
+      document.addEventListener(type, interact, {
+        signal,
+        capture: true,
+        passive: true,
+      });
+    function advance() {
+      if (!job || signal.aborted) return;
+      const { owner, entry, trigger, root } = job;
+      if (!allowed(owner, entry)) return finish();
+      const state = evidence.thoughtDisclosure(owner);
+      if (
+        !state ||
+        state.trigger !== trigger ||
+        state.root !== root ||
+        !trigger.isConnected ||
+        !visible(trigger) ||
+        trigger.closest(
+          "a,form,[contenteditable=true],[role=dialog],[role=menu],[inert],nav,pre,code",
+        ) ||
+        trigger.matches(":focus-within") ||
+        showing("dialog[open],[aria-modal=true]")
+      )
+        return finish();
+      const now = Date.now();
+      if (!job.started) {
+        if (state.expanded || now - job.since > 60000) return finish();
+        if (
+          sources.pending ||
+          now - entry.textAt < 400 ||
+          trigger.matches(":hover")
+        ) {
+          timer = setTimeout(advance, 250);
+          return;
+        }
+        job.started = now;
+        trigger.click();
+      } else {
+        if (job.signature !== state.signature) {
+          job.signature = state.signature;
+          job.stable = now;
+        }
+        // Wait through animations and late paragraphs. A final scan also
+        // covers CSS-only reveals without a mutation to the answer.
+        if (
+          (state.ready && now - job.stable >= 480) ||
+          now - job.started >= 4000
+        ) {
+          if (
+            state.expanded &&
+            capture(owner) &&
+            job &&
+            allowed(owner, entry)
+          ) {
+            const last = evidence.thoughtDisclosure(owner);
+            if (
+              last?.trigger === trigger &&
+              last.root === root &&
+              last.expanded &&
+              !trigger.matches(":hover,:focus-within") &&
+              !root.matches(":focus-within")
+            )
+              trigger.click();
+          }
+          return finish();
+        }
+      }
+      if (job) timer = setTimeout(advance, 120);
+    }
+    return {
+      enqueue(owner, entry) {
+        // A repaint of an earlier answer must not cancel the live turn.
+        if (job && !allowed(job.owner, job.entry)) finish();
+        if (job) return job.entry === entry;
+        if (visited.has(entry) || !entry.message.text || !allowed(owner, entry))
+          return false;
+        const state = evidence.thoughtDisclosure(owner);
+        if (!state) return false;
+        visited.add(entry);
+        if (state.expanded) return false;
+        job = {
+          owner,
+          entry,
+          trigger: state.trigger,
+          root: state.root,
+          since: Date.now(),
+        };
+        timer = setTimeout(advance, 260);
+        return true;
+      },
+      get pending() {
+        return job ? 1 : 0;
+      },
+    };
+  }
+
   function create(grant) {
     const { thought, mode, automatic = false } = grant;
     let { id, epoch } = grant;
@@ -817,31 +942,50 @@
       discarded = false,
       failed;
     const observer = new MutationObserver(onChanges);
+    const allowed = (owner, entry) =>
+      !stopping &&
+      !!chrome.runtime?.id &&
+      preferences.enabled &&
+      !ticket?.left &&
+      (!site.stream ||
+        (ticket?.answer === entry && !ticket.regenerate && !editing)) &&
+      path() === currentPath &&
+      !blocked() &&
+      entry.turn.answer === entry &&
+      known.get(owner) === entry &&
+      entry.message.status === "complete" &&
+      evidence.rows().some((row) => row.el === owner && get(row) === entry);
+    const capture = (owner) => {
+      changed.add(owner);
+      scan();
+      return !signal.aborted;
+    };
     const sources =
       automatic &&
       live &&
-      (site.stream ? panelSources : webSources)(
+      (site.stream ? panelSources : webSources)(signal, allowed, capture);
+    const thoughts =
+      sources &&
+      thought &&
+      thoughtPanels(
         signal,
         (owner, entry) =>
-          !stopping &&
-          !!chrome.runtime?.id &&
-          preferences.enabled &&
-          !ticket?.left &&
-          (!site.stream ||
-            (ticket?.answer === entry && !ticket.regenerate && !editing)) &&
-          path() === currentPath &&
-          !blocked() &&
-          entry.turn.answer === entry &&
-          known.get(owner) === entry &&
-          entry.message.status === "complete" &&
-          evidence.rows().some((row) => row.el === owner && get(row) === entry),
-        (owner) => {
-          changed.add(owner);
-          scan();
-          return !signal.aborted;
-        },
+          preferences.thought &&
+          ticket?.answer === entry &&
+          !ticket.regenerate &&
+          !editing &&
+          allowed(owner, entry),
+        capture,
+        sources,
       );
+    function completeDetails(owner, entry) {
+      if (sources && !(thoughts && thoughts.enqueue(owner, entry)))
+        sources.enqueue(owner, entry);
+    }
     const api = {
+      get pendingThoughts() {
+        return thoughts?.pending || 0;
+      },
       get pendingSources() {
         return sources?.pending || 0;
       },
@@ -1607,8 +1751,11 @@
             }
           }
           known.set(row.el, entry);
-          if (sources && entry.turn.answer === entry)
-            sources.enqueue(row.el, entry);
+          if (
+            entry.turn.answer === entry &&
+            entry.message.status === "complete"
+          )
+            completeDetails(row.el, entry);
         }
         changed.clear();
         if (!dirty.size) return;
@@ -1706,7 +1853,7 @@
           const row = evidence.rows().find((r) => get(r) === entry);
           if (row && evidence.read(row, { thought: false }).text === text) {
             update(entry, { ...entry.message, status: "complete" });
-            if (sources) sources.enqueue(row.el, entry);
+            completeDetails(row.el, entry);
             commit();
           }
         }, 1500);
@@ -1998,6 +2145,7 @@
           path: path(),
           rows: evidence.rows().length,
           pendingSources: active?.pendingSources || 0,
+          pendingThoughts: active?.pendingThoughts || 0,
           failure,
         };
       }
