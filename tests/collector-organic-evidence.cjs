@@ -1171,6 +1171,76 @@ async function webChat(browser, site) {
     assert.equal(history.steps.length, 1);
     assert.equal(history.steps[0].text, "Searching the web");
     assert.equal(history.steps[0].results.length, 1);
+    assert.equal(history.steps[0].title, "检索与来源");
+    await mount(`<model-response>
+      <thinking-overlay><div class="thinking-container"><div class="animated-thinking-content">
+        <span>Searching the web</span><span id="summary">正在比较观测值</span>
+        <span hidden>PRIVATE</span>
+      </div></div></thinking-overlay>
+      <message-content>正文</message-content>
+    </model-response>`);
+    const mixed = await read(0, true);
+    assert.deepEqual(
+      mixed.steps.map((s) => [s.kind, s.text]),
+      [
+        ["thought", "正在比较观测值"],
+        ["search", "Searching the web"],
+      ],
+    );
+    const privateOff = await read(0);
+    assert.deepEqual(
+      privateOff.steps.map((s) => s.kind),
+      ["search"],
+    );
+    assert.doesNotMatch(JSON.stringify(privateOff), /PRIVATE|正在比较观测值/);
+    let progress = mixed;
+    for (const text of [
+      "正在比较观测值与预测值",
+      "正在核对单位",
+      "正在核对",
+      "正在核对单位",
+    ]) {
+      await page
+        .locator("#summary")
+        .evaluate((el, t) => (el.textContent = t), text);
+      progress = await page.evaluate(
+        ([prev, now]) => organicEvidence.merge(prev, now),
+        [progress, await read(0, true)],
+      );
+    }
+    assert.deepEqual(
+      progress.steps.filter((s) => s.kind === "thought").map((s) => s.text),
+      ["正在比较观测值与预测值", "正在核对单位"],
+    );
+    assert.equal(progress.steps.filter((s) => s.kind === "search").length, 1);
+    await mount(`<model-response><thinking-overlay><div class="animated-thinking-content">
+      <span>Mapping out schedule constraints</span><span>Verifying the logic manually</span>
+      </div></thinking-overlay><message-content>正文</message-content></model-response>`);
+    const initial = await read(0, true);
+    let timeline = initial;
+    for (const text of [
+      "Verifying the logic manually",
+      "Deducing the exact schedule",
+      "",
+    ]) {
+      await page.locator(".animated-thinking-content").evaluate((el, t) => {
+        el.innerHTML = "<span></span>";
+        el.firstElementChild.textContent = t;
+      }, text);
+      timeline = await page.evaluate(
+        ([prev, now]) => organicEvidence.merge(prev, now),
+        [timeline, await read(0, true)],
+      );
+    }
+    assert.deepEqual(
+      timeline.steps.map((s) => s.text),
+      [
+        "Mapping out schedule constraints",
+        "Verifying the logic manually",
+        "Deducing the exact schedule",
+      ],
+    );
+    assert.equal(new Set(timeline.steps.map((s) => s.id)).size, 3);
     await mount(`
       <user-query><user-query-content><span class=cdk-visually-hidden>PRIVATE</span><div class=query-text><p class=query-text-line>测试来源</p></div></user-query-content></user-query>
       <model-response><message-content><div class="markdown markdown-main-panel">
@@ -1185,19 +1255,20 @@ async function webChat(browser, site) {
         .querySelector("source-inline-chip")
         .insertAdjacentHTML(
           "beforeend",
-          '<div role=dialog class=hover-card-container><inline-source-card><div><a href="https://site.invalid/source?token=PRIVATE"><span class=title>真实标题</span><span class=snippet>资料摘要</span><span class=path-text>来源网站</span></a></div></inline-source-card></div>',
+          '<div role=dialog class=hover-card-container><inline-source-card><div><a href="https://site.invalid/source?token=PRIVATE#:~:text=first"><span class=title>真实标题</span><span class=snippet>资料摘要</span><span class=path-text>来源网站</span></a></div></inline-source-card></div>',
         ),
     );
     assert.equal((await read(0)).text, "测试来源");
     const opened = await read(1);
     assert.equal(opened.status, "complete");
     assert.equal(opened.text, "正文官网参考");
+    assert.equal(opened.steps[0].title, "引用来源");
     assert.doesNotMatch(JSON.stringify(opened), /PRIVATE/);
     assert.deepEqual(
       opened.links.map((l) => [l.kind, l.url]),
       [
         ["link", "https://site.invalid/ordinary"],
-        ["citation", "https://site.invalid/source"],
+        ["citation", "https://site.invalid/source#:~:text=first"],
       ],
     );
     assert.equal(opened.links[1].title, "真实标题");
@@ -1217,6 +1288,131 @@ async function webChat(browser, site) {
     );
     assert.deepEqual(saved.links, opened.links);
     assert.deepEqual(saved.steps, opened.steps);
+
+    const combine = (previous, next) =>
+      page.evaluate(([a, b]) => organicEvidence.merge(a, b), [previous, next]);
+    const firstURL = "https://site.invalid/source#:~:text=first";
+    const nextURL = "https://site.invalid/next";
+    const otherURL = "https://site.invalid/source#:~:text=other";
+    await page.evaluate(() => {
+      document.querySelector("message-content p").append("追加内容");
+    });
+    const appended = await combine(saved, await read(1));
+    assert.equal(appended.links[1].url, firstURL);
+    assert.match(appended.links[1].anchorText, /追加内容/);
+    assert.doesNotMatch(appended.gaps.join(), /未匹配/);
+    // One chip, two successively displayed cards. Reopening either card
+    // must not reorder results or invent multiple citations in the prose.
+    const reveal = (url, title) =>
+      page.evaluate(
+        ([url, title]) => {
+          const chip = document.querySelector("source-inline-chip");
+          chip.querySelector("button").setAttribute("aria-expanded", "true");
+          chip.querySelector("a").href = url;
+          chip.querySelector(".title").textContent = title;
+        },
+        [url, title],
+      );
+    await reveal(nextURL, "第二个来源");
+    const rotated = await combine(appended, await read(1));
+    await reveal(firstURL, "真实标题");
+    const reopened = await combine(rotated, await read(1));
+    for (const snapshot of [rotated, reopened]) {
+      assert.equal(snapshot.links.length, 2);
+      assert.equal(snapshot.links[1].url, firstURL);
+      assert.deepEqual(snapshot.links[1].targets, [
+        { url: firstURL, title: "真实标题" },
+        { url: nextURL, title: "第二个来源" },
+      ]);
+      assert.deepEqual(
+        snapshot.steps[0].results.map((r) => [r.url, r.observedOrder]),
+        [
+          [firstURL, 1],
+          [nextURL, 2],
+        ],
+      );
+    }
+    // A second occurrence with the same label is independent of the first.
+    await page.evaluate((url) => {
+      const chip = document.querySelector("source-inline-chip");
+      const second = chip.cloneNode(true);
+      chip.querySelector("button").setAttribute("aria-expanded", "false");
+      second.querySelector("a").href = url;
+      second.querySelector(".title").textContent = "另一处引用";
+      const carousel = document.createElement("sources-carousel-inline");
+      carousel.append(second);
+      chip.closest("p").append(carousel);
+    }, otherURL);
+    const secondChip = await combine(reopened, await read(1));
+    await page.evaluate(() => {
+      document
+        .querySelectorAll("source-inline-chip button")[1]
+        .setAttribute("aria-expanded", "false");
+    });
+    const bothClosed = await read(1);
+    const retained = await combine(secondChip, bothClosed);
+    assert.deepEqual(retained.links[1].targets, reopened.links[1].targets);
+    assert.equal(retained.links[2].url, otherURL);
+    assert.equal(retained.links[2].targets, undefined);
+    assert.deepEqual(
+      retained.steps[0].results.map((r) => [r.url, r.observedOrder]),
+      [
+        [firstURL, 1],
+        [nextURL, 2],
+        [otherURL, 3],
+      ],
+    );
+    const changedVersion = await combine(
+      { ...retained, version: 1 },
+      { ...bothClosed, version: 2 },
+    );
+    assert.equal(changedVersion.links[1].url, "");
+    assert.deepEqual(changedVersion.steps, []);
+    // Both markers already exist. Open the first marker with two cards,
+    // then the second with a new text fragment of the first URL.
+    await page.evaluate((url) => {
+      const first = document.querySelector("source-inline-chip");
+      first.querySelector("button").setAttribute("aria-expanded", "true");
+      const card = first.querySelector("inline-source-card");
+      const another = card.cloneNode(true);
+      another.querySelector("a").href = url;
+      another.querySelector(".title").textContent = "第二个来源";
+      card.after(another);
+    }, nextURL);
+    const pair = await read(1);
+    await page.evaluate(() => {
+      const buttons = document.querySelectorAll("source-inline-chip button");
+      buttons[0].setAttribute("aria-expanded", "false");
+      buttons[1].setAttribute("aria-expanded", "true");
+    });
+    const observed = await combine(pair, await read(1));
+    assert.deepEqual(observed.links[1].targets, reopened.links[1].targets);
+    assert.equal(observed.links[2].url, otherURL);
+    assert.deepEqual(
+      observed.steps[0].results.map((r) => [r.url, r.observedOrder]),
+      [
+        [firstURL, 1],
+        [nextURL, 2],
+        [otherURL, 3],
+      ],
+    );
+    await page.evaluate(() => {
+      document
+        .querySelectorAll("source-inline-chip button")[1]
+        .setAttribute("aria-expanded", "false");
+      document.querySelector("source-inline-chip").dataset.sourceId =
+        "another-id";
+    });
+    const changedId = await combine(retained, await read(1));
+    assert.equal(changedId.links[1].url, "");
+    assert.equal(changedId.links[2].url, otherURL);
+    await page.evaluate(() => {
+      delete document.querySelector("source-inline-chip").dataset.sourceId;
+      document.querySelector("message-content p > span").textContent = "改写";
+    });
+    const rewritten = await combine(retained, await read(1));
+    assert.equal(rewritten.links[1].url, "");
+    assert.equal(rewritten.links[2].url, "");
   }
   await page.close();
   console.log(

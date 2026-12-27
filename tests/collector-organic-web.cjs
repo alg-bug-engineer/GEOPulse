@@ -117,7 +117,25 @@ function fixture({ id, blank, prefix }) {
               turn--;
               pair(text);
               chat.querySelector("user-query").dataset.messageId = "final-question";
-              chat.querySelector("model-response").dataset.responseId = "final-answer";
+              const final = chat.querySelector("model-response");
+              const partial = final.cloneNode(false);
+              partial.dataset.responseId = "partial";
+              partial.setAttribute("aria-busy","true");
+              partial.innerHTML = "<message-content><p>回答 Gemini</p></message-content>";
+              final.replaceWith(partial);
+              window.remount = mode => {
+                const next = final.cloneNode(true);
+                next.dataset.responseId = mode;
+                chat.querySelector(".question").textContent = mode === "other-question" ? "OTHER_PRIVATE" : text;
+                if (mode === "wrong-prefix") next.querySelector("strong").textContent = "OTHER_PRIVATE";
+                if (mode === "other-question") next.querySelector("strong").textContent = "回答 Gemini OTHER_PRIVATE";
+                if (mode === "final") {
+                  next.style.opacity = 0;
+                  setTimeout(() => next.style.opacity = 1, 330);
+                }
+                chat.querySelector("model-response").replaceWith(next);
+                next.dataset.status = "complete";
+              };
             }, 180);
           }, 15500);
         } else {
@@ -334,9 +352,26 @@ function fixture({ id, blank, prefix }) {
           timeout: 24000,
         });
       }
-      await saved(site, 2, 2);
-
+      const second = await saved(site, 2, 2);
       await open(site, "记录中");
+      if (site.id === "gemini") {
+        const partial = (await records(site.id)).find((r) =>
+          r.path.endsWith("fixture-2"),
+        ).messages[1];
+        assert.equal(partial.text, "回答 Gemini");
+        assert.equal(partial.status, "generating");
+        // A different response ID must not take over the slot unless its
+        // text continues the already saved answer to this very question.
+        await page.evaluate(() => window.remount("wrong-prefix"));
+        await page.evaluate(() => window.remount("other-question"));
+        await page.evaluate(() => window.remount("final"));
+        await saved(site, 2, 2, second);
+        const final = (await records(site.id)).find((r) =>
+          r.path.endsWith("fixture-2"),
+        ).messages[1];
+        assert.equal(final.id, partial.id);
+        assert.equal(final.status, "complete");
+      }
       const items = await records(site.id);
       assert.equal(items.length, 2);
       assert.doesNotMatch(JSON.stringify(items), /PRIVATE|同源流/);
@@ -412,7 +447,88 @@ function fixture({ id, blank, prefix }) {
     await gemini.page.bringToFront();
     await state(gemini, "记录中");
     await send(gemini.page, "Gemini 仍在记录");
-    await saved(gemini, 2, 4);
+    const beforeChips = await saved(gemini, 2, 4);
+    // Gemini can show a complete answer with an ordinary link, then insert
+    // a citation in front of that link. This is not a new reply version.
+    // Its text fragment can span thousands of characters. Verify the actual
+    // destination, independently of the length of the accessible label.
+    const quick =
+      "https://gemini.invalid/quick#:~:text=" +
+      encodeURIComponent("引用原文".repeat(100));
+    await gemini.page.evaluate((url) => {
+      const row = document.querySelector("#chat > :last-child model-response");
+      const extra = row.querySelector("source-footnote").cloneNode(true);
+      extra.className = "extra";
+      extra.querySelector("a").href = url;
+      extra.querySelector("button").textContent = "补充来源";
+      extra.querySelector("button").setAttribute("aria-expanded", "false");
+      extra.querySelector("[role=dialog]").hidden = true;
+      row.querySelector(".plain").before(extra);
+    }, quick);
+    await saved(gemini, 2, 4, beforeChips);
+    const latest = async () =>
+      (await records("gemini")).find((r) => r.path.endsWith("fixture-2"));
+    const inserted = await latest();
+    assert.equal(inserted.messages.length, 4);
+    assert.deepEqual(
+      inserted.messages[3].links.map((l) => l.url),
+      ["", "https://gemini.invalid/plain/5", "https://gemini.invalid/cite/5"],
+    );
+    // In the previous row a card only becomes visible after a CSS fade.
+    // The new row's card opens and closes inside the 160ms debounce period.
+    // Each must be read while visible and stay attached to its own reply.
+    await gemini.page.evaluate(() => {
+      const [first, second] = document.querySelectorAll("model-response");
+      const slow = first.querySelector("source-inline-chip");
+      const fast = second.querySelector(".extra source-inline-chip");
+      const dialog = slow.querySelector("[role=dialog]");
+      dialog.style.opacity = 0;
+      slow.querySelector("a").href = "https://gemini.invalid/slow";
+      setTimeout(() => {
+        dialog.style.opacity = 1;
+      }, 330);
+      fast.querySelector("button").setAttribute("aria-expanded", "true");
+      fast.querySelector("[role=dialog]").hidden = false;
+      setTimeout(() => {
+        fast.querySelector("button").setAttribute("aria-expanded", "false");
+        fast.querySelector("[role=dialog]").hidden = true;
+      }, 90);
+    });
+    await panel.waitForFunction(
+      async ({ id, quick }) => {
+        const { record } = await chrome.runtime.sendMessage({
+          type: "organic.get",
+          id,
+        });
+        return (
+          record.messages[1].links[1].url === "https://gemini.invalid/slow" &&
+          record.messages[3].links[0].url === quick
+        );
+      },
+      { id: inserted.id, quick },
+    );
+    const enriched = await latest();
+    assert.equal(enriched.messages.length, 4);
+    assert.ok(!JSON.stringify(enriched.messages[1]).includes("/quick"));
+    assert.ok(!JSON.stringify(enriched.messages[3]).includes("/slow"));
+    assert.ok(!JSON.stringify(enriched).includes("版本关系待确认"));
+    const replay = await ctx.newPage();
+    await replay.goto(panelUrl + "#organic=" + encodeURIComponent(inserted.id));
+    await replay.getByRole("button", { name: "补充来源" }).click();
+    assert.equal(
+      await replay.locator(".org-target a").getAttribute("href"),
+      quick,
+    );
+    await replay.getByText("过程视图", { exact: true }).click();
+    assert.equal(
+      await replay
+        .locator(".evidence a")
+        .filter({ hasText: "/quick" })
+        .getAttribute("href"),
+      quick,
+    );
+    await replay.close();
+    await gemini.page.bringToFront();
     const all = await records();
     assert.equal(all.length, 4);
     assert.doesNotMatch(JSON.stringify(all), /PRIVATE/);
@@ -437,6 +553,21 @@ function fixture({ id, blank, prefix }) {
         .messages.at(-1).status,
       "stopped",
     );
+    // A distinct answer in the same slot must remain a separate version,
+    // even with identical citation markup during the completion window.
+    await send(gemini.page, "版本核验");
+    await saved(gemini, 2, 8);
+    await gemini.page.evaluate(() => {
+      document.querySelector(
+        "#chat > :last-child model-response strong",
+      ).textContent = "另一份答复";
+    });
+    await saved(gemini, 2, 9);
+    const versions = (await latest()).messages.slice(-2);
+    assert.match(versions[0].text, /^回答 版本核验/);
+    assert.match(versions[1].text, /^另一份答复/);
+    assert.equal(versions[1].version, 2);
+    assert.ok(versions[1].gaps.includes("版本关系待确认"));
     for (const site of sites) {
       assert.deepEqual(await site.page.evaluate(() => window.streamEvents), []);
       assert.equal(

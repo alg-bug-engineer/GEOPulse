@@ -160,6 +160,8 @@ window.organicReader = (() => {
             : "")
       );
     }
+    if (s.title === "引用来源" && !s.queries?.length)
+      return count("资料", actual, n);
     return [
       count("检索词", s.queries?.length || 0, s.expectedQueries),
       count("资料", actual, n),
@@ -178,7 +180,7 @@ window.organicReader = (() => {
           : "";
   const stepTitle = (s) =>
     [
-      s.kind === "thought"
+      s.kind === "thought" || s.title === "引用来源"
         ? s.title || "页面展示的思考"
         : s.id?.startsWith("search-browse-")
           ? "浏览网页"
@@ -305,7 +307,7 @@ window.organicReader = (() => {
         body(box, s);
       } else {
         add(box.querySelector("summary"), "small", coverage(s));
-        if (s.title) add(box, "strong", s.title);
+        if (s.title && s.title !== "引用来源") add(box, "strong", s.title);
         if (s.summary || s.text) add(box, "p", s.summary || s.text);
         for (const q of s.queries || []) add(box, "div", "搜索 · " + q);
         // A long conversation can have thousands of results. Materialize

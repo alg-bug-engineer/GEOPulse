@@ -827,19 +827,34 @@
       }
     }
     if (gemini) {
-      // Gemini uses the same overlay for tool status and reasoning. Only a
-      // complete, fixed search label is safe to record without thought opt-in.
+      // The same overlay can display a tool status and a thought together.
+      // Only the exact public status is independent of the thought setting.
       for (const overlay of all(row, "thinking-overlay")) {
-        if (!owner(row, overlay)) continue;
-        const status = label(overlay, 64);
-        if (
-          !/^(?:Searching the web|Searched the web|(?:正在|已)搜索(?:网页|网络))(?:…|\.{3})?$/i.test(
-            status,
-          )
-        )
+        if (!owner(row, overlay) || overlay.closest("message-content"))
           continue;
-        skip.add(overlay);
-        if (!summaries.includes(status)) summaries.push(status);
+        for (const part of [
+          overlay,
+          ...all(
+            overlay,
+            ".thinking-text,.animated-thinking-content > span,[role=status],:scope > span",
+          ),
+        ]) {
+          if (
+            !owner(row, part) ||
+            part.closest("model-thoughts,.thoughts-content,pre,code")
+          )
+            continue;
+          const status = label(part, 64);
+          if (
+            !/^(?:Searching the web|Searched the web|Searching Google|(?:正在|已)(?:搜索(?:网页|网络)|联网搜索))(?:…|\.{3})?$/i.test(
+              status,
+            )
+          )
+            continue;
+          skip.add(part);
+          if (!summaries.includes(status)) summaries.push(status);
+          if (part === overlay) break;
+        }
       }
       for (const chip of all(row, "source-inline-chip")) {
         if (!owner(row, chip) || chip.closest(thought)) continue;
@@ -879,20 +894,35 @@
           )
         )
           continue;
-        const info = content([node], skip, gaps, true);
-        if (info.text.trim())
+        if (skip.has(node)) continue;
+        // During a fade the outgoing and incoming activity labels can
+        // coexist. Keep each visible label separate, including its timing.
+        const animated =
+          gemini && node.matches("thinking-overlay")
+            ? all(node, ".animated-thinking-content > span").filter((n) =>
+                owner(row, n),
+              )
+            : [];
+        const parts = animated.length > 1 ? animated : [node];
+        for (const [i, part] of parts.entries()) {
+          const info = content([part], skip, gaps, true);
+          if (!info.text.trim()) continue;
           add(
             { kind: "thought", title: "页面展示的思考", ...info },
             node,
-            "web-detail-" + panelKeys.get(node),
+            "web-detail-" + panelKeys.get(node) + (i ? "." + (i + 1) : ""),
           );
+        }
       }
     }
     if (queries.length || results.length || summaries.length)
       add(
         {
           kind: "search",
-          title: "检索与来源",
+          title:
+            gemini && !queries.length && !summaries.length
+              ? "引用来源"
+              : "检索与来源",
           text: summaries.join("\n"),
           queries,
           results,
@@ -1508,19 +1538,30 @@
     return others;
   }
 
+  function sameGeminiCard(a, b) {
+    if ((a.displayRank ?? null) !== (b.displayRank ?? null)) return false;
+    if (a.sourceId && b.sourceId && a.sourceId !== b.sourceId) return false;
+    if (a.url && b.url) return a.url === b.url;
+    return !!a.sourceId && a.sourceId === b.sourceId;
+  }
   function searchMerge(prev, now) {
     const queries =
       now.queries.length >= prev.queries.length ? now.queries : prev.queries;
-    const results = [...now.results];
-    for (const item of prev.results) {
-      const current = results.find(
-        (r) =>
-          r.displayRank === item.displayRank &&
-          (r.url === item.url || (r.sourceId && r.sourceId === item.sourceId)),
+    // Gemini shows one popover at a time. Its local index restarts at one
+    // on every opening, so keep first-seen order across scans of this reply.
+    const results = [...(gemini ? prev.results : now.results)];
+    for (const item of gemini ? now.results : prev.results) {
+      const current = results.find((r) =>
+        gemini
+          ? sameGeminiCard(r, item)
+          : r.displayRank === item.displayRank &&
+            (r.url === item.url ||
+              (r.sourceId && r.sourceId === item.sourceId)),
       );
       if (current) {
         const i = results.indexOf(current);
-        results[i] = { ...current };
+        const fallback = gemini ? current : item;
+        results[i] = { ...(gemini ? item : current) };
         for (const field of [
           "url",
           "snippet",
@@ -1529,12 +1570,18 @@
           "sourceId",
           "title",
         ])
-          if (!current[field] && item[field]) results[i][field] = item[field];
+          if (!results[i][field] && fallback[field])
+            results[i][field] = fallback[field];
       } else results.push(item);
     }
-    results.sort(
-      (a, b) => (a.displayRank ?? Infinity) - (b.displayRank ?? Infinity),
-    );
+    if (gemini)
+      results.forEach((r, i) => {
+        results[i] = { ...r, observedOrder: i + 1 };
+      });
+    else
+      results.sort(
+        (a, b) => (a.displayRank ?? Infinity) - (b.displayRank ?? Infinity),
+      );
     const changed =
       queries.length > prev.queries.length ||
       results.length > prev.results.length;
@@ -1544,6 +1591,7 @@
       // Collapsing a tool invocation can leave only the source cards or
       // aggregate footer. Preserve its earlier visible search status.
       ...((deepseek || web) && !now.text && prev.text && { text: prev.text }),
+      ...(gemini && prev.title === "检索与来源" && { title: prev.title }),
       results,
       queries,
       expectedQueries: now.expectedQueries ?? prev.expectedQueries,
@@ -1552,6 +1600,14 @@
     };
   }
   function compatible(a, b) {
+    // A visible Gemini status can be replaced in the same DOM element.
+    // Preserve distinct steps, but keep streaming fragments of one together.
+    if (
+      gemini &&
+      a.kind === "thought" &&
+      a.id.startsWith("thought-web-detail-")
+    )
+      return a.text.startsWith(b.text) || b.text.startsWith(a.text);
     if (a.kind !== "search") return true;
     // A remounted group can reuse a position, or the page can replace a
     // search step with another. Never move conflicting ranked results into
@@ -1574,10 +1630,48 @@
     }
     return true;
   }
+  // The same Gemini chip can reveal different cards as the user browses
+  // it. Only combine URLs directly observed at this exact occurrence.
+  // A result elsewhere in the answer is never sufficient to bind a chip.
+  function mergeGeminiChip(before, link, cards) {
+    const current = link.url
+      ? link
+      : { ...before, anchorText: link.anchorText };
+    if (current.match !== "direct") return current;
+    if (!link.url && !before.targets?.length) return current;
+    const targets = new Map();
+    for (const marker of link.url ? [before, link] : [before]) {
+      for (const item of marker.targets?.length ? marker.targets : [marker]) {
+        const card = cards.get(item.url);
+        if (!card) return current;
+        targets.set(item.url, {
+          url: item.url,
+          title: card.title || item.title,
+        });
+      }
+    }
+    if (targets.size < 2) return current;
+    const list = [...targets.values()];
+    return { ...current, ...list[0], targets: list };
+  }
   function merge(old, current) {
     if (!old || old.role !== current.role) return current;
+    if (
+      gemini &&
+      ["id", "turnId", "version"].some(
+        (key) =>
+          old[key] != null && current[key] != null && old[key] !== current[key],
+      )
+    )
+      return current;
     const steps = [...old.steps];
     for (const step of current.steps) {
+      if (
+        gemini &&
+        step.kind === "thought" &&
+        steps.some((s) => s.kind === "thought" && s.text === step.text)
+      )
+        continue;
       let id = step.id;
       let at = steps.findIndex((s) => s.id === id && s.provenance === "原页");
       let attempt = 1;
@@ -1593,7 +1687,10 @@
       const update =
         step.kind === "search"
           ? searchMerge(previous, step)
-          : step.text === step.title && previous.text !== previous.title
+          : (step.text === step.title && previous.text !== previous.title) ||
+              (gemini &&
+                previous.text.startsWith(step.text) &&
+                previous.text.length > step.text.length)
             ? previous
             : step;
       steps[at] = {
@@ -1608,13 +1705,25 @@
       message.text = old.text;
       message.tree = old.tree;
       message.links = old.links;
-    } else if (old.text === current.text) {
+    } else if (
+      old.text === current.text ||
+      (gemini && old.text && current.text.startsWith(old.text))
+    ) {
       // A tooltip may have disappeared by the next checkpoint. Preserve it
-      // only for the same version, text, occurrence and unchanged marker.
+      // only for the same version, unchanged text prefix and occurrence.
+      const cards =
+        gemini &&
+        new Map(
+          steps
+            .filter((s) => s.kind === "search" && s.id === "search-web")
+            .flatMap((s) => s.results)
+            .filter((r) => r.url && r.observedOrder && r.displayRank == null)
+            .map((r) => [r.url, r]),
+        );
       message.links = message.links.map((l, i) => {
         const before = old.links[i];
         if (
-          !l.url &&
+          (gemini || !l.url) &&
           l.kind === "citation" &&
           before?.kind === l.kind &&
           before.match === "direct" &&
@@ -1623,7 +1732,7 @@
           JSON.stringify(before.sourceIds) === JSON.stringify(l.sourceIds) &&
           JSON.stringify(before.path) === JSON.stringify(l.path)
         )
-          return before;
+          return gemini ? mergeGeminiChip(before, l, cards) : before;
         return l;
       });
     }

@@ -295,6 +295,7 @@
       gaps = new Set(),
       changed = new Set();
     const stableTimers = new Set();
+    const cardTimers = new Map();
     const get = (r) => {
       const prior = known.get(r.el);
       // Virtualized lists may assign an old element to an unrelated message.
@@ -318,7 +319,6 @@
       pending = Promise.resolve();
     let scanTimer,
       saveTimer,
-      cardTimer,
       watchdog,
       ticket,
       lastTurn,
@@ -368,6 +368,8 @@
         });
     function bind(row, message, turn) {
       const entry = { message, turn, key: row.key, textAt: message.at };
+      if (gemini && message.status === "complete")
+        entry.completedAt = message.at;
       known.set(row.el, entry);
       if (row.key) keys.set(row.role + ":" + row.key, entry);
       dirty.set(message.id, message);
@@ -395,9 +397,29 @@
     function update(entry, next) {
       if (JSON.stringify(entry.message) === JSON.stringify(next)) return false;
       if (entry.message.text !== next.text) entry.textAt = Date.now();
+      if (gemini && next.status === "complete")
+        entry.completedAt ??= Date.now();
       entry.message = next;
       dirty.set(next.id, next);
       return true;
+    }
+    // A Gemini source chip can be inserted between rendered words. Ignore
+    // only the citation nodes, keeping ordinary links in their original order.
+    function geminiProse(message) {
+      let text = "";
+      function visit(node) {
+        if (typeof node === "string") {
+          text += node;
+          return;
+        }
+        const link = message.links[node.ref];
+        if (link?.kind === "citation") return;
+        if (link) text += "\n" + link.url + "\n";
+        if (node.tag === "br" || node.tag === "hr") text += "\n";
+        for (const child of node.children) visit(child);
+      }
+      if (message.tree) visit(message.tree);
+      return text.trim();
     }
     // Doubao can expose completion controls while it is still rendering the
     // last answer. A Markdown "|" may become a table several frames later.
@@ -409,10 +431,20 @@
         ticket?.answer !== entry ||
         ticket.left ||
         ticket.turn !== turn ||
-        turn?.answer !== entry ||
-        Date.now() - entry.textAt > 8000
+        turn?.answer !== entry
       )
         return false;
+      if (
+        gemini &&
+        turn.user &&
+        data.status === "complete" &&
+        Date.now() - entry.completedAt <= 8000 &&
+        data.links.some((l) => l.kind === "citation")
+      ) {
+        const prior = geminiProse(old);
+        if (prior && geminiProse(data).startsWith(prior)) return true;
+      }
+      if (Date.now() - entry.textAt > 8000) return false;
       if (data.text.startsWith(old.text)) return true;
       // ChatGPT can paint a provisional message, then replace it with
       // animated words after the turn wrapper already says "complete".
@@ -475,7 +507,8 @@
       clearTimeout(scanTimer);
       clearTimeout(saveTimer);
       clearInterval(watchdog);
-      clearTimeout(cardTimer);
+      for (const timer of cardTimers.values()) clearTimeout(timer);
+      cardTimers.clear();
       for (const timer of stableTimers) clearTimeout(timer);
       if (live && site.stream && chrome.runtime?.id)
         window.dispatchEvent(new Event("bcl-organic-stream-end"));
@@ -717,6 +750,31 @@
       // inside the message. Recheck this send, never an idle conversation.
       if (!site.stream) queueScan();
     }
+    // Read a short-lived visible popover immediately, then cover its fade-in.
+    // Moving to a different chip must not cancel a pending read on this one.
+    function watchGeminiCard(owner, chip) {
+      const entry = known.get(owner);
+      const open = () =>
+        chip.querySelector("button[aria-haspopup=dialog][aria-expanded=true]");
+      if (!entry || entry.message.role !== "assistant" || !open()) return false;
+      function recheck(last) {
+        cardTimers.delete(chip);
+        if (
+          stopping ||
+          !chip.isConnected ||
+          !owner.contains(chip) ||
+          known.get(owner) !== entry ||
+          !open()
+        )
+          return;
+        if (!last) cardTimers.set(chip, setTimeout(recheck, 430, true));
+        changed.add(owner);
+        scan();
+      }
+      if (!cardTimers.has(chip))
+        cardTimers.set(chip, setTimeout(recheck, 70, false));
+      return true;
+    }
     function onChanges(changes) {
       let urgent = false,
         relevant = false;
@@ -780,18 +838,21 @@
         if (owner) {
           changed.add(owner);
           relevant = true;
-          // A Gemini source popover can finish fading in without another
-          // DOM edit. Check once after the transition, while still attached
-          // to this recorded answer. Never open or follow the link.
-          if (gemini && known.has(owner) && el.closest("source-inline-chip")) {
-            clearTimeout(cardTimer);
-            cardTimer = setTimeout(() => {
-              if (stopping || !owner.isConnected) return;
-              changed.add(owner);
-              scan();
-            }, 500);
-          }
+          const chip = gemini && el.closest("source-inline-chip");
           if (
+            chip &&
+            watchGeminiCard(owner, chip) &&
+            (mutation.type === "childList" ||
+              ["aria-expanded", "hidden", "aria-hidden", "href"].includes(
+                mutation.attributeName,
+              ))
+          )
+            urgent = true;
+          if (
+            (gemini &&
+              el.closest("thinking-overlay") &&
+              (mutation.type === "characterData" ||
+                mutation.type === "childList")) ||
             el.closest(
               '[data-thinking-box],[class*="thinking-box-root"],[data-testid*=think],[data-testid*=search_]',
             ) ||
@@ -893,6 +954,7 @@
             ticket.turn === turn &&
             (!entry || entry === ticket.regenerate) &&
             Date.now() - ticket.at < 60000;
+          let data;
           // During streaming the answer alone can be remounted. Only bind a
           // single replacement directly below the recognized sent question.
           if (
@@ -902,13 +964,26 @@
             turn === ticket?.turn &&
             !ticket.left &&
             turn.answer?.message.status === "generating" &&
-            (!turn.answer.key ||
-              (waitingForGemini() && !turn.answer.message.text)) &&
+            (!turn.answer.key || waitingForGemini()) &&
             !wasThere(row) &&
             (changed.has(row.el) || waitingForGemini()) &&
             row === rows.at(-1) &&
             get(rows.at(-2)) === turn.user
           ) {
+            // A provisional Gemini response ID can change even after text
+            // appears. Require the exact first question and a continuation,
+            // never an unrelated reply, shorter placeholder or history row.
+            if (turn.answer.key && turn.answer.message.text) {
+              if (
+                !row.key ||
+                rows.length !== 2 ||
+                evidence.read(rows[0], { thought: false }).text !==
+                  turn.user.message.text
+              )
+                continue;
+              data = evidence.read(row, { thought });
+              if (!data.text.startsWith(turn.answer.message.text)) continue;
+            }
             entry = turn.answer;
             reattach(row, entry);
           }
@@ -931,7 +1006,7 @@
             else continue;
           }
           if (entry && !force && !changed.has(row.el) && !regenerate) continue;
-          const data = evidence.read(row, { thought });
+          data ??= evidence.read(row, { thought });
           if (
             regenerate &&
             ticket.regenerate.message.text === data.text &&
@@ -995,6 +1070,13 @@
                 (old.status === "complete" &&
                   old.text !== entry.message.text) ||
                 entry.message.steps.length !== old.steps.length ||
+                (gemini &&
+                  entry.message.links.some(
+                    (link, i) =>
+                      link.kind === "citation" &&
+                      link.url &&
+                      !old.links[i]?.url,
+                  )) ||
                 entry.message.steps.some(
                   (step, i) =>
                     step.kind === "search" &&
@@ -1335,7 +1417,15 @@
           (Date.now() - ticket.at < 15000 || waitingForGemini())
         ) {
           scan(!!ticket.answer);
-        } else if (path() !== currentPath || blocked()) scan();
+        } else if (
+          (ticket?.answer?.key && waitingForGemini()) ||
+          path() !== currentPath ||
+          blocked()
+        ) {
+          // A new response ID can fade in after the last DOM edit. A normal
+          // scan skips unchanged answers, including the old partial reply.
+          scan();
+        }
       }, 1500);
       if (site.stream)
         window.dispatchEvent(
