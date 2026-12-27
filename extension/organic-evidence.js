@@ -52,7 +52,7 @@
     ...(web
       ? [
           "mat-icon,.material-symbols-outlined,.sr-only,.visually-hidden,.cdk-visually-hidden,h4[data-conversation-role]",
-          "message-actions,.elicitations-container,.code-block-decoration,.code-block-header,[data-test-id*=suggest],[data-testid*=follow-up],follow-up-chips,[data-turn-disclosure-button],[data-history-section][data-open=false]",
+          "message-actions,elicitations,.elicitations-container,.code-block-decoration,.code-block-header,[data-test-id*=suggest],[data-testid*=follow-up],follow-up-chips,[data-turn-disclosure-button],[data-history-section][data-open=false]",
         ]
       : []),
   ].join(",");
@@ -68,6 +68,10 @@
     "[data-citation],[data-citation-id],[data-citation-ids],:not(a)[data-copy-href],[data-testid*=citation],[class*=citation],[class*=ref_card]";
   const panelSelector =
     "div.flex.flex-col.gap-2.w-full,[data-testid=search_panel],[data-testid=search_block],[data-testid=search_results]";
+  const thoughtStep = "[data-thinking-box=step-message]";
+  const thoughtTool = "[data-thinking-box=step-tool-call]";
+  const searchHeading =
+    /^(?:已?搜索\s*(\d{1,4})\s*个关键词\s*[，,]?\s*)?(?:参考\s*(\d{1,4})\s*篇资料)?$/;
   const tags = new Set(
     "div span p pre code mark blockquote ol ul li br hr h1 h2 h3 h4 h5 h6 strong b em i s del sup sub table caption thead tbody tfoot tr th td".split(
       " ",
@@ -330,9 +334,7 @@
       ":scope > .cursor-pointer.select-none > .overflow-hidden,:scope > [data-copy-ignore].cursor-pointer > .text-dbx-text-secondary,:scope > [data-testid*=header],:scope > [data-testid*=summary],:scope > summary,:scope > button",
     ).find((el) => fromProcess(row, el));
     const title = label(heading);
-    const counts = title.match(
-      /^(?:已?搜索\s*(\d{1,4})\s*个关键词\s*[，,]?\s*)?(?:参考\s*(\d{1,4})\s*篇资料)?$/,
-    );
+    const counts = title.match(searchHeading);
     const named = panel.dataset.testid?.startsWith("search_");
     if (!named && (!title || !counts)) return;
     const trigger = heading?.matches(
@@ -345,7 +347,16 @@
   function doubaoPanels(row) {
     const panels = new Map();
     for (const panel of all(row, panelSelector)) {
-      if (!fromProcess(row, panel)) continue;
+      // Expert tool calls can reuse this layout. They require thought
+      // permission, unlike ordinary Doubao search panels between steps.
+      if (
+        panel.closest(thoughtTool) ||
+        panel.matches(
+          thoughtStep + ':has(> div[class~="group/thinking-title"])',
+        ) ||
+        !fromProcess(row, panel)
+      )
+        continue;
       const value = panelHeader(panel, row);
       if (value) panels.set(panel, value);
     }
@@ -394,6 +405,9 @@
       )
         results.push(item);
     }
+    return searchStep(title, counts, queries, results);
+  }
+  function searchStep(title, counts, queries, results) {
     const expectedResults = counts?.[2] ? Number(counts[2]) : null;
     return {
       kind: "search",
@@ -404,6 +418,119 @@
       expectedQueries: counts?.[1] ? Number(counts[1]) : null,
       expectedResults,
     };
+  }
+
+  // In expert mode the heading belongs to a single thought step. Its
+  // sibling list is mounted only while open, sometimes well after the click.
+  function thoughtSearchPanels(row) {
+    const panels = new Map();
+    const keys = new Set();
+    for (const root of all(
+      row,
+      '.message-node-cot-summary [class*="thinking-box-root"] [data-thinking-box=content] ' +
+        thoughtStep +
+        "[data-message-id]",
+    )) {
+      if (
+        !fromProcess(row, root) ||
+        root.parentElement.closest(thoughtStep + "," + thoughtTool)
+      )
+        continue;
+      const triggers = all(
+        root,
+        ':scope > div[class~="group/thinking-title"].cursor-pointer.select-none:has(svg[data-thinking-icon-image])',
+      ).filter(visible);
+      const [trigger] = triggers;
+      if (
+        triggers.length !== 1 ||
+        !safeDisclosure(row, trigger) ||
+        trigger.closest("button,[form]") ||
+        trigger.querySelector("button,[role=button],[form]")
+      )
+        continue;
+      const title = label(trigger);
+      const counts = title.match(searchHeading);
+      if (!counts || (!Number(counts[1]) && !Number(counts[2]))) continue;
+      const tools = all(root, thoughtTool).filter(
+        (tool) =>
+          tool.closest(thoughtStep) === root &&
+          !tool.parentElement.closest(thoughtTool) &&
+          !trigger.contains(tool) &&
+          fromProcess(row, tool),
+      );
+      const queries = [],
+        results = [];
+      for (const tool of tools) {
+        const own = (el) =>
+          el.closest(thoughtTool) === tool &&
+          el.closest(thoughtStep) === root &&
+          !el.closest("button") &&
+          fromProcess(row, el);
+        for (const el of all(tool, ".text-dbx-neutral-400")) {
+          if (!own(el) || el.closest("a")) continue;
+          for (const [, word] of label(el, 5000).matchAll(/“([^“”]+)”/gu))
+            if (word.trim()) queries.push(word.trim());
+        }
+        for (const el of all(
+          tool,
+          "a[data-thinking-box-tool-call=true][data-tool-call-item-id][href]",
+        )) {
+          if (!own(el)) continue;
+          const rank = firstLabel(el, ":scope > span").match(
+            /^(\d{1,4})\s*[.．、]$/,
+          );
+          if (!Number(rank?.[1])) continue;
+          results.push({
+            ...result(el),
+            displayRank: Number(rank[1]),
+            title: firstLabel(el, ":scope > span + div.flex-1.truncate"),
+          });
+        }
+      }
+      const base = "thought-" + (safeId(root.dataset.messageId) || "step");
+      let key = base,
+        n = 1;
+      while (keys.has(key)) key = base + "-" + ++n;
+      keys.add(key);
+      panels.set(root, {
+        key,
+        trigger,
+        tools,
+        step: searchStep(title, counts, queries, results),
+      });
+    }
+    return panels;
+  }
+  function thoughtSearchDisclosures(row) {
+    if (deepseek || web) return [];
+    const container = thoughtDisclosure(row);
+    if (!container?.expanded) return [];
+    const states = [];
+    for (const [root, { trigger, tools, step }] of thoughtSearchPanels(row)) {
+      if (!container.root.contains(root)) continue;
+      states.push({
+        trigger,
+        root,
+        expanded:
+          tools.length > 0 || trigger.getAttribute("aria-expanded") === "true",
+        ready:
+          (step.expectedQueries == null ||
+            step.queries.length === step.expectedQueries) &&
+          (step.expectedResults == null ||
+            (step.results.length === step.expectedResults &&
+              step.results.every(
+                (r, i) => r.url && r.title && r.displayRank === i + 1,
+              ))),
+        signature: searchSignature(step),
+      });
+    }
+    return states;
+  }
+  function searchSignature(step) {
+    return JSON.stringify([
+      step.queries,
+      step.results.map((r) => [r.displayRank, r.url, r.title]),
+    ]);
   }
   function references(row, panels) {
     const list = [];
@@ -609,10 +736,7 @@
         (expectedResults == null ||
           (count(source) === expectedResults &&
             source.results.length === expectedResults));
-      const signature = JSON.stringify([
-        step.queries,
-        step.results.map((r) => [r.displayRank, r.url, r.title]),
-      ]);
+      const signature = searchSignature(step);
       return {
         trigger,
         id,
@@ -1685,10 +1809,47 @@
     };
   }
 
+  // Doubao sometimes prints literal <sup> tags around numbered anchors.
+  // Require both text delimiters and a direct anchor at EVERY number in
+  // the same answer. Keep spelling, offsets and ordinary numeric links.
+  function doubaoSuperscripts(text, marks) {
+    const pattern =
+      /<sup>\s*(?:\d{1,4}|\[\s*(?:\d{1,4}(?:\s*,\s*\d{1,4})*|"\d{1,4}"(?:\s*,\s*"\d{1,4}")*)\s*\])\s*<\/sup>/g;
+    const scope = (mark) =>
+      mark?.node.closest("[data-testid=message_text_content]");
+    for (const match of text.matchAll(pattern)) {
+      const start = match.index,
+        end = start + match[0].length - "</sup>".length;
+      const root = scope(marks.get(start));
+      if (
+        !root?.closest(rowSelector)?.matches("[data-testid=receive_message]") ||
+        scope(marks.get(end)) !== root
+      )
+        continue;
+      const group = [];
+      for (const number of match[0].matchAll(/\d+/g)) {
+        const mark = marks.get(start + number.index);
+        if (
+          !Number(number[0]) ||
+          mark?.link?.label !== number[0] ||
+          scope(mark) !== root
+        ) {
+          group.length = 0;
+          break;
+        }
+        group.push(mark);
+      }
+      for (const { node, link } of group) {
+        link.kind = "citation";
+        link.sourceIds = sourceIds(node);
+      }
+    }
+  }
   // Traverse a visible subtree once, recording occurrence offsets against
   // exactly the sanitized string we return. Never search repeated phrases.
   function content(roots, skip, gaps, process = false) {
     const links = [];
+    const superscripts = !web && !deepseek && !process ? new Map() : null;
     let text = "",
       pendingBreak = "",
       count = 0;
@@ -1709,6 +1870,11 @@
         const value = clean(node.data);
         if (!literal && !value.trim() && /[\r\n]/.test(value)) return null;
         append(value);
+        if (superscripts && !literal && !inLink && value.includes("sup>"))
+          for (const match of value.matchAll(/<\/?sup>/g))
+            superscripts.set(text.length - value.length + match.index, {
+              node: node.parentElement,
+            });
         return value;
       }
       if (
@@ -1719,7 +1885,13 @@
       )
         return null;
       const name = node.localName;
-      if ((!process && node.matches(thought)) || node.matches(cards))
+      // A lazily mounted call can precede its heading. Never merge its
+      // URLs or list text into a paragraph while waiting for the header.
+      if (
+        (!process && node.matches(thought)) ||
+        (process && !web && !deepseek && node.matches(thoughtTool)) ||
+        node.matches(cards)
+      )
         return null;
       // Gemini places an empty, styled superscript beside its real chip.
       // It neither contributes text nor denotes a separate citation.
@@ -1815,6 +1987,14 @@
         link.blockId = "block-" + path[0];
         link.path = path;
         link.match = link.url ? "direct" : "unmatched";
+        if (
+          superscripts &&
+          link.url &&
+          node.matches("a[href]") &&
+          /^\d{1,4}$/.test(link.label) &&
+          !node.querySelector("pre,code")
+        )
+          superscripts.set(link.position, { node, link });
         tree.ref = links.push(link) - 1;
       }
       // Both sites may place a language label and copy toolbar inside the
@@ -1858,6 +2038,7 @@
       const value = walk(root, [tree.children.length], false, false);
       if (value) tree.children.push(value);
     }
+    if (superscripts?.size) doubaoSuperscripts(text, superscripts);
     for (const link of links) {
       const i = link.position;
       link.anchorText = text.slice(Math.max(0, i - 28), i + 44);
@@ -1866,10 +2047,13 @@
   }
 
   function bind(links, steps) {
+    // A search within a thought has its own numbering. Copying its URL or
+    // title into the answer would also leak it after a thought-free export.
     const groups = steps.filter(
       (s) =>
         s.kind === "search" &&
         s.provenance === "原页" &&
+        !s.id?.startsWith("search-thought-") &&
         !s.id?.startsWith("search-browse-"),
     );
     const collection = groups.flatMap((g) => g.results);
@@ -2059,6 +2243,11 @@
       }
       if (step.results.some((r) => !r.url))
         notes.add(prefix + "有资料缺少可用链接");
+      if (
+        step.id?.startsWith("search-thought-") &&
+        step.results.some((r) => !r.title)
+      )
+        notes.add(prefix + "有资料缺少标题");
     }
     return { ...message, links, gaps: [...notes] };
   }
@@ -2081,6 +2270,8 @@
     };
     if (role === "assistant") {
       const panels = deepseek || web ? new Map() : doubaoPanels(el);
+      const nested =
+        allow && !deepseek && !web ? thoughtSearchPanels(el) : null;
       if (deepseek) dsProcess(el, allow, skip, gaps, add);
       if (web) webProcess(el, allow, skip, gaps, add);
       for (const panel of panels.keys()) skip.add(panel);
@@ -2116,6 +2307,11 @@
           box++;
           let n = 0;
           for (const part of parts) {
+            const search = nested?.get(part);
+            if (search) {
+              add(search.step, part, search.key);
+              skip.add(search.trigger);
+            }
             const info = content([part], skip, gaps, true);
             if (!info.text.trim()) continue;
             const header = part.dataset.thinkingBox === "title";
@@ -2299,11 +2495,34 @@
       ...(changed && { supplementedAt: now.observedAt }),
     };
   }
+  // DeepSeek reflows the spaces between streamed spans when it renders
+  // Markdown again. Compare the visible character sequence for this one
+  // slot only. Keep the full original tree and offsets from the winning read.
+  const thoughtSequence = (step) =>
+    deepseek && step.id.startsWith("thought-deepseek-detail-")
+      ? step.text.replace(/\s+/gu, "")
+      : step.text;
+  function mergeThought(previous, step) {
+    if (step.text === step.title && previous.text !== previous.title)
+      return previous;
+    const before = thoughtSequence(previous);
+    const now = thoughtSequence(step);
+    if (
+      before.startsWith(now) &&
+      (before.length > now.length ||
+        previous.links?.length > step.links?.length)
+    )
+      return previous;
+    return step;
+  }
   function compatible(a, b) {
     // Remounting a process list or rotating a status can put an unrelated
     // step at a previous DOM position. Combine streaming prefixes only.
-    if (a.kind === "thought" && (gemini || a.id.includes("-detail-")))
-      return a.text.startsWith(b.text) || b.text.startsWith(a.text);
+    if (a.kind === "thought" && (gemini || a.id.includes("-detail-"))) {
+      const before = thoughtSequence(a);
+      const now = thoughtSequence(b);
+      return before.startsWith(now) || now.startsWith(before);
+    }
     if (a.kind !== "search") return true;
     // A remounted group can reuse a position, or the page can replace a
     // search step with another. Never move conflicting ranked results into
@@ -2475,14 +2694,7 @@
       const update =
         step.kind === "search"
           ? searchMerge(previous, step)
-          : (step.text === step.title && previous.text !== previous.title) ||
-              (step.kind === "thought" &&
-                previous.text.startsWith(step.text) &&
-                (previous.text.length > step.text.length ||
-                  (previous.text === step.text &&
-                    previous.links?.length > step.links?.length)))
-            ? previous
-            : step;
+          : mergeThought(previous, step);
       steps[at] = {
         ...update,
         id,
@@ -2592,6 +2804,7 @@
     beginSearchDisclosure,
     endSearchDisclosure,
     thoughtDisclosure,
+    thoughtSearchDisclosures,
     geminiChipState,
     chatgptChipState,
   });

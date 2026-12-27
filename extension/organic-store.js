@@ -402,7 +402,9 @@ const organicStore = (() => {
       links: (row.links || []).map(link),
       steps: (row.steps || [])
         .filter((s) => stream || s.provenance !== "同源流")
-        .filter((s) => s.kind === "search" || (thought && s.kind === "thought"))
+        .filter((s) =>
+          organicSites.thoughtOnly(s) ? thought : s.kind === "search",
+        )
         .map(step),
     };
   }
@@ -860,7 +862,7 @@ const organicStore = (() => {
         info.endedAt ??= Date.now();
         sessions.put(info);
         for (const row of await resultOf(messages.getAll(range(id)))) {
-          row.steps = row.steps.filter((s) => s.kind !== "thought");
+          row.steps = row.steps.filter((s) => !organicSites.thoughtOnly(s));
           messages.put(row, [id, row.id]);
           search.put(searchable(row), [id, row.id]);
         }

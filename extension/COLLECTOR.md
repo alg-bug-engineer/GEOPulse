@@ -1,4 +1,4 @@
-# BrandCiteLab 对话采集 5.12.19
+# BrandCiteLab 对话采集 5.12.23
 
 ## 选择记录方式
 

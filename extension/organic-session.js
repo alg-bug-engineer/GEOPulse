@@ -768,18 +768,27 @@
     };
   }
 
-  // At most one thought disclosure belongs to the current send. Let it
-  // finish before hover cards: opening the transcript moves the answer.
+  // Serialise by answer, not by the most recent send. A follow-up can arrive
+  // while the previous answer's disclosures are still being populated.
   function thoughtPanels(signal, allowed, capture, sources) {
     const visited = new WeakSet();
+    const queue = new Map();
     let job, timer;
+    function next() {
+      if (job || signal.aborted || !queue.size) return;
+      job = queue.values().next().value;
+      timer = setTimeout(advance, 260);
+    }
     function finish() {
       clearTimeout(timer);
+      if (signal.aborted) queue.clear();
       if (!job) return;
       const { owner, entry } = job;
+      queue.delete(entry);
       job = null;
       if (!signal.aborted && allowed(owner, entry))
         sources.enqueue(owner, entry);
+      next();
     }
     signal.addEventListener("abort", finish);
     function interact(event) {
@@ -803,6 +812,65 @@
         capture: true,
         passive: true,
       });
+    // Doubao can put several separately collapsed search lists inside one
+    // thought. Only restore panels we opened, from their original controls.
+    function nested(current, now) {
+      const { owner, entry, root } = current;
+      const read = () =>
+        evidence
+          .thoughtSearchDisclosures(owner)
+          .filter((s) => root.contains(s.root) && s.root.contains(s.trigger));
+      const states = read();
+      const active = current.list;
+      if (!active) {
+        const state = states.find(
+          (s) =>
+            !s.expanded &&
+            !s.ready &&
+            !current.tried.has(s.root) &&
+            !s.trigger.matches(":focus-within,:hover"),
+        );
+        if (!state || now - current.started > 15000) return false;
+        current.tried.add(state.root);
+        current.list = {
+          trigger: state.trigger,
+          root: state.root,
+          started: now,
+        };
+        state.trigger.click();
+      } else {
+        const same = (s) =>
+          s.trigger === active.trigger && s.root === active.root;
+        const state = states.find(same);
+        if (!state) {
+          finish();
+          return true;
+        }
+        if (state.signature !== active.signature) {
+          active.signature = state.signature;
+          active.stable = now;
+        }
+        if (
+          (state.ready && now - active.stable >= 300) ||
+          now - active.started >= 3200
+        ) {
+          if (!capture(owner) || job !== current) return true;
+          if (
+            !allowed(owner, entry) ||
+            root.matches(":focus-within") ||
+            active.trigger.matches(":hover") ||
+            !read().find(same)?.expanded
+          ) {
+            finish();
+            return true;
+          }
+          current.list = null;
+          active.trigger.click();
+        }
+      }
+      if (job === current) timer = setTimeout(advance, 120);
+      return true;
+    }
     function advance() {
       if (!job || signal.aborted) return;
       const { owner, entry, trigger, root } = job;
@@ -823,7 +891,8 @@
         return finish();
       const now = Date.now();
       if (!job.started) {
-        if (state.expanded || now - job.since > 60000) return finish();
+        if ((state.expanded && !job.preserve) || now - job.since > 60000)
+          return finish();
         if (
           sources.pending ||
           now - entry.textAt < 400 ||
@@ -833,7 +902,8 @@
           return;
         }
         job.started = now;
-        trigger.click();
+        if (!job.preserve) trigger.click();
+        else if (!state.expanded) return finish();
       } else {
         if (job.signature !== state.signature) {
           job.signature = state.signature;
@@ -842,13 +912,17 @@
         // Wait through animations and late paragraphs. A final scan also
         // covers CSS-only reveals without a mutation to the answer.
         if (
+          job.list ||
           (state.ready && now - job.stable >= 480) ||
           now - job.started >= 4000
         ) {
+          if (site.id === "doubao" && state.expanded && nested(job, now))
+            return;
           if (
             state.expanded &&
             capture(owner) &&
             job &&
+            !job.preserve &&
             allowed(owner, entry)
           ) {
             const last = evidence.thoughtDisclosure(owner);
@@ -868,27 +942,33 @@
     }
     return {
       enqueue(owner, entry) {
-        // A repaint of an earlier answer must not cancel the live turn.
-        if (job && !allowed(job.owner, job.entry)) finish();
-        if (job) return job.entry === entry;
+        if (queue.has(entry)) return true;
         if (visited.has(entry) || !entry.message.text || !allowed(owner, entry))
           return false;
         const state = evidence.thoughtDisclosure(owner);
         if (!state) return false;
         visited.add(entry);
-        if (state.expanded) return false;
-        job = {
+        if (
+          state.expanded &&
+          !deepseek &&
+          (site.id !== "doubao" ||
+            !evidence.thoughtSearchDisclosures(owner).some((s) => !s.expanded))
+        )
+          return false;
+        queue.set(entry, {
           owner,
           entry,
+          preserve: state.expanded,
+          tried: new WeakSet(),
           trigger: state.trigger,
           root: state.root,
           since: Date.now(),
-        };
-        timer = setTimeout(advance, 260);
+        });
+        next();
         return true;
       },
       get pending() {
-        return job ? 1 : 0;
+        return queue.size;
       },
     };
   }
@@ -942,13 +1022,17 @@
       discarded = false,
       failed;
     const observer = new MutationObserver(onChanges);
+    // Preserve an already confirmed send across follow-ups in this session.
+    // The row, path, answer version and preferences are rechecked per action.
+    const confirmed = new WeakSet();
+    const authorized = (entry) =>
+      confirmed.has(entry) && !ticket?.regenerate && !editing;
     const allowed = (owner, entry) =>
       !stopping &&
       !!chrome.runtime?.id &&
       preferences.enabled &&
       !ticket?.left &&
-      (!site.stream ||
-        (ticket?.answer === entry && !ticket.regenerate && !editing)) &&
+      (!site.stream || authorized(entry)) &&
       path() === currentPath &&
       !blocked() &&
       entry.turn.answer === entry &&
@@ -970,15 +1054,18 @@
       thoughtPanels(
         signal,
         (owner, entry) =>
-          preferences.thought &&
-          ticket?.answer === entry &&
-          !ticket.regenerate &&
-          !editing &&
-          allowed(owner, entry),
+          preferences.thought && authorized(entry) && allowed(owner, entry),
         capture,
         sources,
       );
     function completeDetails(owner, entry) {
+      if (
+        ticket?.answer === entry &&
+        !ticket.left &&
+        !ticket.regenerate &&
+        !editing
+      )
+        confirmed.add(entry);
       if (sources && !(thoughts && thoughts.enqueue(owner, entry)))
         sources.enqueue(owner, entry);
     }
@@ -1225,6 +1312,81 @@
       if (row.key) keys.set(row.role + ":" + row.key, entry);
       changed.add(row.el);
     }
+    // Gemini can remount BOTH messages of a follow-up, without changing
+    // the URL. Its per-turn wrapper survives changes to provisional keys.
+    // Never match a repeated question by its text or list position alone.
+    function geminiTurn(row) {
+      const id = row?.el.closest(".conversation-container[id]")?.id;
+      return /^[a-f\d]{16}$/i.test(id) ? id : "";
+    }
+    function geminiPredecessor(rows, question) {
+      const at = rows.indexOf(question);
+      const previous = rows[at - 1];
+      return (
+        previous?.role === "assistant" &&
+        rows[at - 2]?.role === "user" &&
+        geminiTurn(previous) === geminiTurn(rows[at - 2]) &&
+        geminiTurn(previous)
+      );
+    }
+    function matchesGeminiTurn(rows, question) {
+      const id = geminiTurn(question);
+      if (!id) return false;
+      if (ticket.container) return ticket.container === id;
+      // Gemini first paints an unnumbered question and a response-container.
+      // A second later it can replace the entire pair (including the user).
+      // Require the same numbered preceding exchange and an unused new id.
+      return (
+        ticket.predecessor &&
+        Date.now() - ticket.at < 15000 &&
+        ticket.predecessor === geminiPredecessor(rows, question) &&
+        !rows.slice(0, rows.indexOf(question)).some((r) => geminiTurn(r) === id)
+      );
+    }
+    function restoreGeminiTail(rows) {
+      if (
+        !ticket?.turn ||
+        ticket.left ||
+        ticket.regenerate ||
+        ticket.turn !== lastTurn ||
+        Date.now() - ticket.at > 600000 ||
+        (lastTurn.answer && lastTurn.answer.message.status !== "generating")
+      )
+        return;
+      const question = rows.at(-2),
+        answer = rows.at(-1);
+      // The wrapper can receive an id after its first animation frame.
+      if (
+        question?.role !== "user" ||
+        answer.role !== "assistant" ||
+        !matchesGeminiTurn(rows, question) ||
+        question.el.parentElement !== answer.el.parentElement ||
+        wasThere(question) ||
+        wasThere(answer)
+      )
+        return;
+      const user = get(question),
+        reply = get(answer);
+      if (
+        (user && user !== lastTurn.user) ||
+        (reply && reply !== lastTurn.answer) ||
+        (user && reply) ||
+        evidence.read(question, { thought: false }).text !==
+          lastTurn.user.message.text
+      )
+        return;
+      const prefix = lastTurn.answer && geminiProse(lastTurn.answer.message);
+      if (
+        prefix &&
+        !geminiProse(evidence.read(answer, { thought: false })).startsWith(
+          prefix,
+        )
+      )
+        return;
+      ticket.container = geminiTurn(question);
+      reattach(question, lastTurn.user);
+      if (lastTurn.answer) reattach(answer, lastTurn.answer);
+    }
     // Gemini may spend over a minute on /app before it gives the first
     // answer a URL and replaces both elements. Only extend the lifetime of
     // an already confirmed send, never a draft or a click into history.
@@ -1340,8 +1502,10 @@
       const el = event.target;
       // Freeze pending DOM edits before the site's own handler can replace
       // the answer. A fast stop/retry may arrive inside our debounce window.
-      if (changed.size || path() !== currentPath) {
-        scan();
+      const flushReply =
+        send && gemini && ticket?.answer?.message.status === "generating";
+      if (flushReply || changed.size || path() !== currentPath) {
+        scan(flushReply);
         if (stopping) return;
       }
       if (event.type === "click") {
@@ -1406,6 +1570,18 @@
       }
       if (!send) return;
       ticket = { at: Date.now(), editing, packets: [] };
+      // Some apps remount the old tail before echoing a send, without
+      // stable user IDs. Keep only a transient boundary from visible rows.
+      if (!editing) {
+        const users = evidence.rows().filter((r) => r.role === "user");
+        const tail = users.at(-1);
+        if (tail)
+          ticket.boundary = {
+            tail,
+            count: users.length,
+            text: evidence.read(tail, { thought: false }).text,
+          };
+      }
       editing = null;
       // A wrapper can finish a CSS transition without another mutation
       // inside the message. Recheck this send, never an idle conversation.
@@ -1581,6 +1757,7 @@
         const rows = evidence.rows();
         if (!checkScope(rows)) return;
         if (expired()) return;
+        if (gemini) restoreGeminiTail(rows);
         const lastUser = rows.findLast((r) => r.role === "user");
         let previous,
           instant = false;
@@ -1596,16 +1773,62 @@
             if (sent && (!entry || ticket.editing === entry)) {
               const data = evidence.read(row, { thought: false });
               if (data.text && (!entry || data.text !== entry.message.text)) {
+                const before = ticket.boundary;
+                if (
+                  before &&
+                  (!row.key || !before.tail.key) &&
+                  data.text === before.text
+                ) {
+                  // An identical prompt is a new turn if the previous one
+                  // still precedes it, even after a full list remount.
+                  const users = rows.filter((r) => r.role === "user");
+                  const prior = users.at(-2);
+                  const appended =
+                    prior &&
+                    (prior.el === before.tail.el ||
+                      (prior.key && prior.key === before.tail.key) ||
+                      (users.length > before.count &&
+                        evidence.read(prior, { thought: false }).text ===
+                          before.text));
+                  if (!appended) {
+                    previous = null;
+                    continue;
+                  }
+                }
+                ticket.boundary = null;
                 const parent = ticket.editing
                   ? ticket.editing.message.parentId
                   : lastTurn?.answer?.message.id;
                 lastTurn = ticket.turn = newTurn(parent);
+                if (gemini) {
+                  ticket.container = geminiTurn(row);
+                  if (
+                    !ticket.container &&
+                    row.el.parentElement?.matches(".conversation-container")
+                  )
+                    ticket.predecessor = geminiPredecessor(rows, row);
+                }
                 if (ticket.editing) data.gaps.push("由编辑问题产生的新分支");
                 entry = add(row, lastTurn, data);
                 instant = true;
               }
             }
-            if (!entry && !sent) ignore(row);
+            if (!entry && !sent) {
+              // During a Gemini fade-in the replacement user can be visible a
+              // frame before its reply. Keep it unbound until BOTH validate.
+              const awaitingReply =
+                gemini &&
+                row === lastUser &&
+                ticket?.turn &&
+                !ticket.left &&
+                ticket.turn === lastTurn &&
+                (!lastTurn.answer ||
+                  lastTurn.answer.message.status === "generating") &&
+                matchesGeminiTurn(rows, row) &&
+                evidence.read(row, { thought: false }).text ===
+                  lastTurn.user.message.text;
+              if (!awaitingReply) ignore(row);
+            }
             previous = entry || null;
             continue;
           }
@@ -1625,6 +1848,11 @@
             turn === ticket?.turn &&
             !ticket.left &&
             turn.answer?.message.status === "generating" &&
+            !(
+              gemini &&
+              (ticket.container || ticket.predecessor) &&
+              !waitingForGemini()
+            ) &&
             (!turn.answer.key || waitingForGemini()) &&
             !wasThere(row) &&
             (changed.has(row.el) || waitingForGemini()) &&
@@ -1706,6 +1934,39 @@
             if (old.status === "stopped") data.status = "stopped";
             if (old.status === "complete" && data.status === "generating")
               data.status = "complete";
+            // Gemini switches previous turns to a lightweight renderer during
+            // a new send. Links, citations and entire blocks can disappear in
+            // different frames. It isn't an edit of the completed answer.
+            // Still accept late source cards on the original, unchanged text.
+            if (
+              gemini &&
+              ticket &&
+              !ticket.left &&
+              !ticket.editing &&
+              !ticket.regenerate &&
+              ticket.turn !== entry.turn &&
+              old.status === "complete" &&
+              old.text &&
+              old.text !== data.text
+            )
+              continue;
+            // Also guard against the current chip fading out and back in.
+            if (
+              gemini &&
+              old.status === "complete" &&
+              old.text !== data.text &&
+              old.links.some((l) => l.kind === "citation") &&
+              data.links.filter((l) => l.kind === "citation").length <
+                old.links.filter((l) => l.kind === "citation").length &&
+              geminiProse(old) === geminiProse(data)
+            ) {
+              data = {
+                ...data,
+                text: old.text,
+                tree: old.tree,
+                links: old.links,
+              };
+            }
             if (
               old.status !== "generating" &&
               old.text &&
@@ -2066,6 +2327,7 @@
         "visibilitychange",
         () => {
           if (document.hidden) check().catch(() => {});
+          else if (gemini && ticket?.turn && !ticket.left) scan(true);
         },
         { signal },
       );
@@ -2076,9 +2338,12 @@
           !site.stream &&
           ticket &&
           !ticket.left &&
-          (!ticket.answer?.message.text ||
+          (((!ticket.answer?.message.text ||
             (chatgpt && Date.now() - ticket.answer.textAt < 5000)) &&
-          (Date.now() - ticket.at < 15000 || waitingForGemini())
+            (Date.now() - ticket.at < 15000 || waitingForGemini())) ||
+            (gemini &&
+              ticket.answer?.message.status === "generating" &&
+              Date.now() - ticket.at < 600000))
         ) {
           scan(!!ticket.answer);
         } else if (

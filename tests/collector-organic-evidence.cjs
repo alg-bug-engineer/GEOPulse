@@ -409,6 +409,80 @@ const thoughtState = (page, index = 0) =>
       reply(first + text('<span data-citation="">[1]</span>') + copy),
     );
     assert.equal((await read()).links[0].url, "https://src.invalid/a?ok=1");
+    // Escaped superscripts in Doubao Markdown are text, not SUP nodes.
+    // A repeated digit in the surrounding answer is still an ordinary link.
+    const digit = (n) =>
+      `<a href="https://docs.invalid/${n}?token=PRIVATE&ok=1#section2"><span>${n}</span></a>`;
+    const supText = (body) => `&lt;sup&gt;${body}&lt;/sup&gt;`;
+    await mount(
+      reply(
+        text(
+          "普通" +
+            digit(1) +
+            "单个" +
+            supText(digit(1)) +
+            "多个" +
+            supText(`[${digit(1)}, ${digit(2)}]`) +
+            "分段" +
+            supText(`["${digit(2)}", "${digit(11)}"]`) +
+            digit(3),
+        ) + copy,
+      ),
+    );
+    const literalRefs = await read();
+    assert.equal(
+      literalRefs.text,
+      '普通1单个<sup>1</sup>多个<sup>[1, 2]</sup>分段<sup>["2", "11"]</sup>3',
+    );
+    assert.deepEqual(
+      literalRefs.links.map((l) => l.kind),
+      [
+        "link",
+        "citation",
+        "citation",
+        "citation",
+        "citation",
+        "citation",
+        "link",
+      ],
+    );
+    for (const [i, l] of literalRefs.links.entries()) {
+      assert.equal(l.match, "direct");
+      assert.equal(l.url, `https://docs.invalid/${l.label}?ok=1#section2`);
+      assert.equal(
+        literalRefs.text.slice(l.position, l.position + l.label.length),
+        l.label,
+      );
+      assert.equal(
+        l.path.reduce((n, k) => n.children[k], literalRefs.tree).ref,
+        i,
+      );
+    }
+    assert.doesNotMatch(JSON.stringify(literalRefs), /PRIVATE|未匹配/);
+    await mount(
+      reply(
+        text(
+          `<code>${supText(digit(8))}</code><pre>${supText(digit(9))}</pre>` +
+            `<code>&lt;sup&gt;</code>${digit(1)}<code>&lt;/sup&gt;</code>` +
+            supText('<a href="https://docs.invalid/7"><code>7</code></a>') +
+            supText(`[${digit(2)}, 3]`) +
+            `[${digit(4)}]` +
+            supText("说明" + digit(5)) +
+            "&lt;sup&gt;" +
+            digit(6),
+        ) + copy,
+      ),
+    );
+    const numericLinks = (await read()).links;
+    assert.deepEqual(
+      numericLinks.map((l) => l.label),
+      ["1", "7", "2", "4", "5", "6"],
+    );
+    assert.ok(numericLinks.every((l) => l.kind === "link"));
+    await mount(
+      reply("<div class=markdown>" + supText(digit(1)) + "</div>" + copy),
+    );
+    assert.equal((await read()).links[0].kind, "link");
     await mount(
       reply(
         text(
@@ -573,9 +647,10 @@ const thoughtState = (page, index = 0) =>
       title +
       "</div></div>" +
       details
-        .map(
-          (detail) =>
-            '<div data-thinking-box="step-message">' + detail + "</div>",
+        .map((detail) =>
+          typeof detail === "string"
+            ? '<div data-thinking-box="step-message">' + detail + "</div>"
+            : `<div data-thinking-box="step-message" data-message-id="${detail.id}">${detail.html}</div>`,
         )
         .join("") +
       '<div data-thinking-box="step-message" hidden>PRIVATE</div></div></div></div></div>';
@@ -637,6 +712,151 @@ const thoughtState = (page, index = 0) =>
       [["A", "B"]],
     );
     assert.doesNotMatch(JSON.stringify(await read(false)), /第一步|已完成思考/);
+    // A second, independent disclosure in an expert step mounts a tool
+    // list. Keep the query and its ranked links separate from the prose.
+    const expertSearch = (id, tools = "") => ({
+      id,
+      html: `<div class="group/thinking-title cursor-pointer select-none">
+        <div><svg data-thinking-icon-image></svg></div>
+        <div>搜索 2 个关键词，参考 2 篇资料</div>
+      </div>${tools}`,
+    });
+    const expertList = (key) => `<div class="w-full pt-0">
+      <div data-thinking-box=step-tool-call class="flex flex-col gap-2 w-full" data-testid=search_panel>
+        <div class=text-dbx-neutral-400>“${key}词一”、“${key}词二”<span hidden>“PRIVATE”</span></div>
+        ${[2, 1]
+          .map(
+            (
+              i,
+            ) => `<a data-thinking-box-tool-call=true data-tool-call-item-id="${i - 1}" href="https://src.invalid/${key}/${i}?token=PRIVATE&ok=1">
+          <span>${i}.</span><div class="flex-1 truncate">${key}资料${i}</div></a>`,
+          )
+          .join("")}
+        <a href="https://src.invalid/PRIVATE">1. 无关链接</a>
+        <a data-thinking-box-tool-call=true data-tool-call-item-id=2 href="https://src.invalid/PRIVATE" hidden><span>1.</span><div class="flex-1 truncate">PRIVATE</div></a>
+      </div></div>`;
+    const expertRow = (...groups) =>
+      reply(
+        expert("已完成思考，参考 2 篇资料", ["先查证", ...groups, "再归纳"]) +
+          text("原文<span data-citation>1</span>") +
+          copy,
+      );
+    const nestedStates = () =>
+      page.evaluate(() => {
+        const row = organicEvidence.rows()[0].el;
+        return organicEvidence
+          .thoughtSearchDisclosures(row)
+          .map(({ trigger, root, ...state }) => {
+            if (trigger.parentElement !== root) throw Error("incorrect owner");
+            return { ...state, owner: root.dataset.messageId };
+          });
+      });
+    await mount(expertRow(expertSearch("source1")));
+    const [foldedSearch] = await nestedStates();
+    assert.equal(foldedSearch.owner, "source1");
+    assert.equal(foldedSearch.expanded, false);
+    assert.equal(foldedSearch.ready, false);
+    const headingOnly = await read();
+    assert.match(headingOnly.gaps.join(), /检索词 0\/2/);
+    assert.match(headingOnly.gaps.join(), /资料 0\/2/);
+    await mount(
+      expertRow(expertSearch("source1", expertList("a").replace("a资料1", ""))),
+    );
+    const noTitle = await read();
+    assert.match(noTitle.gaps.join(), /缺少标题/);
+    assert.equal((await nestedStates())[0].ready, false);
+    await mount(expertRow(expertSearch("source1", expertList("a"))));
+    assert.deepEqual(await disclosures(), []);
+    const [revealed] = await nestedStates();
+    assert.equal(revealed.ready, true);
+    assert.equal(revealed.expanded, true);
+    assert.notEqual(revealed.signature, foldedSearch.signature);
+    assert.doesNotMatch(revealed.signature, /PRIVATE/);
+    assert.doesNotMatch(
+      (await thoughtState(page)).signature,
+      /a词一|a资料1|src.invalid/,
+    );
+    const completeSearch = await merge(
+      await merge(headingOnly, noTitle),
+      await read(),
+    );
+    assert.deepEqual(completeSearch.gaps, ["1 处引文来源未匹配"]);
+    assert.equal(completeSearch.text, "原文1");
+    assert.equal(completeSearch.links[0].url, ""); // no thought data in answer
+    assert.deepEqual(
+      completeSearch.steps.map((s) => s.text),
+      ["已完成思考，参考 2 篇资料", "先查证", "", "再归纳"],
+    );
+    assert.deepEqual(
+      completeSearch.steps[2].results.map((r) => [
+        r.displayRank,
+        r.title,
+        r.url,
+      ]),
+      [
+        [1, "a资料1", "https://src.invalid/a/1?ok=1"],
+        [2, "a资料2", "https://src.invalid/a/2?ok=1"],
+      ],
+    );
+    assert.doesNotMatch(JSON.stringify(completeSearch), /PRIVATE|无关链接/);
+    assert.deepEqual((await read(false)).steps, []);
+    await mount(
+      expertRow(expertSearch("source1", expertList("a"))).replace(
+        text("原文<span data-citation>1</span>"),
+        panel("参考 1 篇资料", [], [[1, "public"]]) +
+          text("原文<span data-citation>1</span>"),
+      ),
+    );
+    for (const allow of [true, false]) {
+      const ordinary = await read(allow);
+      assert.equal(ordinary.links[0].url, "https://src.invalid/public?ok=1");
+      assert.deepEqual(ordinary.gaps, allow ? [] : ["思考记录未开启"]);
+      if (!allow)
+        assert.doesNotMatch(
+          JSON.stringify(ordinary),
+          /a词一|a资料1|src.invalid\/a/,
+        );
+    }
+    await mount(
+      expertRow(
+        expertSearch("source1"),
+        expertSearch("source2", expertList("b")),
+      ),
+    );
+    assert.deepEqual(
+      (await nestedStates()).map((s) => [s.owner, s.expanded, s.ready]),
+      [
+        ["source1", false, false],
+        ["source2", true, true],
+      ],
+    );
+    const both = await merge(completeSearch, await read());
+    assert.deepEqual(
+      both.steps
+        .filter((s) => s.kind === "search")
+        .map((s) => [s.id, s.queries]),
+      [
+        ["search-thought-source1", ["a词一", "a词二"]],
+        ["search-thought-source2", ["b词一", "b词二"]],
+      ],
+    );
+    assert.equal(both.links[0].url, ""); // repeating rank, ambiguous groups
+    assert.doesNotMatch(both.gaps.join(), /检索词|资料/);
+    await mount(expertRow());
+    assert.deepEqual((await merge(both, await read())).steps, both.steps);
+    const auto = expertRow(expertSearch("source1"));
+    for (const bad of [
+      auto.replace("data-thinking-icon-image", "data-other-icon"),
+      auto.replace('data-message-id="source1"', "hidden"),
+      auto.replace("搜索 2 个关键词", "另一种操作"),
+      auto.replace("搜索 2 个关键词", '<a href="/other">搜索 2 个关键词</a>'),
+      auto.replace("搜索 2 个关键词", "<button>搜索 2 个关键词</button>"),
+      auto.replace("已完成思考", "正在思考"),
+      reply(text(auto) + copy),
+    ]) {
+      await mount(bad);
+      assert.deepEqual(await nestedStates(), []);
+    }
     const fakeThought = expert("已完成思考");
     for (const bad of [
       text(fakeThought),
@@ -1140,6 +1360,68 @@ async function deepSeek(browser) {
   const dsRetained = await merge(dsLoaded, await read(0, true));
   assert.deepEqual(dsRetained.steps, dsLoaded.steps);
   assert.doesNotMatch(dsRetained.gaps.join(), /未展开/);
+  // A middle block can finish after the next block is already present.
+  // Re-rendering its Markdown can also change the earlier span spacing.
+  const thoughtParagraph = (value) =>
+    `<div class=ds-think-content><div class=ds-markdown><p>${value}</p></div></div>`;
+  const streamedMiddle = (separator, tail) =>
+    dsReasoned(
+      timer,
+      thoughtParagraph("第一段") +
+        "<div>搜索到 3 个网页</div>" +
+        thoughtParagraph(
+          `<span>${("甲".repeat(10) + separator).repeat(21)}</span>` +
+            "<span hidden>PRIVATE</span>" +
+            `<span>${"乙 ".repeat(26) + "丙".repeat(466) + tail}</span>`,
+        ) +
+        thoughtParagraph("第三段"),
+    );
+  const thoughts = (message) =>
+    message.steps.filter((s) => s.kind === "thought");
+  const uninterrupted = "单".repeat(990) + "尾";
+  await mount(
+    dsReasoned(timer, thoughtParagraph(`<span>${uninterrupted}</span>`)),
+  );
+  const single = thoughts(await read(0, true))[0];
+  assert.equal(single.text, uninterrupted);
+  const leaves = (node) =>
+    typeof node === "string" ? [node] : node.children.flatMap(leaves);
+  assert.deepEqual(leaves(single.tree), [uninterrupted]);
+  const tail = "末".repeat(26);
+  await mount(streamedMiddle(" ", tail));
+  const fullThoughts = await read(0, true);
+  const completeMiddle = thoughts(fullThoughts)[1];
+  assert.equal(completeMiddle.text.length, 775);
+  assert.equal(completeMiddle.text.replace(/\s/g, "").length, 728);
+  assert.ok(completeMiddle.text.endsWith(tail));
+  assert.doesNotMatch(
+    JSON.stringify(await read(0)),
+    /PRIVATE|第一段|第三段|末/,
+  );
+  for (const separator of [" ", "\n", "    "]) {
+    await mount(streamedMiddle(separator, ""));
+    const partial = await read(0, true);
+    assert.equal(thoughts(partial)[1].text.replace(/\s/g, "").length, 702);
+    const updated = await merge(partial, fullThoughts);
+    assert.equal(thoughts(updated).length, 3);
+    assert.deepEqual(
+      updated.steps.map((s) => s.id),
+      partial.steps.map((s) => s.id),
+    );
+    assert.equal(thoughts(updated)[1].text, completeMiddle.text);
+    assert.deepEqual(thoughts(updated)[1].tree, completeMiddle.tree);
+    assert.deepEqual((await merge(updated, partial)).steps, updated.steps);
+    await mount(dsReasoned(timer));
+    assert.deepEqual(
+      (await merge(updated, await read(0, true))).steps,
+      updated.steps,
+    );
+  }
+  await mount(streamedMiddle(" ", "另一结论"));
+  assert.equal(
+    thoughts(await merge(fullThoughts, await read(0, true))).length,
+    4,
+  );
   for (const fake of [
     timer.replace("cursor:pointer", "cursor:text"),
     timer.replace("已思考（用时 2 秒）", "13 个网页"),
@@ -1820,6 +2102,26 @@ async function webChat(browser, site) {
       await mount(bad);
       assert.equal(await thoughtState(page), null);
     }
+    // The Gemini follow-up widget disappears as soon as the user sends
+    // again. Neither its host nor its cards form part of the answer.
+    await mount(`<model-response><message-content>
+      <p>回答<a href="https://site.invalid/body">正文</a></p>
+      <div class=attachment-container><response-element>补充内容</response-element></div>
+      <div class=attachment-container id=followup><response-element><elicitations>
+        追问提示<div class=elicitations-container><a href="https://private.invalid/">PRIVATE</a></div>
+        <div data-testid=search-result>PRIVATE<a href="https://private.invalid/">PRIVATE</a></div>
+      </elicitations></response-element></div>
+    </message-content>${actions}</model-response>`);
+    const withPrompt = await read(0);
+    assert.equal(withPrompt.text, "回答正文\n补充内容");
+    assert.equal(withPrompt.links.length, 1);
+    assert.equal(withPrompt.steps.length, 0);
+    assert.doesNotMatch(
+      JSON.stringify(withPrompt),
+      /追问提示|PRIVATE|private.invalid/,
+    );
+    await page.evaluate(() => document.getElementById("followup").remove());
+    assert.deepEqual(await read(0), withPrompt);
     await mount(`
       <user-query><user-query-content><span class=cdk-visually-hidden>PRIVATE</span><div class=query-text><p class=query-text-line>测试来源</p></div></user-query-content></user-query>
       <model-response><message-content><div class="markdown markdown-main-panel">

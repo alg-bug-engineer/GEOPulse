@@ -170,6 +170,12 @@ const { chromium } = require("playwright");
         },
         {
           kind: "search",
+          id: "search-thought-private",
+          queries: ["NESTED_PRIVATE"],
+          results: [{ url: "https://nested.thought.example/" }],
+        },
+        {
+          kind: "search",
           text: "已搜索网页",
           queries: ["跨境电商"],
           results: [
@@ -288,12 +294,13 @@ const { chromium } = require("playwright");
     const after = await get(id);
     assert.equal(after.path, "/chat/100");
     assert.equal(after.messages.length, 3);
+    assert.match(JSON.stringify(after), /NESTED_PRIVATE/);
     assert.ok(after.gaps.some((s) => s.includes("暂停")));
     ok(await dispatch("eraseThought", { id }));
     await page.waitForFunction(() => document.body.dataset.stopped);
     assert.doesNotMatch(
       JSON.stringify(await get(id)),
-      /thought\.example|可见过程/,
+      /thought\.example|可见过程|NESTED_PRIVATE/,
     );
     assert.equal((await write(2, [answer])).ok, false);
     const second = await start(tabId, false);
@@ -302,7 +309,7 @@ const { chromium } = require("playwright");
     const id2 = second.state.id;
     assert.doesNotMatch(
       JSON.stringify(await get(id2)),
-      /thought\.example|可见过程/,
+      /thought\.example|可见过程|NESTED_PRIVATE/,
     );
     const batch = await dispatch("list", { limit: 1 });
     assert.equal(batch.total, 2);

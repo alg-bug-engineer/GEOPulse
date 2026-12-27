@@ -297,6 +297,110 @@ function nativeChatGPTCards(groups) {
   });
 }
 
+// Gemini may rebuild the whole follow-up at an already permanent URL.
+// Some builds preserve a container ID. Others assign one only after
+// replacing a temporary response-container with the real model-response.
+function geminiFollowUp({ path, keyed, empty, provisional }) {
+  history.replaceState({}, "", path);
+  const chat = document.querySelector("#chat");
+  chat.replaceChildren();
+  const editor = document.querySelector("[contenteditable]");
+  editor.onkeydown = (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const text = editor.innerText;
+    editor.replaceChildren();
+    const first = chat.firstElementChild;
+    window.pair(text);
+    const turn = chat.lastElementChild;
+    delete turn.dataset.turnKey;
+    turn.className = "conversation-container";
+    turn.id = first ? "ba9876543210fedc" : "a123456789abcdef";
+    const answer = turn.querySelector("model-response");
+    answer.removeAttribute("aria-busy");
+    if (!first) return;
+    first.querySelector("message-actions").remove();
+    const template = turn.cloneNode(true);
+    if (keyed) {
+      turn.querySelector("user-query").dataset.messageId = "provisional";
+      answer.dataset.responseId = "partial";
+    }
+    answer.setAttribute("aria-busy", "true");
+    answer.style.minHeight = "24px";
+    answer.innerHTML = empty
+      ? ""
+      : "<message-content>追问答复</message-content>";
+    if (provisional) {
+      turn.removeAttribute("id");
+      const holder = document.createElement("div");
+      holder.innerHTML =
+        '<response-container style="display:block;min-height:24px"></response-container>';
+      answer.replaceWith(holder);
+      // Gemini drops its chip and renders the ordinary link as plain text
+      // for a few frames while rebuilding the previous turn.
+      const chip = first.querySelector("source-inline-chip");
+      const parent = chip.parentElement;
+      const link = first.querySelector("a.plain");
+      const href = link.href;
+      link.removeAttribute("href");
+      chip.remove();
+      setTimeout(() => {
+        link.href = href;
+        parent.append(chip);
+      }, 500);
+      setTimeout(() => (window.readyToReplace = true), 1000);
+    }
+    window.replaceFollowUp = (mode) => {
+      const next = template.cloneNode(true);
+      const response = next.querySelector("model-response");
+      if (keyed) {
+        next.querySelector("user-query").dataset.messageId = "question-" + mode;
+        response.dataset.responseId = "answer-" + mode;
+      }
+      if (mode === "other-question")
+        next.querySelector(".question").textContent = "OTHER_PRIVATE";
+      if (mode === "other-turn") next.id = "c123456789abcdef";
+      if (mode === "other-route") history.pushState({}, "", path + "-other");
+      if (mode === "no-prior") first.remove();
+      if (mode === "other-prior") first.id = "f123456789abcdef";
+      const complete = mode === "final";
+      next.querySelector("strong").textContent = complete
+        ? "追问答复已完成"
+        : mode === "wrong-prefix"
+          ? "WRONG_PRIVATE"
+          : "追问答复 OTHER_PRIVATE";
+      if (complete) {
+        const actions = response.querySelector("message-actions");
+        const cite = response.querySelector("source-footnote");
+        const thought = response.querySelector("model-thoughts");
+        actions.remove();
+        cite.remove();
+        thought.remove();
+        // A remounted answer can fade in after its matching question.
+        // The intervening scan must not classify the question as history.
+        if (empty) {
+          response.style.opacity = "0";
+          setTimeout(() => (response.style.opacity = "1"), 280);
+        }
+        thought.textContent = "追问思考摘要";
+        cite
+          .querySelector(".cite")
+          .insertAdjacentHTML(
+            "beforeend",
+            "<span class=snippet>追问资料摘要</span>",
+          );
+        // No more answer tokens or data-status hints after this render.
+        setTimeout(() => {
+          response.prepend(thought);
+          response.querySelector(".plain").after(cite);
+          response.append(actions);
+        }, 380);
+      }
+      chat.lastElementChild.replaceWith(next);
+    };
+  };
+}
+
 // The page supplies URLs only after its native hover handler runs. Like
 // Gemini, it removes the entire dialog again on mouseleave.
 function nativeGeminiCards(urls) {
@@ -487,6 +591,120 @@ function nativeGeminiCards(urls) {
         items.map(async ({ id }) => (await call("get", { id })).record),
       );
     }, site);
+  }
+  async function checkGeminiFollowUp(gemini, mode) {
+    const page = await ctx.newPage();
+    const site = { ...gemini, page };
+    const path = site.prefix + "fixture-" + mode;
+    await page.goto(site.origin + site.prefix + "old");
+    const wrongPrior = mode === "no-prior" || mode === "other-prior";
+    const provisional = mode === "provisional" || wrongPrior;
+    const empty = mode === "empty" || provisional;
+    await page.evaluate(geminiFollowUp, {
+      path,
+      keyed: mode !== "unkeyed" && !provisional,
+      empty,
+      provisional,
+    });
+    await open(site, "等待发送");
+    if (!(await panel.locator("#organicThought").isChecked()))
+      await toggle("Thought", true);
+    const current = async () =>
+      (await records("gemini")).find((r) => r.path === path);
+    // Same prompt twice. Only the second answer may be rebound.
+    await send(page, "同文提问");
+    await saved(site, mode, 2);
+    const firstReply = (await current()).messages[1];
+    await send(page, "同文提问");
+    await saved(site, mode, 4);
+    const original = (await current()).messages;
+    assert.equal(original[1].status, "complete");
+    assert.equal(original[3].status, "generating");
+    assert.equal(original[3].text, empty ? "" : "追问答复");
+    const attempts = [];
+    if (provisional) {
+      await page.waitForFunction(() => window.readyToReplace);
+      if (wrongPrior) attempts.push(mode);
+    } else if (mode === "leave") attempts.push("other-route");
+    else {
+      attempts.push("other-turn", "other-question");
+      if (!empty) attempts.push("wrong-prefix");
+    }
+    for (const attempt of attempts) {
+      await page.evaluate((name) => window.replaceFollowUp(name), attempt);
+      await page.waitForTimeout(300);
+      const interim = await current();
+      assert.equal(interim.messages.length, 4, attempt);
+      assert.equal(interim.messages[3].text, original[3].text, attempt);
+      if (wrongPrior)
+        assert.equal(interim.messages[3].status, "generating", attempt);
+      assert.doesNotMatch(JSON.stringify(interim), /PRIVATE/, attempt);
+    }
+    if (mode === "leave") {
+      assert.ok(
+        !(await records("gemini")).some((r) => r.path === path + "-other"),
+      );
+    } else if (!wrongPrior) {
+      await page.evaluate(() => window.replaceFollowUp("final"));
+      let messages;
+      for (let n = 0; n < 60; n++) {
+        messages = (await current()).messages;
+        if (messages[3].status === "complete" && messages[3].links.length === 2)
+          break;
+        await page.waitForTimeout(80);
+      }
+      const [, first, question, final] = messages;
+      assert.deepEqual(
+        messages.map((m) => m.id),
+        original.map((m) => m.id),
+      );
+      assert.equal(first.status, "complete");
+      assert.equal(first.id, firstReply.id);
+      assert.equal(first.version, 1);
+      assert.equal(first.text, firstReply.text);
+      assert.deepEqual(first.links, firstReply.links);
+      assert.equal(
+        first.steps.find((s) => s.kind === "search")?.results[0]?.url,
+        "https://gemini.invalid/cite/2",
+      );
+      assert.deepEqual(
+        first.steps.filter((s) => s.kind === "thought").map((s) => s.text),
+        ["页面思考"],
+      );
+      assert.equal(question.parentId, first.id);
+      assert.equal(final.parentId, question.id);
+      assert.equal(final.status, "complete", mode);
+      assert.match(final.text, /^追问答复已完成/);
+      assert.doesNotMatch(JSON.stringify(messages), /PRIVATE|版本关系待确认/);
+      assert.doesNotMatch(JSON.stringify(first), /追问/);
+      const url = "https://gemini.invalid/cite/3";
+      assert.deepEqual(
+        final.links.map((l) => [l.kind, l.url]),
+        [
+          ["link", "https://gemini.invalid/plain/3"],
+          ["citation", url],
+        ],
+      );
+      const card = final.steps.find((s) => s.kind === "search")?.results[0];
+      assert.equal(card?.url, url);
+      assert.equal(card?.snippet, "追问资料摘要");
+      assert.ok(
+        final.steps.some(
+          (s) => s.kind === "thought" && s.text.includes("追问思考摘要"),
+        ),
+      );
+      const replay = await ctx.newPage();
+      await replay.goto(
+        panelUrl + "#organic=" + encodeURIComponent((await current()).id),
+      );
+      await replay.getByText("过程视图", { exact: true }).click();
+      const row = replay.locator("article:not(.user)").nth(1);
+      await row.getByText("追问思考摘要", { exact: true }).waitFor();
+      assert.equal(await row.locator(".evidence a").getAttribute("href"), url);
+      await replay.close();
+    }
+    await panel.close();
+    await page.close();
   }
   async function checkChatGPTCards(gpt) {
     const groups = [
@@ -1048,6 +1266,16 @@ function nativeGeminiCards(urls) {
       audit.closes,
     );
     await panel.close();
+    for (const mode of [
+      "unkeyed",
+      "keyed",
+      "empty",
+      "leave",
+      "provisional",
+      "no-prior",
+      "other-prior",
+    ])
+      await checkGeminiFollowUp(gemini, mode);
     const carousel = await checkChatGPTCards(gpt);
     for (const site of [...sites, auto, carousel]) {
       assert.deepEqual(await site.page.evaluate(() => window.streamEvents), []);

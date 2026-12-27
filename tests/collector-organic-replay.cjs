@@ -67,6 +67,7 @@ const question = {
   links: [],
   steps: [],
 };
+const longThought = "PREVIOUS_CANARY" + "阅读原文🌱".repeat(220);
 const previous = {
   id: "old",
   role: "assistant",
@@ -78,7 +79,7 @@ const previous = {
   status: "stopped",
   text: "第一稿中断",
   links: [],
-  steps: [{ ...thought, text: "PREVIOUS_CANARY" }],
+  steps: [{ ...thought, text: longThought, tree: node("div", [longThought]) }],
 };
 const citation = {
   url,
@@ -137,6 +138,7 @@ const current = {
   ],
   steps: [
     thought,
+    { ...search, id: "search-thought-7", queries: ["NESTED_CANARY"] },
     search,
     {
       ...search,
@@ -410,7 +412,7 @@ with ZipFile(argv[1]) as archive:
         if (m.type === "organic.eraseThought") {
           data.thought = false;
           for (const row of data.messages)
-            row.steps = row.steps.filter((s) => s.kind !== "thought");
+            row.steps = row.steps.filter((s) => !organicSites.thoughtOnly(s));
           return { ok: true };
         }
         if (m.type === "organic.delete") {
@@ -495,12 +497,16 @@ with ZipFile(argv[1]) as archive:
     await panel.locator(".ref").last().click();
     assert.equal(await active.count(), 2);
     await click("过程视图");
-    assert.equal(await panel.locator(".org-step[open]").count(), 3);
+    assert.equal(await panel.locator(".org-step[open]").count(), 4);
     assert.match(await panel.innerText(), /资料 2\/3，缺 1/);
     assert.match(await panel.innerText(), /THOUGHT_CANARY/);
+    assert.match(await panel.innerText(), /页面思考 · 原页 · 14 字符/);
     const version = panel.getByLabel("第 1 轮回答版本");
     await version.selectOption("old");
     assert.match(await panel.innerText(), /第一稿中断/);
+    const longBody = panel.locator(".org-step .prose");
+    assert.equal(await longBody.textContent(), longThought);
+    assert.ok((await longBody.locator("span").count()) >= 3);
     assert.doesNotMatch(await panel.innerText(), /资料缺失 1 篇/);
     await version.selectOption("new");
     await panel.locator(".org-export summary").click();
@@ -531,6 +537,7 @@ with ZipFile(argv[1]) as archive:
     const all = await download(page, "JSON");
     assert.match(all, /PREVIOUS_CANARY/);
     assert.match(all, /THOUGHT_CANARY/);
+    assert.match(all, /NESTED_CANARY/);
     assert.doesNotMatch(all, /PRIVATE_CANARY/);
     await page.setViewportSize({ width: 1100, height: 780 });
     await page.emulateMedia({ colorScheme: "light" });

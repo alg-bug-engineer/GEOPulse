@@ -71,6 +71,16 @@
     chatgpt,
     gemini,
     all,
+    // Search cards mounted solely inside a thought follow its privacy setting
+    // through storage, deletion, and every export format.
+    thoughtOnly(step) {
+      return (
+        step.kind === "thought" ||
+        (step.kind === "search" &&
+          typeof step.id === "string" &&
+          step.id.startsWith("search-thought-"))
+      );
+    },
     fromURL(url) {
       try {
         const { origin } = new URL(url);

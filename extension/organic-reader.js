@@ -103,8 +103,8 @@ window.organicReader = (() => {
       )
       .map((m) => ({
         ...m,
-        steps: (m.steps || []).filter(
-          (s) => s.kind === "search" || (thought && s.kind === "thought"),
+        steps: (m.steps || []).filter((s) =>
+          organicSites.thoughtOnly(s) ? thought : s.kind === "search",
         ),
       }));
     return JSON.parse(
@@ -184,6 +184,10 @@ window.organicReader = (() => {
           ? "浏览网页"
           : "搜索",
       s.provenance,
+      s.kind === "thought" &&
+        s.text &&
+        s.text !== s.title &&
+        [...s.text.replace(/[\s\u200b\uFEFF]/gu, "")].length + " 字符",
       time(s.observedAt),
       s.supplementedAt && "展开后补记 " + time(s.supplementedAt),
     ]
@@ -209,7 +213,14 @@ window.organicReader = (() => {
       marks.get(i).push(b);
     }
     function render(host, node) {
-      if (typeof node === "string") return host.append(node);
+      if (typeof node === "string") {
+        // Some accessibility readers truncate a long, uninterrupted text
+        // node. Keep the original string and offsets in storage and exports.
+        if (message.kind === "thought" && node.length > 500) {
+          for (const part of node.match(/.{1,400}/gsu)) add(host, "span", part);
+        } else host.append(node);
+        return;
+      }
       if (!node) return;
       const tag = allowed.has(node.tag) ? node.tag : "span";
       const container =
@@ -620,7 +631,7 @@ window.organicReader = (() => {
     thought.type = "checkbox";
     label.append(" 包含可见思考及相关链接");
     label.hidden = !r.messages.some((m) =>
-      m.steps.some((s) => s.kind === "thought"),
+      m.steps.some(organicSites.thoughtOnly),
     );
     add(box, "p", "文件可能含私人对话与来源网址，请妥善保管。");
     const actions = add(box, "div", "", "controls");
@@ -931,7 +942,7 @@ window.organicReader = (() => {
       );
       conversation(reader, r);
       const controls = add(reader, "div", "", "controls");
-      if (r.messages.some((m) => m.steps.some((s) => s.kind === "thought")))
+      if (r.messages.some((m) => m.steps.some(organicSites.thoughtOnly)))
         button(
           controls,
           "删除已存思考",
