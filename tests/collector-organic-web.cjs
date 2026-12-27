@@ -155,6 +155,148 @@ function fixture({ id, blank, prefix }) {
     </script>`;
 }
 
+// ChatGPT changes the original citation anchor as its portalled source
+// carousel moves. The enclosing copy-reference index stays the same.
+function nativeChatGPTCards(groups) {
+  const audit = (window.cardAudit = {
+    opened: [],
+    closed: [],
+    visited: [],
+    interactions: [],
+  });
+  const editor = document.querySelector("[contenteditable]");
+  let active = false,
+    serial = 0;
+  // Same controls in an unrelated portal must not be read or clicked.
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    '<div role="dialog" data-state="open" id="radix-unrelated"><button aria-label="下一个来源">›</button><a href="https://example.invalid/PRIVATE">PRIVATE</a></div>',
+  );
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (
+        !event.target.closest(
+          "[role=dialog][id^=radix-source-] button:is([aria-label=上一个来源],[aria-label=下一个来源])",
+        )
+      )
+        audit.interactions.push("unexpected click");
+    },
+    true,
+  );
+  for (const type of ["pointerover", "mouseover", "mouseenter"])
+    document.addEventListener(
+      type,
+      (event) => {
+        if (event.target.closest?.("a:not([data-testid=chatgpt-citation])"))
+          audit.interactions.push("link hover");
+      },
+      true,
+    );
+  editor.addEventListener("blur", () => {
+    if (active) audit.interactions.push("blur");
+  });
+  function citation(cards, index, scope) {
+    const wrapper = document.createElement("span");
+    wrapper.dataset.chatgptCopyReference = String(index);
+    wrapper.innerHTML =
+      '<span><a data-testid="chatgpt-citation" type="button" aria-haspopup="dialog" aria-expanded="false" data-state="closed"></a></span>';
+    const trigger = wrapper.querySelector("a");
+    const identity = scope + index;
+    let selected = 0,
+      dialog;
+    function render() {
+      const [site, title, url] = cards[selected];
+      const suffix = cards.length - 1;
+      trigger.href = url + "?utm_source=chatgpt.com";
+      const name = site + ": " + title + ", " + trigger.href;
+      trigger.setAttribute(
+        "aria-label",
+        name + (suffix ? ", 另外 " + suffix + " 个来源" : ""),
+      );
+      trigger.textContent = site;
+      if (suffix) trigger.append(document.createElement("br"), "+" + suffix);
+      if (!dialog) return;
+      dialog.setAttribute("aria-label", trigger.getAttribute("aria-label"));
+      if (suffix)
+        dialog.querySelector(".page").textContent =
+          selected + 1 + "/" + cards.length;
+      const link = dialog.querySelector("a");
+      link.href = trigger.href;
+      link.setAttribute("aria-label", name);
+      link.children[0].lastChild.textContent = site;
+      link.children[1].textContent = title;
+      link.children[2].textContent = "摘要 " + title;
+      audit.visited.push(url);
+    }
+    function move(delta) {
+      selected = (selected + delta + cards.length) % cards.length;
+      render();
+    }
+    render();
+    trigger.addEventListener("pointerover", (event) => {
+      if (!event.bubbles || event.pointerType !== "mouse" || dialog) return;
+      audit.opened.push(identity);
+      dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      dialog.id = "radix-source-" + ++serial;
+      dialog.dataset.state = "open";
+      dialog.innerHTML =
+        "<div><div></div><a><span><span aria-hidden=true></span><span></span></span><span></span><span></span></a></div>";
+      if (cards.length > 1) {
+        const controls = dialog.querySelector(":scope > div > div");
+        controls.innerHTML =
+          '<button aria-label="上一个来源">‹</button><span class="page"></span><button aria-label="下一个来源">›</button>';
+        controls.firstChild.onclick = () => move(-1);
+        controls.lastChild.onclick = () => move(1);
+      }
+      trigger.setAttribute("aria-expanded", "true");
+      trigger.setAttribute("aria-controls", dialog.id);
+      trigger.dataset.state = "open";
+      document.body.append(dialog);
+      render();
+    });
+    // A live popover can stay open until movement outside the corridor
+    // between the card and its trigger. Simulate that on the middle group.
+    let leaving = false;
+    trigger.addEventListener("pointerout", (event) => {
+      if (!event.bubbles || event.pointerType !== "mouse" || !dialog) return;
+      if (index === 1) leaving = true;
+      else closeCard();
+    });
+    document.addEventListener("pointermove", (event) => {
+      if (leaving && event.target === document.body) closeCard();
+    });
+    function closeCard() {
+      leaving = false;
+      audit.closed.push([identity, selected]);
+      dialog.remove();
+      dialog = null;
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.removeAttribute("aria-controls");
+      trigger.dataset.state = "closed";
+    }
+    return wrapper;
+  }
+  function replace(scope) {
+    const row = document.querySelector(
+      "#chat > :last-child [data-talvt-turn-state]",
+    );
+    row.dataset.talvtTurnState = "complete";
+    row
+      .querySelector(".cite")
+      .replaceWith(...groups.map((cards, i) => citation(cards, i, scope)));
+  }
+  replace("history-");
+  document.addEventListener("keydown", (event) => {
+    if (event.target !== editor || event.key !== "Enter") return;
+    active =
+      document.querySelector("#chat > :last-child .question").textContent ===
+      "分组引用";
+    replace(active ? "sent-" : "disabled-");
+  });
+}
+
 // The page supplies URLs only after its native hover handler runs. Like
 // Gemini, it removes the entire dialog again on mouseleave.
 function nativeGeminiCards(urls) {
@@ -345,6 +487,128 @@ function nativeGeminiCards(urls) {
         items.map(async ({ id }) => (await call("get", { id })).record),
       );
     }, site);
+  }
+  async function checkChatGPTCards(gpt) {
+    const groups = [
+      [
+        [
+          "NASA Science",
+          "Webb FAQs",
+          "https://science.nasa.gov/mission/webb/faqs-full/",
+        ],
+        ["Webb Team", "Webb Mirrors", "https://webb.invalid/mirrors"],
+      ],
+      [
+        ["ESA", "Webb Launch", "https://esa.invalid/launch"],
+        ["ESA Science", "Webb Science", "https://esa.invalid/science"],
+        ["ESA Archive", "Webb Archive", "https://esa.invalid/archive"],
+      ],
+      [["JPL", "Webb Orbit", "https://jpl.invalid/orbit"]],
+    ];
+    const urls = groups.map((group) => group.map(([, , url]) => url));
+    const page = await ctx.newPage();
+    const site = { ...gpt, page };
+    const path = gpt.prefix + "old";
+    await page.goto(gpt.origin + path);
+    await page.mouse.move(850, 560);
+    await page.evaluate(nativeChatGPTCards, groups);
+    await open(site, "已连接");
+    await send(page, "DISABLED_PRIVATE");
+    await toggle("Start", true);
+    await state(site, "等待发送");
+    await panel.close();
+    await page.bringToFront();
+    await send(page, "分组引用");
+    await page
+      .waitForFunction(() => window.cardAudit.closed.length >= 3, null, {
+        timeout: 20000,
+      })
+      .catch(async () =>
+        assert.fail(
+          JSON.stringify(await page.evaluate(() => window.cardAudit)),
+        ),
+      );
+    const audit = await page.evaluate(() => window.cardAudit);
+    assert.deepEqual(audit.interactions, []);
+    assert.deepEqual(audit.opened, ["sent-0", "sent-1", "sent-2"]);
+    assert.deepEqual(
+      audit.closed,
+      audit.opened.map((id) => [id, 0]),
+    );
+    assert.deepEqual([...new Set(audit.visited)], urls.flat());
+    assert.equal(page.url(), gpt.origin + path);
+    assert.deepEqual(
+      await page
+        .locator("[role=dialog]")
+        .evaluateAll((nodes) => nodes.map((n) => n.id)),
+      ["radix-unrelated"],
+    );
+    assert.ok(
+      await page.evaluate(() =>
+        document.activeElement.matches("[contenteditable]"),
+      ),
+    );
+    await open(site, "记录中");
+    let saved;
+    for (let i = 0; i < 60; i++) {
+      saved = (await records("chatgpt")).find((r) => r.path === path);
+      if (
+        saved?.messages[1]?.steps.some((step) =>
+          step.results?.some((r) => r.url === urls[2][0]),
+        )
+      )
+        break;
+      await page.waitForTimeout(100);
+    }
+    assert.equal(saved.messages.length, 2);
+    assert.doesNotMatch(JSON.stringify(saved), /PRIVATE|utm_source/);
+    const message = saved.messages[1];
+    assert.doesNotMatch(message.gaps.join(), /版本关系待确认|缺少部分链接/);
+    assert.equal(message.status, "complete");
+    assert.match(message.text, /^回答 分组引用官网/);
+    assert.doesNotMatch(message.text, /Webb Team|ESA Science|ESA Archive|摘要/);
+    const [plain, ...refs] = message.links;
+    assert.equal(plain.kind, "link");
+    assert.equal(plain.url, "https://chatgpt.invalid/plain/3");
+    assert.deepEqual(
+      refs.map((l) => l.kind),
+      ["citation", "citation", "citation"],
+    );
+    assert.deepEqual(
+      refs.map((l) => l.label),
+      ["NASA Science\n+1", "ESA\n+2", "JPL"],
+    );
+    assert.deepEqual(
+      refs.map((l) => (l.targets || [l]).map((item) => item.url)),
+      urls,
+    );
+    const cards = message.steps.flatMap((step) => step.results || []);
+    assert.deepEqual(
+      cards.map((r) => r.url),
+      urls.flat(),
+    );
+    assert.deepEqual(
+      cards.map((r) => [r.observedOrder, r.title, r.site, r.snippet]),
+      groups
+        .flat()
+        .map(([site, title], i) => [i + 1, title, site, "摘要 " + title]),
+    );
+    const replay = await ctx.newPage();
+    await replay.goto(panelUrl + "#organic=" + encodeURIComponent(saved.id));
+    const hrefs = (selector) =>
+      replay.locator(selector).evaluateAll((nodes) => nodes.map((a) => a.href));
+    for (const [i, group] of urls.entries()) {
+      await replay.locator(".prose .ref").nth(i).click();
+      assert.deepEqual(await hrefs(".org-target a"), group);
+    }
+    await replay.getByText("过程视图", { exact: true }).click();
+    await replay
+      .locator(".evidence a")
+      .nth(cards.length - 1)
+      .waitFor();
+    assert.deepEqual(await hrefs(".evidence a"), urls.flat());
+    await replay.close();
+    return site;
   }
   try {
     await worker.evaluate(() => {
@@ -783,7 +1047,9 @@ function nativeGeminiCards(urls) {
       await auto.page.evaluate(() => window.cardAudit.closes),
       audit.closes,
     );
-    for (const site of [...sites, auto]) {
+    await panel.close();
+    const carousel = await checkChatGPTCards(gpt);
+    for (const site of [...sites, auto, carousel]) {
       assert.deepEqual(await site.page.evaluate(() => window.streamEvents), []);
       assert.equal(
         await site.page.evaluate(() => !!window.__GEO_PULSE_SSE_INTERCEPTOR__),

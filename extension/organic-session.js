@@ -1,5 +1,6 @@
-// Isolated world, supported chat origins only. No editor reads, navigation, clicks or requests.
-// Gemini alone can hover a recorded answer's own source disclosures.
+// Isolated world, supported chat origins only. No editor reads, navigation or requests.
+// Source disclosures can be hovered. Only a ChatGPT citation's own verified
+// Previous/Next source buttons may be activated, never an anchor or Send.
 // A visible user echo AND a user-initiated send are required for a live turn.
 (() => {
   const site = organicSites.fromURL(location.href);
@@ -279,13 +280,114 @@
     session.onAction(event, true);
   }
 
-  // Gemini mounts the real links on hover, including several links on a
-  // single chip. Use the page's own mouse enter/leave behavior. No clicks,
-  // keyboard shortcuts, scrolling, focus changes or off-page requests.
-  function geminiSources(signal, allowed, capture) {
+  // React uses bubbling events for the citation hover. Neither dispatch a
+  // click on the anchor (which would navigate) nor move the real pointer.
+  function hoverChatGPT(chip, enter) {
+    const rect = chip.getBoundingClientRect();
+    const init = {
+      view: window,
+      bubbles: true,
+      relatedTarget: enter ? null : document.body,
+      clientX: enter ? rect.left + rect.width / 2 : rect.right + 4,
+      clientY: enter ? rect.top + rect.height / 2 : rect.top - 4,
+      pointerType: "mouse",
+      isPrimary: true,
+    };
+    chip.dispatchEvent(
+      new PointerEvent(enter ? "pointerover" : "pointerout", init),
+    );
+    chip.dispatchEvent(new MouseEvent(enter ? "mouseover" : "mouseout", init));
+    if (enter) {
+      chip.dispatchEvent(new PointerEvent("pointermove", init));
+      chip.dispatchEvent(new MouseEvent("mousemove", init));
+      return;
+    }
+    // Some popovers wait for the pointer to leave the corridor between
+    // the trigger and the card. An out event alone leaves the next card
+    // blocked. Finish the gesture on the page background, never a control.
+    const leave = { ...init, bubbles: false };
+    chip.dispatchEvent(new PointerEvent("pointerleave", leave));
+    chip.dispatchEvent(new MouseEvent("mouseleave", leave));
+    if (chip.getAttribute("aria-expanded") === "true") {
+      const away = {
+        ...init,
+        relatedTarget: null,
+        clientX: rect.left > innerWidth / 2 ? 0 : innerWidth - 1,
+        clientY: rect.top > innerHeight / 2 ? 0 : innerHeight - 1,
+      };
+      document.body.dispatchEvent(new PointerEvent("pointermove", away));
+      document.body.dispatchEvent(new MouseEvent("mousemove", away));
+    }
+  }
+  // A carousel only renders the current page. Wait for both its counter and
+  // its link to settle before sampling, then go back to the opening page.
+  function stepChatGPT(job, state, now, capture) {
+    if (
+      !state.ready ||
+      !state.dialog ||
+      !state.url ||
+      (job.wanted && state.index !== job.wanted)
+    )
+      return "wait";
+    const key = state.index + " " + state.url;
+    if (job.seen !== key) {
+      job.seen = key;
+      job.stable = now;
+      return "wait";
+    }
+    if (now - job.stable < 90) return "wait";
+    if (job.total && job.total !== state.total) return "stop";
+    job.total = state.total;
+    job.initial ??= state.index;
+    job.visited.add(state.index);
+    if (!capture(job.owner) || job.taken || !state.dialog.isConnected)
+      return "stop";
+    // Walk to the end, back to the beginning, then to the initial page
+    // if the user previously looked at another source in this citation.
+    if (state.index === state.total) job.back = true;
+    const done = job.visited.size === state.total;
+    if (done && state.index === job.initial) return "done";
+    const prev = done ? state.index > job.initial : job.back;
+    const next = state.index + (prev ? -1 : 1);
+    if (next < 1 || next > state.total) return "stop";
+    const name = prev
+      ? /^(上一个来源|上一来源|Previous source)$/i
+      : /^(下一个来源|下一来源|Next source)$/i;
+    const buttons = [
+      ...state.dialog.querySelectorAll("button[aria-label]"),
+    ].filter(
+      (b) =>
+        name.test(b.getAttribute("aria-label").trim()) &&
+        b.closest("[role=dialog]") === state.dialog &&
+        visible(b) &&
+        !b.matches(":disabled,[aria-disabled=true],[form],[formaction]") &&
+        !b.closest(
+          "a,form,nav,[contenteditable=true],[inert],[aria-hidden=true]",
+        ),
+    );
+    if (
+      buttons.length !== 1 ||
+      job.chip.getAttribute("aria-controls") !== state.dialog.id
+    )
+      return "stop";
+    job.wanted = next;
+    job.started = now;
+    buttons[0].click();
+    return "wait";
+  }
+  // A single queue per live recording. Only a visible, recorded answer
+  // can supply a disclosure. An idle page never receives hover events.
+  function webSources(signal, allowed, capture) {
     const queue = new Map();
     const attempts = new WeakMap();
     const toggle = "button[aria-haspopup=dialog][aria-expanded]";
+    const selector = chatgpt
+      ? 'a[data-testid="chatgpt-citation"][aria-haspopup=dialog][href]'
+      : "source-inline-chip";
+    const inspect = chatgpt
+      ? evidence.chatgptChipState
+      : evidence.geminiChipState;
+    const completed = (state) => !chatgpt && state.saved >= state.expected;
     let timer, current;
     function schedule(delay) {
       if (!timer && !signal.aborted && queue.size)
@@ -297,10 +399,10 @@
         !entry.message.links.some((link) => link.kind === "citation")
       )
         return;
-      for (const chip of owner.querySelectorAll("source-inline-chip")) {
+      for (const chip of owner.querySelectorAll(selector)) {
         if (queue.has(chip) || (attempts.get(chip) || 0) >= 2) continue;
-        const state = evidence.geminiChipState(chip, entry.message);
-        if (!state || state.expanded || state.saved >= state.expected) continue;
+        const state = inspect(chip, entry.message);
+        if (!state || state.expanded || completed(state)) continue;
         queue.set(chip, { owner, chip, entry, since: Date.now() });
       }
       schedule(220);
@@ -310,6 +412,7 @@
     }
     function hover(job, enter) {
       const { chip, button } = job;
+      if (chatgpt) return hoverChatGPT(chip, enter);
       if (!chip.contains(button)) return;
       const wrapper = button.closest(".source-inline-chip-container");
       const targets = [chip];
@@ -338,7 +441,13 @@
     function release() {
       const job = current;
       current = null;
-      if (job && job.chip.isConnected && !job.taken && !userOwns(job.chip))
+      if (
+        job &&
+        job.chip.isConnected &&
+        !job.taken &&
+        !userOwns(job.chip) &&
+        !job.dialog?.matches(":hover,:focus-within")
+      )
         hover(job, false);
     }
     // If the user enters the popup while it is open, it is theirs to close.
@@ -346,7 +455,12 @@
       document.addEventListener(
         type,
         (event) => {
-          if (current && event.isTrusted && current.chip.contains(event.target))
+          if (
+            current &&
+            event.isTrusted &&
+            (current.chip.contains(event.target) ||
+              current.dialog?.contains(event.target))
+          )
             current.taken = true;
         },
         { signal, capture: true },
@@ -364,7 +478,11 @@
       const now = Date.now();
       const valid =
         chip.isConnected && owner.contains(chip) && allowed(owner, entry);
-      const state = valid && evidence.geminiChipState(chip, entry.message);
+      const state = valid && inspect(chip, entry.message);
+      if (current && state?.dialog) {
+        job.dialog = state.dialog;
+        if (userOwns(state.dialog) || userOwns(chip)) job.taken = true;
+      }
       if (!state || job.taken || now - job.since > 60000) {
         queue.delete(chip);
         release();
@@ -372,13 +490,14 @@
         return;
       }
       if (!current) {
-        const button = chip.querySelector(toggle);
+        const button = chatgpt ? chip : chip.querySelector(toggle);
         if (
-          state.saved >= state.expected ||
+          completed(state) ||
           state.expanded ||
           !button ||
           button.disabled ||
-          button.closest("a,form,[inert],[role=dialog]") ||
+          button.closest("form,[inert],[role=dialog]") ||
+          (!chatgpt && button.closest("a")) ||
           button.getAttribute("aria-expanded") !== "false"
         ) {
           queue.delete(chip);
@@ -389,7 +508,9 @@
         if (
           userOwns(chip) ||
           document.querySelector(
-            "source-inline-chip button[aria-haspopup=dialog][aria-expanded=true]",
+            chatgpt
+              ? selector + "[aria-expanded=true]"
+              : "source-inline-chip button[aria-haspopup=dialog][aria-expanded=true]",
           )
         ) {
           schedule(450);
@@ -401,25 +522,37 @@
           started: now,
           seen: null,
           over: attempts.get(chip) === 2 && !job.opened,
+          ...(chatgpt && {
+            visited: new Set(),
+            back: false,
+            wanted: null,
+            dialog: null,
+          }),
         });
         hover(job, true);
         schedule(110);
         return;
       }
       if (state.expanded) job.opened = true;
-      const urls = state.ready ? JSON.stringify(state.urls) : null;
-      if (urls !== job.seen) {
-        job.seen = urls;
-        job.stable = now;
+      let complete = false;
+      if (chatgpt) {
+        const result = stepChatGPT(job, state, now, capture);
+        complete = result !== "wait";
+      } else {
+        const urls = state.ready ? JSON.stringify(state.urls) : null;
+        if (urls !== job.seen) {
+          job.seen = urls;
+          job.stable = now;
+        }
+        complete = urls && now - job.stable >= 250;
       }
-      const complete = urls && now - job.stable >= 250;
       if (!complete && now - job.started < 1600) {
         schedule(100);
         return;
       }
       // Read before leave even if the dialog appears via a CSS transition.
       // The normal observer/merge path remains the sole writer.
-      if (state.expanded) capture(owner);
+      if (state.expanded && !chatgpt) capture(owner);
       queue.delete(chip);
       if (!complete && attempts.get(chip) < 2 && !signal.aborted)
         queue.set(chip, job);
@@ -485,10 +618,10 @@
       failed;
     const observer = new MutationObserver(onChanges);
     const sources =
-      gemini &&
+      (gemini || chatgpt) &&
       automatic &&
       live &&
-      geminiSources(
+      webSources(
         signal,
         (owner, entry) =>
           !stopping &&
@@ -504,6 +637,7 @@
         (owner) => {
           changed.add(owner);
           scan();
+          return !signal.aborted;
         },
       );
     const api = {
@@ -1252,12 +1386,14 @@
                 (old.status === "complete" &&
                   old.text !== entry.message.text) ||
                 entry.message.steps.length !== old.steps.length ||
-                (gemini &&
+                ((gemini || chatgpt) &&
                   entry.message.links.some(
                     (link, i) =>
                       link.kind === "citation" &&
                       link.url &&
-                      !old.links[i]?.url,
+                      (!old.links[i]?.url ||
+                        (link.targets?.length ?? 1) >
+                          (old.links[i]?.targets?.length ?? 1)),
                   )) ||
                 entry.message.steps.some(
                   (step, i) =>

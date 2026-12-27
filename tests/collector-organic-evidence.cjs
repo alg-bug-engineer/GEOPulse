@@ -1117,6 +1117,167 @@ async function webChat(browser, site) {
     assert.equal(preserved.steps[0].results[0].title, "后续资料");
     assert.equal((await read(3)).text, "生成中");
     assert.equal((await read(3)).status, "generating");
+
+    // ChatGPT's citation carousel changes the trigger's href and text in
+    // place. The occurrence in the answer is identified by its copy reference.
+    const marker = (id, slug) =>
+      `<span class="citation-wrapper" data-chatgpt-copy-reference="${id}"><span><a id="cite${id}" data-testid="chatgpt-citation" type="button" aria-haspopup="dialog" aria-expanded=false data-state=closed href="https://site.invalid/${slug}?utm_source=PRIVATE" aria-label="Science: ${slug} title, https://site.invalid/${slug}?utm_source=PRIVATE, 另外 2 个来源"><img width=10 height=10>Science<br>+2</a></span></span>`;
+    await mount(
+      `<div data-turn-key=turn-81><section data-talvt-turn-state=complete><div data-turn-response=answer><div data-chatgpt-assistant-response data-final-response><div data-response-body><div data-markdown-text-style><p>答复<sup class=citation><a class=citation data-inline-mention-interactive href="https://site.invalid/ordinary">网站</a></sup>${marker(0, "first")}继续${marker(1, "other")}</p></div></div></div></div></section></div>`,
+    );
+    const mergeRead = async (saved) =>
+      page.evaluate(
+        ([saved, next]) => organicEvidence.merge(saved, next),
+        [saved, await read(0)],
+      );
+    const state = (saved, id = "cite0") =>
+      page.evaluate(
+        ([saved, id]) => {
+          const value = organicEvidence.chatgptChipState(
+            document.getElementById(id),
+            saved,
+          );
+          return value && { ...value, dialog: value.dialog?.id || null };
+        },
+        [saved, id],
+      );
+    const show = (index, slug, id = "cite0") =>
+      page.evaluate(
+        ([index, slug, id]) => {
+          const trigger = document.getElementById(id);
+          const publisher = index === 1 ? "Science" : "Publisher " + index;
+          trigger.href = "https://site.invalid/" + slug + "?utm_source=PRIVATE";
+          const heading = slug + " title";
+          const title = publisher + ": " + heading + ", " + trigger.href;
+          trigger.setAttribute("aria-label", title + ", 另外 2 个来源");
+          trigger.innerHTML = publisher + "<br>+2";
+          trigger.dataset.state = "open";
+          trigger.setAttribute("aria-expanded", "true");
+          trigger.setAttribute("aria-controls", "radix-test");
+          document.querySelector("#drawer").innerHTML =
+            `<div role=dialog id="radix-test" data-state=open aria-label="${trigger.getAttribute("aria-label")}"><div><div><button aria-label="上一个来源">‹</button><span>${index}/3</span><button aria-label="下一个来源">›</button></div><a href="${trigger.href}" aria-label="${title}"><span><span aria-hidden=true>PRIVATE</span><span>${publisher}</span></span><span>${heading}</span><span>${slug} summary</span></a></div></div><div role=dialog data-state=open><a href="https://private.invalid">PRIVATE</a></div>`;
+        },
+        [index, slug, id],
+      );
+    const closed = await read(0);
+    assert.deepEqual(
+      closed.links.map((l) => [l.kind, l.title || ""]),
+      [
+        ["link", ""],
+        ["citation", "first title"],
+        ["citation", "other title"],
+      ],
+    );
+    assert.equal(closed.text, "答复网站Science\n+2继续Science\n+2");
+    assert.equal(closed.steps.length, 0);
+    assert.ok(closed.gaps.includes("2 处引文缺少部分链接"));
+    assert.deepEqual(await state(closed), {
+      expanded: false,
+      ready: false,
+      dialog: null,
+      index: 1,
+      total: 3,
+      url: "https://site.invalid/first",
+      saved: 1,
+    });
+    await show(1, "first");
+    const one = await mergeRead(closed);
+    assert.equal(one.steps[0].title, "引用来源");
+    assert.equal(one.steps[0].text, "");
+    assert.deepEqual(one.steps[0].queries, []);
+    assert.equal(one.steps[0].results[0].snippet, "first summary");
+    await show(3, "third");
+    assert.deepEqual(await state(one), {
+      expanded: true,
+      ready: true,
+      dialog: "radix-test",
+      index: 3,
+      total: 3,
+      url: "https://site.invalid/third",
+      saved: 1,
+    });
+    const third = await mergeRead(one);
+    assert.equal(third.text, closed.text);
+    assert.deepEqual(third.tree, closed.tree);
+    assert.equal((await state(third)).saved, 2);
+    assert.equal((await state(third, "cite1")).saved, 1);
+    await show(2, "second");
+    const second = await mergeRead(third);
+    assert.ok(second.gaps.includes("1 处引文缺少部分链接"));
+    assert.equal((await state(second)).saved, 3);
+    await show(1, "first");
+    const restored = await mergeRead(second);
+    await page.evaluate(() => {
+      const trigger = document.querySelector("#cite0");
+      trigger.dataset.state = "closed";
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.removeAttribute("aria-controls");
+      document.querySelector("#drawer").replaceChildren();
+      document.querySelector("[data-response-body] p").append("补充");
+    });
+    const retained = await mergeRead(restored);
+    assert.equal(retained.text, closed.text + "补充");
+    assert.equal(retained.links[1].url, "https://site.invalid/first");
+    assert.equal(retained.links[1].title, "first title");
+    assert.equal(retained.links[2].targets, undefined);
+    const slugs = ["first", "second", "third"];
+    assert.deepEqual(
+      retained.links[1].targets.map((t) => [t.url, t.title]),
+      slugs.map((slug) => ["https://site.invalid/" + slug, slug + " title"]),
+    );
+    assert.deepEqual(
+      retained.steps[0].results.map((t) => [
+        t.url,
+        t.title,
+        t.snippet,
+        t.observedOrder,
+      ]),
+      slugs.map((slug, i) => [
+        "https://site.invalid/" + slug,
+        slug + " title",
+        slug + " summary",
+        i + 1,
+      ]),
+    );
+    assert.doesNotMatch(JSON.stringify(retained), /PRIVATE|private.invalid/);
+    // A shared URL belongs to both inline groups, but only once in the
+    // unranked list. A different first page must stay with the second group.
+    await show(1, "other", "cite1");
+    const other = await mergeRead(retained);
+    await show(2, "second", "cite1");
+    const shared = await mergeRead(other);
+    assert.deepEqual(shared.links[1].targets, retained.links[1].targets);
+    assert.deepEqual(
+      shared.links[2].targets.map((t) => t.url),
+      ["https://site.invalid/other", "https://site.invalid/second"],
+    );
+    assert.deepEqual(
+      shared.steps[0].results.map((r) => r.url),
+      [...slugs, "other"].map((slug) => "https://site.invalid/" + slug),
+    );
+    await show(1, "other", "cite1");
+    await page.evaluate(() => {
+      const trigger = document.querySelector("#cite1");
+      trigger.dataset.state = "closed";
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.removeAttribute("aria-controls");
+      document.querySelector("#drawer").replaceChildren();
+    });
+    // Ignore stale pages during a transition and ambiguous aria-controls.
+    await show(2, "second");
+    await page.evaluate(() => {
+      document.querySelector("#radix-test a").href = "https://private.invalid";
+    });
+    assert.equal((await state(retained)).ready, false);
+    assert.equal((await read(0)).steps.length, 0);
+    await show(2, "second");
+    await page.evaluate(() => {
+      document
+        .querySelector("#cite1")
+        .setAttribute("aria-controls", "radix-test");
+    });
+    assert.equal((await state(retained)).dialog, null);
+    assert.equal((await read(0)).steps.length, 0);
   } else {
     await mount(`
       <user-query><user-query-content><div class="query-text gds-body-l query-text-animated">

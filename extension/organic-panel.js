@@ -243,8 +243,12 @@
       ? (canBatch(site.name)
           ? "本站支持批量采集和随聊。"
           : "本站仅支持随聊，扩展不会自动发问。") +
-        (site.id === "gemini"
-          ? "开启后自动记录新问答，短暂展开引用卡补全链接，不访问来源网站。关闭侧栏也生效。只存本机，不记录草稿和历史。"
+        (site.id === "gemini" || site.id === "chatgpt"
+          ? "开启后自动记录新问答，" +
+            (site.id === "chatgpt"
+              ? "展开引用卡并逐页保存来源链接。"
+              : "短暂展开引用卡补全链接。") +
+            "不访问来源网站。关闭侧栏也生效。只存本机，不记录草稿和历史。"
           : "开启后自动记录本站新问答，关闭侧栏也生效。只存本机，不记录草稿，不自动补录历史。")
       : "";
     feedback("");
@@ -377,7 +381,7 @@
           page.pendingSources
             ? "正在补全引用，还剩 " + page.pendingSources + " 处"
             : state.missing
-              ? shownSite?.id === "gemini"
+              ? shownSite?.id === "gemini" || shownSite?.id === "chatgpt"
                 ? "有 " + state.missing + " 项未补全，可在回放中查看"
                 : "有 " +
                   state.missing +

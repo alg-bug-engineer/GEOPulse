@@ -828,6 +828,155 @@
     );
     return { expanded, ready, urls, saved: savedSources(link), expected };
   }
+  // ChatGPT reuses the same anchor for a whole carousel. Only the copy
+  // reference within this answer identifies the occurrence; the href and
+  // the displayed publisher both change when the reader advances a page.
+  const gptTrigger =
+    "a[data-testid=chatgpt-citation][aria-haspopup=dialog][aria-expanded][href]";
+  const gptReferences = new WeakMap();
+  function gptSource(chip) {
+    if (!chatgpt || !chip?.matches(gptTrigger)) return null;
+    const row = chip.closest(rowSelector);
+    const wrapper = chip.closest("[data-chatgpt-copy-reference]");
+    const ref = safeId(wrapper?.dataset.chatgptCopyReference);
+    const url = href(chip);
+    if (
+      !url ||
+      !ref ||
+      !row?.matches("[data-turn-response]") ||
+      !owner(row, chip) ||
+      chip.closest(thought + ",[data-history-section]") ||
+      !chip.closest("[data-response-body]") ||
+      wrapper.closest(rowSelector) !== row ||
+      wrapper.querySelectorAll(gptTrigger).length !== 1
+    )
+      return null;
+    const expanded = chip.getAttribute("aria-expanded") === "true";
+    const aria = chip.getAttribute("aria-label") || "";
+    const name = label(chip);
+    const more = Number(
+      aria
+        .match(/(?:另外\s*(\d{1,4})\s*个来源|(\d{1,4})\s+more sources?)$/i)
+        ?.slice(1)
+        .find(Boolean) || 0,
+    );
+    const expected = Math.max(expectedSources(name), more + 1);
+    const site = name.replace(chipCount, "").trim();
+    const description = aria.match(
+      /^(.+?)[,，]\s*(https?:\/\/.+?)(?:[,，]\s*(?:另外\s*\d+\s*个来源|\d+\s+more sources?))?$/i,
+    );
+    const title =
+      description && safeURL(description[2]) === url
+        ? clean(
+            description[1].startsWith(site + ": ")
+              ? description[1].slice(site.length + 2)
+              : description[1],
+          ).slice(0, 500)
+        : "";
+    const turn = row.closest("[data-turn-key]")?.dataset.turnKey;
+    let refs = gptReferences.get(row);
+    if (!refs || refs.turn !== turn || refs.path !== location.pathname) {
+      refs = { turn, path: location.pathname, entries: new Map() };
+      gptReferences.set(row, refs);
+    }
+    let first = refs.entries.get(ref);
+    if (!first) {
+      first = { url, site, title, total: expected };
+      refs.entries.set(ref, first);
+    }
+    const key = chipId(first);
+    const id = expanded && chip.getAttribute("aria-controls");
+    let dialog =
+      id && id.length <= 160 && !/\s/.test(id)
+        ? document.getElementById(id)
+        : null;
+    if (
+      dialog &&
+      (!dialog.matches("[role=dialog][data-state=open]") ||
+        !visible(dialog) ||
+        dialog.closest(
+          rowSelector + ",nav,form,aside,pre,code,[contenteditable=true]",
+        ) ||
+        (dialog.hasAttribute("aria-label") &&
+          dialog.getAttribute("aria-label") !== aria) ||
+        all(document, "#" + CSS.escape(id)).length !== 1 ||
+        all(document, "[aria-controls]").filter(
+          (n) => n.getAttribute("aria-controls") === id,
+        ).length !== 1)
+    )
+      dialog = null;
+    let card,
+      index = 1;
+    if (dialog) {
+      const inside = (node) =>
+        visible(node) &&
+        node.closest("[role=dialog]") === dialog &&
+        !node.closest(
+          "button,[role=button],nav,form,aside,pre,code,[role=menu]",
+        );
+      const pages = all(dialog, "span")
+        .filter((n) => !n.closest("a") && inside(n))
+        .map((n) => label(n).match(/^(\d{1,4})\s*\/\s*(\d{1,4})$/))
+        .filter(Boolean);
+      const page = pages[0];
+      const candidates = all(dialog, "a[href]").filter(
+        (n) => inside(n) && href(n) === url,
+      );
+      if (page && +page[1] > 0 && +page[1] <= +page[2]) {
+        index = Number(page[1]);
+        first.total = Math.max(first.total, Number(page[2]));
+      }
+      if (
+        candidates.length === 1 &&
+        (first.total === 1 ||
+          (page && +page[2] === first.total && +page[1] === index)) &&
+        (index === 1) === (url === first.url) &&
+        !all(dialog, "[aria-busy=true],[role=progressbar]").some(visible)
+      ) {
+        const spans = all(candidates[0], ":scope > span").filter(visible);
+        const heading = label(spans[1]) || title;
+        if (heading)
+          card = {
+            url,
+            title: heading,
+            site: label(spans[0]) || site,
+            snippet: label(spans[2], 2000),
+          };
+      }
+    }
+    if (url === first.url) {
+      if (site) first.site = site;
+      first.title = card?.title || first.title || title;
+      first.total = Math.max(first.total, expected);
+    }
+    return {
+      first,
+      key,
+      card,
+      expanded,
+      dialog,
+      index,
+      total: first.total,
+      url,
+    };
+  }
+  function chatgptChipState(chip, message) {
+    const source = gptSource(chip);
+    if (!source) return null;
+    const { key, expanded, dialog, index, total, url, card } = source;
+    const link = message?.links?.find(
+      (l) => l.chipId === key && l.kind === "citation" && l.match === "direct",
+    );
+    return {
+      expanded,
+      ready: !!card,
+      dialog,
+      index,
+      total,
+      url,
+      saved: savedSources(link),
+    };
+  }
   // Only dedicated, rendered UI supplies queries and source cards. Ordinary
   // answer links and text such as "I searched..." remain in the answer.
   function webProcess(row, allow, skip, gaps, add) {
@@ -881,6 +1030,14 @@
           card.observedOrder = results.length + 1;
           results.push(card);
         }
+      }
+    }
+    if (chatgpt) {
+      for (const chip of all(row, gptTrigger)) {
+        const source = gptSource(chip);
+        if (!source?.card || results.some((r) => r.url === source.url))
+          continue;
+        results.push({ ...source.card, observedOrder: results.length + 1 });
       }
     }
     if (gemini) {
@@ -977,7 +1134,7 @@
         {
           kind: "search",
           title:
-            gemini && !queries.length && !summaries.length
+            web && !queries.length && !summaries.length
               ? "引用来源"
               : "检索与来源",
           text: summaries.join("\n"),
@@ -1019,6 +1176,32 @@
       .slice(0, 30);
   }
   function linkFor(el, citation) {
+    if (chatgpt && citation) {
+      const source = gptSource(el);
+      if (source) {
+        const { first, card, key, total, index } = source;
+        const initial = {
+          url: first.url,
+          title: first.title,
+          observedOrder: 1,
+        };
+        return {
+          kind: "citation",
+          chipId: key,
+          sourceIds: sourceIds(el),
+          label: first.site + (total > 1 ? "\n+" + (total - 1) : ""),
+          url: first.url,
+          title: first.title,
+          ...(card &&
+            index > 1 && {
+              targets: [
+                initial,
+                { url: card.url, title: card.title, observedOrder: index },
+              ],
+            }),
+        };
+      }
+    }
     const chip = gemini && el.matches("source-inline-chip");
     const inner = chip
       ? []
@@ -1151,13 +1334,23 @@
         gemini &&
         name === "span" &&
         /(?:^|\s)citation-(?:end-)?\d+(?:\s|$)/.test(node.className);
-      const badge =
+      let badge =
         (!citedProse && node.matches(badges)) ||
         (deepseek &&
           name === "a" &&
           (/^\d{1,4}$/.test(node.getAttribute("aria-label")) ||
             node.querySelector(".ds-markdown-cite"))) ||
         (name === "sup" && !!node.querySelector(targets + "," + badges));
+      if (
+        chatgpt &&
+        badge &&
+        (node.matches("a[data-inline-mention-interactive]") ||
+          (name !== "a" &&
+            node.querySelector(
+              gptTrigger + ",a[data-inline-mention-interactive]",
+            )))
+      )
+        badge = false;
       const hasLink = !literal && !inLink && (badge || node.matches(targets));
       if (web && node.matches("button,[role=button]") && !hasLink && !inLink)
         return null;
@@ -1228,7 +1421,7 @@
         );
       // The chip is a single inline occurrence. A nested div used for
       // layout or a transient dialog must not create extra text or breaks.
-      const atomic = gemini && hasLink && name === "source-inline-chip";
+      const atomic = hasLink && !!links[tree.ref].chipId;
       for (const child of atomic
         ? []
         : lines?.length === 1
@@ -1412,7 +1605,7 @@
     );
     const unbound = links.filter((l) => l.kind === "citation" && !l.url).length;
     if (unbound) notes.add(unbound + " 处引文来源未匹配");
-    if (gemini) {
+    if (web) {
       const partial = links.filter(
         (l) => l.chipId && l.url && savedSources(l) < expectedSources(l.label),
       ).length;
@@ -1621,7 +1814,7 @@
     return others;
   }
 
-  function sameGeminiCard(a, b) {
+  function sameWebCard(a, b) {
     if ((a.displayRank ?? null) !== (b.displayRank ?? null)) return false;
     if (a.sourceId && b.sourceId && a.sourceId !== b.sourceId) return false;
     if (a.url && b.url) return a.url === b.url;
@@ -1630,21 +1823,22 @@
   function searchMerge(prev, now) {
     const queries =
       now.queries.length >= prev.queries.length ? now.queries : prev.queries;
-    // Gemini shows one popover at a time. Its local index restarts at one
+    // Both sites show one popover at a time. Its local index restarts at one
     // on every opening, so keep first-seen order across scans of this reply.
-    const results = [...(gemini ? prev.results : now.results)];
-    for (const item of gemini ? now.results : prev.results) {
+    const ordered = gemini || (chatgpt && prev.id === "search-web");
+    const results = [...(ordered ? prev.results : now.results)];
+    for (const item of ordered ? now.results : prev.results) {
       const current = results.find((r) =>
-        gemini
-          ? sameGeminiCard(r, item)
+        ordered
+          ? sameWebCard(r, item)
           : r.displayRank === item.displayRank &&
             (r.url === item.url ||
               (r.sourceId && r.sourceId === item.sourceId)),
       );
       if (current) {
         const i = results.indexOf(current);
-        const fallback = gemini ? current : item;
-        results[i] = { ...(gemini ? item : current) };
+        const fallback = ordered ? current : item;
+        results[i] = { ...(ordered ? item : current) };
         for (const field of [
           "url",
           "snippet",
@@ -1657,7 +1851,7 @@
             results[i][field] = fallback[field];
       } else results.push(item);
     }
-    if (gemini)
+    if (ordered)
       results.forEach((r, i) => {
         results[i] = { ...r, observedOrder: i + 1 };
       });
@@ -1674,7 +1868,7 @@
       // Collapsing a tool invocation can leave only the source cards or
       // aggregate footer. Preserve its earlier visible search status.
       ...((deepseek || web) && !now.text && prev.text && { text: prev.text }),
-      ...(gemini && prev.title === "检索与来源" && { title: prev.title }),
+      ...(web && prev.title === "检索与来源" && { title: prev.title }),
       results,
       queries,
       expectedQueries: now.expectedQueries ?? prev.expectedQueries,
@@ -1743,6 +1937,56 @@
     const list = [...targets.values()];
     return { ...current, ...list[0], targets: list };
   }
+  // The current ChatGPT anchor always represents the first source in the
+  // recorded prose. Preserve the actual carousel order, even when pages
+  // were visited in reverse or more than once.
+  function mergeChatgptChip(before, link) {
+    if (!before.targets?.length) return link;
+    const pages = new Map();
+    for (const marker of [before, link]) {
+      for (const item of marker.targets?.length ? marker.targets : [marker]) {
+        const observedOrder = item.observedOrder || 1;
+        pages.set(observedOrder, {
+          url: item.url,
+          title: item.title || "",
+          observedOrder,
+        });
+      }
+    }
+    const seen = new Set();
+    const targets = [...pages.values()]
+      .sort((a, b) => a.observedOrder - b.observedOrder)
+      .filter((t) => !seen.has(t.url) && seen.add(t.url));
+    return targets.length > 1 ? { ...link, targets } : link;
+  }
+  function orderChatgptCards(message) {
+    // Preserve ranked search results and ordinary source rows in place.
+    // Only carousel cards get the order of their first inline occurrence.
+    const order = new Map();
+    for (const link of message.links) {
+      if (!link.chipId) continue;
+      for (const item of link.targets?.length ? link.targets : [link])
+        if (!order.has(item.url)) order.set(item.url, order.size);
+    }
+    if (order.size < 2) return;
+    const index = message.steps.findIndex(
+      (s) => s.id === "search-web" && s.provenance === "原页",
+    );
+    if (index < 0) return;
+    const step = message.steps[index];
+    const related = (r) => r.displayRank == null && order.has(r.url);
+    const sorted = step.results
+      .filter(related)
+      .sort((a, b) => order.get(a.url) - order.get(b.url));
+    if (sorted.length < 2) return;
+    let at = 0;
+    message.steps[index] = {
+      ...step,
+      results: step.results.map((r, i) =>
+        related(r) ? { ...sorted[at++], observedOrder: i + 1 } : r,
+      ),
+    };
+  }
   // Removing just the rendered chip labels gives stable prose offsets even
   // when a second, identically named marker is inserted before the first.
   // The node id alone cannot prove identity if the answer text was rewritten.
@@ -1770,7 +2014,7 @@
   function merge(old, current) {
     if (!old || old.role !== current.role) return current;
     if (
-      gemini &&
+      web &&
       ["id", "turnId", "version"].some(
         (key) =>
           old[key] != null && current[key] != null && old[key] !== current[key],
@@ -1818,11 +2062,11 @@
       message.text = old.text;
       message.tree = old.tree;
       message.links = old.links;
-    } else if (gemini || old.text === current.text) {
+    } else if (web || old.text === current.text) {
       const samePrefix = current.text.startsWith(old.text);
-      const prev = gemini && chipIndex(old);
-      const now = gemini && chipIndex(current);
-      const sameProse = gemini && now.text.startsWith(prev.text);
+      const prev = web && chipIndex(old);
+      const now = web && chipIndex(current);
+      const sameProse = web && now.text.startsWith(prev.text);
       // A tooltip may have disappeared by the next checkpoint. Preserve it
       // only for the same version, unchanged text prefix and occurrence.
       const cards =
@@ -1835,12 +2079,17 @@
             .map((r) => [r.url, r]),
         );
       message.links = message.links.map((l, i) => {
-        const prior = gemini && l.chipId && prev.chips.get(l.chipId);
+        const prior = web && l.chipId && prev.chips.get(l.chipId);
         const stable =
           prior &&
           sameProse &&
           prior.offset === now.chips.get(l.chipId)?.offset;
         const before = stable ? prior.link : old.links[i];
+        if (chatgpt && (l.chipId || before?.chipId))
+          return stable && before.url === l.url
+            ? mergeChatgptChip(before, l)
+            : l;
+        if (chatgpt && old.text !== current.text) return l;
         if (!stable) {
           if (
             !samePrefix ||
@@ -1881,6 +2130,7 @@
         return l;
       });
     }
+    if (chatgpt) orderChatgptCards(message);
     message.gaps = [...old.gaps, ...current.gaps].filter(
       (reason) =>
         !/^第 \d+ 组|^\d+ 处引文/.test(reason) &&
@@ -1906,5 +2156,6 @@
     onAction,
     portalRow,
     geminiChipState,
+    chatgptChipState,
   });
 })();

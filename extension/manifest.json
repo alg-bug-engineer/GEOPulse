@@ -2,8 +2,8 @@
   "minimum_chrome_version": "130",
   "manifest_version": 3,
   "name": "BrandCiteLab · 对话采集",
-  "version": "5.12.11",
-  "version_name": "5.12.11 · 四站随聊与五站批量采集",
+  "version": "5.12.13",
+  "version_name": "5.12.13 · 四站随聊与五站批量采集",
   "description": "豆包、DeepSeek 支持批量采集与随聊。ChatGPT、Gemini 仅支持随聊。腾讯元宝、Kimi、Perplexity 支持批量采集。在本机回放和导出。",
   "icons": {
     "16": "icons/icon16.png",
