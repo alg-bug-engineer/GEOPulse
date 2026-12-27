@@ -102,17 +102,6 @@ const collectorAdapters = [
     search: ".search-result-item",
   },
   {
-    hosts: ["chatgpt.com"],
-    platform: "ChatGPT",
-    user: "[data-message-author-role=user],[data-turn=user]",
-    userBody: "[data-message-author-role=user]",
-    assistant: "[data-message-author-role=assistant],[data-turn=assistant]",
-    input: ["#prompt-textarea"],
-    send: ["button[data-testid=send-button]"],
-    source: "[data-testid*=citation]",
-    search: "[data-testid=search-result]",
-  },
-  {
     hosts: ["www.perplexity.ai", "perplexity.ai"],
     platform: "Perplexity",
     user: "[data-testid=query],main h1",

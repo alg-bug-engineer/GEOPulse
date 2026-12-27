@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node stream-signals.cjs && node collector-history.cjs && node collector-search-cn.cjs && node collector-search-panels.cjs && node collector-schedule.cjs && node collector.cjs && node collector-batch.cjs && node collector-recovery.cjs && node collector-editor.cjs && node collector-panel.cjs && node collector-readiness.cjs && node collector-evidence.cjs && node collector-background.cjs && node collector-composer-fallback.cjs && node collector-turn-fallback.cjs && node collector-stability.cjs && node collector-library.cjs && node collector-details.cjs && npm run test:organic",
-    "test:organic": "node collector-organic-evidence.cjs && node collector-organic-store.cjs && node collector-organic-session.cjs && node collector-organic-replay.cjs && node collector-organic-auto.cjs && node collector-organic-connect.cjs && node collector-organic-deepseek.cjs",
+    "test:organic": "node collector-organic-evidence.cjs && node collector-organic-store.cjs && node collector-organic-session.cjs && node collector-organic-replay.cjs && node collector-organic-auto.cjs && node collector-organic-connect.cjs && node collector-organic-deepseek.cjs && node collector-organic-web.cjs",
     "test:legacy": "node patrol-windows.cjs && node extension-updates.cjs && node extension-resilience.cjs",
     "test:pilot": "node desktop-pilot.cjs && ../server/.venv/bin/python -B ../server/tests/desktop_browser.py",
     "test:updates": "node desktop-updates.cjs",

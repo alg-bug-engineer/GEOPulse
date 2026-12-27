@@ -162,6 +162,7 @@ function harness(task, records = {}) {
     read("settings.js") + "\n" + read("background.js") + "\nenqueue",
     sandbox,
   );
+  controller.enqueue = enqueue;
   controller.act = (op) => enqueue({ op });
   controller.reread = (keys) => enqueue({ op: "reread", keys });
   return controller;
@@ -181,6 +182,98 @@ const snapshot = {
     turns: [{ role: "user", text: owner.prompt }],
   },
 };
+async function verifyOrganicOnly() {
+  for (const [platform, page] of [
+    ["ChatGPT", "https://chatgpt.com/c/old"],
+    ["Gemini", "https://gemini.google.com/app/old"],
+  ]) {
+    // Even a stale script registration must not install a batch listener.
+    const adapter = vm.runInNewContext(
+      read("adapters.js") + "\n" + read("content.js") + "\nadapter",
+      { location: new URL(page) },
+    );
+    assert.equal(adapter, undefined);
+    const run = harness();
+    assert.match(
+      await run.enqueue({
+        op: "batch",
+        platforms: [platform],
+        prompts: ["legacy"],
+      }),
+      /不支持批量采集/,
+    );
+    assert.equal(run.pages.size, 0);
+    assert.deepEqual(run.sent, []);
+    run.reply = async () => ({ ...owner, platform, active: true });
+    assert.match(
+      await run.enqueue({
+        op: "add",
+        tab: owner.tab,
+        documentId: owner.documentId,
+        prompts: ["legacy"],
+      }),
+      /不支持批量采集/,
+    );
+    assert.equal(run.queue.items.length, 0);
+    run.pages.set(owner.tab, page);
+    for (const record of [
+      { ...snapshot.record, platform, page },
+      { ...snapshot.record, taskId: undefined, platform, page },
+      { ...snapshot.record, taskId: undefined },
+    ])
+      assert.equal(await run.notify({ type: "snapshot", record }), false);
+    assert.deepEqual(run.captured, []);
+
+    // An old active task must be retired even on an automatic wake-up;
+    // an already issued click is neither retried nor recorded as completed.
+    const old = harness({ ...waiting, platform });
+    old.entries.set(owner.id, { platform, page, prompt: owner.prompt });
+    await old.act("tick");
+    await old.act("resume");
+    assert.deepEqual(old.sent, ["cancel"]);
+    assert.equal(old.queue.items.length, 0);
+    assert.equal(old.queue.running, false);
+    assert.equal(old.queue.completed, 0);
+    assert.equal(old.entries.has("queue"), false);
+    assert.equal(old.entries.has(owner.id), false);
+    assert.match(old.queue.retired, /不支持批量采集/);
+
+    // Reject a stale tab even if the task still names an eligible platform.
+    const changed = harness(waiting);
+    changed.tabState.url = page;
+    await changed.act("tick");
+    assert.match(changed.queue.error, /平台不一致/);
+    assert.deepEqual(changed.sent, ["status"]);
+  }
+  const legacy = harness();
+  legacy.queue.next = waiting.started + 180000;
+  await legacy.enqueue({
+    op: "batch",
+    platforms: ["ChatGPT", "豆包", "Gemini"],
+    prompts: ["历史配置"],
+  });
+  assert.deepEqual(
+    legacy.queue.items.map((t) => t.platform),
+    ["豆包"],
+  );
+  assert.deepEqual(legacy.sent, []);
+  const mixed = harness(waiting);
+  mixed.queue.items.push(
+    { ...owner, id: "old", tab: 81, platform: "ChatGPT" },
+    { ...waiting, id: "stale", tab: 82, platform: "Gemini", managed: false },
+  );
+  mixed.queue.total = 3;
+  mixed.queue.next = waiting.started + 180000;
+  await mixed.act("tick");
+  assert.deepEqual(mixed.sent, ["cancel", "end", "status", "check"]);
+  assert.equal(mixed.queue.total, 1);
+  assert.equal(mixed.queue.running, true);
+  assert.equal(mixed.queue.next, waiting.started + 180000);
+  assert.deepEqual(
+    mixed.entries.get("queue").items.map((t) => t.id),
+    [owner.id],
+  );
+}
 async function verifyReread() {
   const uuid = (n) => "12345678-1234-4123-8123-" + String(n).padStart(12, "0");
   const originals = [
@@ -876,10 +969,11 @@ async function verify() {
   assert.equal(await delayed.notify(snapshot), false);
   assert.equal(delayed.entries.has(owner.id), false);
   assert.equal(delayed.captured.length, 1);
+  await verifyOrganicOnly();
   await verifyReread();
   await verifyAutoHistory();
   console.log(
-    "Passed four-site read-only rereads, one-shot Kimi/Yuanbao automatic follow-up, URL and batch validation, lost acknowledgements, renderer recovery, overnight archive recovery, timeout continuation, single submit and late snapshot rejection.",
+    "Passed organic-only site exclusion, four-site read-only rereads, one-shot Kimi/Yuanbao automatic follow-up, URL and batch validation, lost acknowledgements, renderer recovery, overnight archive recovery, timeout continuation, single submit and late snapshot rejection.",
   );
 }
 verify().catch((error) => {

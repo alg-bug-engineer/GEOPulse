@@ -50,10 +50,13 @@ window.organicReader = (() => {
   // Records created before multi-site capture belonged to Doubao. Never
   // derive a destination from the active tab or use a record-supplied host.
   function siteOf(record) {
-    if (record.site === "deepseek") return organicSites.deepseek;
-    if (record.site == null || record.site === "doubao")
-      return organicSites.doubao;
-    return { id: "unknown", name: "未知站点" };
+    if (record.site == null) return organicSites.doubao;
+    return (
+      organicSites.all.find((s) => s.id === record.site) || {
+        id: "unknown",
+        name: "未知站点",
+      }
+    );
   }
   function original(record) {
     const site = siteOf(record);
@@ -875,7 +878,7 @@ window.organicReader = (() => {
   async function remove(action, id) {
     const prompts = {
       clear:
-        "关闭豆包和 DeepSeek 的自动记录并清空本机随聊库？筛选范围之外的记录也会删除，此操作不可恢复。",
+        "关闭所有站点的自动记录并清空本机随聊库？筛选范围之外的记录也会删除，此操作不可恢复。",
       delete: "结束本段记录并删除全部版本、引用与过程？此操作不可恢复。",
       eraseThought:
         "结束本段记录并删除所有版本中已保存的思考内容和相关链接？此操作不可恢复。",
@@ -966,7 +969,7 @@ window.organicReader = (() => {
     site = add(find, "select", "", "org-filter");
     site.setAttribute("aria-label", "按随聊站点筛选");
     site.add(new Option("全部站点", ""));
-    for (const source of [organicSites.doubao, organicSites.deepseek])
+    for (const source of organicSites.all)
       site.add(new Option(source.name, source.id));
     const dates = fold(list, "按保存日期筛选");
     const filters = add(dates, "div", "", "controls");

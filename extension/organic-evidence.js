@@ -2,28 +2,68 @@
 // Keep this independent of the patrol's paired-row and disclosure machinery.
 (() => {
   const deepseek = location.hostname === "chat.deepseek.com";
+  const chatgpt = location.hostname === "chatgpt.com";
+  const gemini = location.hostname === "gemini.google.com";
+  // Keep the turn wrapper as the owner of its actions as well as its text.
+  // A nested author element must never become a second row or intercept
+  // MutationObserver's closest(rowSelector) lookup.
+  const web = chatgpt
+    ? {
+        rows: "[data-user-message-bubble],[data-turn-response],:is([data-turn=user],[data-turn=assistant],:is([data-message-author-role=user],[data-message-author-role=assistant]):not(:is([data-turn=user],[data-turn=assistant]) *)):not([data-talvt-turn-state],[data-talvt-turn-state] *,:has([data-user-message-bubble],[data-turn-response]))",
+        question:
+          "[data-search-result-target] [dir=auto],[data-search-result-target][dir=auto],.user-message-bubble-color,[data-message-author-role=user] .whitespace-pre-wrap",
+        answer:
+          "[data-response-body],[data-markdown-text-style=assistant-message],.markdown",
+        complete:
+          "[data-testid=copy-turn-action-button],[data-testid=good-response-turn-action-button],[data-testid=bad-response-turn-action-button]",
+      }
+    : gemini
+      ? {
+          rows: "user-query,model-response,user-query-content:not(user-query *),response-container:not(model-response *)",
+          question: ".query-text,[data-test-id=user-query-text]",
+          answer: "message-content,.markdown-main-panel,.model-response-text",
+          complete:
+            "message-actions button,[data-test-id=copy-button],[data-test-id=copy-response-button]",
+        }
+      : null;
   const dsAnswer = ".ds-assistant-message-main-content";
   const dsQuestion = ".ds-user-message,.ds-collapsible-text";
-  const rowSelector = deepseek
-    ? ".ds-message," + dsAnswer + ":not(.ds-message *)"
-    : "[data-testid=send_message],[data-testid=receive_message]";
-  const body = deepseek
-    ? ".ds-markdown,.markdown"
-    : "[data-testid=message_text_content],.markdown-body,.markdown";
+  const rowSelector =
+    web?.rows ||
+    (deepseek
+      ? ".ds-message," + dsAnswer + ":not(.ds-message *)"
+      : "[data-testid=send_message],[data-testid=receive_message]");
+  const body =
+    web?.answer ||
+    (deepseek
+      ? ".ds-markdown,.markdown"
+      : "[data-testid=message_text_content],.markdown-body,.markdown");
   const thought =
     (deepseek ? ".ds-think-content,.ds-think-header,.ds-think-block," : "") +
+    (web
+      ? "model-thoughts,thinking-overlay,thoughts-container,.thoughts-container,.thoughts-content,[data-test-id*=thought i],[data-test-id*=think i],[data-testid*=thought i],[data-transcript-key^=chatgpt-reasoning-group],"
+      : "") +
     ".message-node-cot-summary,[data-thinking-box],[data-testid*=think i],[data-testid*=reason i],[class*=thinking i],[class*=think- i],[class*=reasoning i]";
   const cards = "[data-testid*=source_card],[data-testid*=reference_card]";
   const excluded = [
     "nav,aside,form,dialog,[role=menu],[role=toolbar],[role=navigation],[role=dialog],#flow_chat_sidebar",
     "[contenteditable]:not([contenteditable=false]),input,select,textarea,script,style,iframe,svg",
     "[data-testid*=suggest i],[class*=suggest i],[data-testid*=message_action]",
+    ...(web
+      ? [
+          "mat-icon,.material-symbols-outlined,.sr-only,.visually-hidden,.cdk-visually-hidden,h4[data-conversation-role]",
+          "message-actions,.elicitations-container,.code-block-decoration,.code-block-header,[data-test-id*=suggest],[data-testid*=follow-up],follow-up-chips,[data-turn-disclosure-button],[data-history-section][data-open=false]",
+        ]
+      : []),
   ].join(",");
   const hidden = "[hidden],[inert],[aria-hidden=true]";
   const targets = "a[href],[data-url],[data-copy-href]";
   // Doubao also sets data-copy-href on ordinary Markdown anchors.
   const badges =
     (deepseek ? ".ds-markdown-cite," : "") +
+    (web
+      ? "[data-test-id*=citation],inline-citation,source-footnote:has(a[href]):not(:has(source-inline-chip)),source-inline-chip,sources-inline-chip,.sources-inline-chip,.source-pill,"
+      : "") +
     "[data-citation],[data-citation-id],[data-citation-ids],:not(a)[data-copy-href],[data-testid*=citation],[class*=citation],[class*=ref_card]";
   const panelSelector =
     "div.flex.flex-col.gap-2.w-full,[data-testid=search_panel],[data-testid=search_block],[data-testid=search_results]";
@@ -38,7 +78,23 @@
   const all = (parent, selector) =>
     Array.from(parent.querySelectorAll(selector));
   function visible(el) {
-    if (!el.isConnected || el.closest(hidden)) return false;
+    if (!el.isConnected) return false;
+    const barrier = el.closest(hidden);
+    // Gemini duplicates the question for screen readers in a hidden h5.
+    // Only the rendered query lines beside that heading use aria-hidden
+    // to prevent double speech. Keep every other visibility check intact.
+    if (
+      barrier &&
+      !(
+        gemini &&
+        barrier.matches(
+          "user-query .query-text:has(> h5.cdk-visually-hidden.screen-reader-user-query-label) > p.query-text-line[dir=auto][aria-hidden=true]:not([hidden],[inert])",
+        ) &&
+        barrier.closest(rowSelector)?.localName === "user-query" &&
+        !barrier.parentElement.closest(hidden)
+      )
+    )
+      return false;
     const closed = el.closest("details:not([open])");
     if (closed && !closed.querySelector(":scope > summary")?.contains(el))
       return false;
@@ -87,15 +143,33 @@
                 el.querySelector(body + "," + dsAnswer)))) &&
           visible(el),
       )
-      .map((el) => ({
-        el,
-        role: deepseek
-          ? dsRole(el)
-          : el.dataset.testid === "send_message"
+      .map((el) => {
+        const data = el.dataset;
+        let role = data.testid === "send_message" ? "user" : "assistant";
+        if (deepseek) role = dsRole(el);
+        if (gemini)
+          role = el.matches("user-query,user-query-content")
             ? "user"
-            : "assistant",
-        key: safeId(el.dataset.messageId || el.dataset.msgId),
-      }))
+            : "assistant";
+        if (chatgpt)
+          role = el.matches(
+            "[data-user-message-bubble],[data-turn=user],[data-message-author-role=user]",
+          )
+            ? "user"
+            : "assistant";
+        const key =
+          data.messageId ||
+          data.msgId ||
+          (chatgpt &&
+            (data.turnId ||
+              el.closest("[data-turn-key]")?.dataset.turnKey ||
+              all(
+                el,
+                "[data-message-author-role=" + role + "][data-message-id]",
+              ).find(visible)?.dataset.messageId)) ||
+          (gemini && data.responseId);
+        return { el, role, key: safeId(key || "") };
+      })
       .filter((row) => row.role);
   }
   function safeURL(raw) {
@@ -143,6 +217,13 @@
       if (text.length >= limit || depth > 32) return;
       if (n.nodeType === 3) text += n.data;
       else if (n.nodeType === 1 && visible(n) && !n.matches(excluded)) {
+        if (
+          web &&
+          n !== el &&
+          el.localName !== "thinking-overlay" &&
+          n.matches(thought)
+        )
+          return;
         for (const child of n.childNodes) visit(child, depth + 1);
         if (block.test(n.localName) || n.localName === "br") text += " ";
       }
@@ -181,12 +262,12 @@
       panelKeys.set(node, id);
     }
   }
-  function result(el) {
+  function result(el, allowed) {
     const node = el.matches(targets) ? el : null;
     const candidates = node
       ? [node]
-      : all(el, targets).filter(
-          (a) => !a.closest(excluded + ",button") && visible(a),
+      : all(el, targets).filter((a) =>
+          allowed ? allowed(a) : !a.closest(excluded + ",button") && visible(a),
         );
     const url = candidates.length === 1 ? href(candidates[0]) : "";
     const name = label(el);
@@ -352,7 +433,7 @@
   }
   function onAction(event) {
     if (
-      !deepseek ||
+      (!deepseek && !web) ||
       event.type !== "click" ||
       !event.isTrusted ||
       !(event.target instanceof Element)
@@ -361,6 +442,32 @@
     portal = null;
     const el = event.target;
     const row = el.closest(rowSelector);
+    if (web) {
+      const trigger = el.closest("[aria-controls],[aria-describedby]");
+      if (
+        !row ||
+        !trigger ||
+        !visible(trigger) ||
+        trigger.closest(rowSelector) !== row ||
+        trigger.closest(thought + ",nav,form,pre,code,[role=menu]") ||
+        !row.matches(
+          "[data-turn-response],[data-turn=assistant],[data-message-author-role=assistant],model-response,response-container",
+        ) ||
+        (!trigger.matches(badges) &&
+          !/^(?:Sources?|来源|资料来源|信息来源|查看来源|查看资料来源)$/i.test(
+            trigger.getAttribute("aria-label") || label(trigger),
+          ))
+      )
+        return;
+      portal = {
+        row,
+        trigger,
+        key: row.dataset.messageId || row.dataset.msgId,
+        path: location.pathname,
+        until: Date.now() + 12000,
+      };
+      return;
+    }
     if (!row || dsRole(row) !== "assistant" || !visible(row)) return;
     const controls = dsControls(row);
     const trigger = controls.find(
@@ -377,6 +484,36 @@
       path: location.pathname,
       until: Date.now() + 12000,
     };
+  }
+  // Source panels may be portalled outside the conversation. Use only the
+  // clicked reply's unique accessibility association. An open drawer in
+  // another turn, a global source list or a generic dialog is not evidence.
+  function webPortal(row) {
+    if (!row || portalRow() !== row) return;
+    const trigger = portal.trigger;
+    const attr = trigger.hasAttribute("aria-controls")
+      ? "aria-controls"
+      : "aria-describedby";
+    const id = trigger.getAttribute(attr);
+    if (!id || /\s/.test(id) || id.length > 160) return;
+    const panel = document.getElementById(id);
+    if (
+      !panel ||
+      !visible(panel) ||
+      panel.closest(
+        rowSelector + ",nav,form,pre,code,[contenteditable=true]",
+      ) ||
+      (!panel.matches(webList + ",[role=tooltip]") &&
+        !panel.querySelector(webItem + "," + webList)) ||
+      all(document, "#" + CSS.escape(id)).length !== 1 ||
+      all(document, "[aria-controls],[aria-describedby]").filter(
+        (n) =>
+          n.getAttribute("aria-controls") === id ||
+          n.getAttribute("aria-describedby") === id,
+      ).length !== 1
+    )
+      return;
+    return panel;
   }
   function dsResult(el, expected) {
     const inner = el.matches(targets)
@@ -526,6 +663,260 @@
       add(value, node, key);
     }
   }
+  const webList =
+    "[data-testid=search-results],[data-testid=sources-panel],[data-test-id=sources-panel],sources-list,sources-carousel,sources-panel,.sources-list";
+  const webItem =
+    "[data-testid=search-result],[data-testid=source-card],[data-test-id=search-result],[data-test-id=source-card],source-card,grounding-source,.source-card";
+  const webQuery =
+    "[data-testid=search-query],[data-test-id=search-query],search-query,.search-query";
+  // In ChatGPT both speakers share a turn. Its expanded transcript is a
+  // sibling of the answer, never a reason to read the full conversation.
+  function openHistory(row) {
+    if (!chatgpt || !row.matches("[data-turn-response]")) return [];
+    const turn = row.closest("[data-talvt-turn-state]");
+    if (!turn) return [];
+    const sameTurn = (n) =>
+      n.closest("[data-talvt-turn-state]") === turn &&
+      !n.closest(excluded + ",pre,code") &&
+      visible(n);
+    const replies = all(turn, "[data-turn-response]").filter(sameTurn);
+    if (replies.length !== 1 || replies[0] !== row) return [];
+    return all(turn, "[data-history-section][data-open=true]").filter(
+      (n) =>
+        sameTurn(n) &&
+        (!n.closest(rowSelector) || n.closest(rowSelector) === row),
+    );
+  }
+  function historySearch(root, own, summaries, browsed) {
+    const groups = new Set();
+    const tool = ".chatgpt-dil-tool-group [data-dil-response]";
+    const outsideTool =
+      "pre,code,[data-markdown-text-style],.markdown,[data-transcript-key^=chatgpt-reasoning-group]";
+    for (const action of all(
+      root,
+      "button[aria-label],[data-dil-response] button[data-d-component]",
+    )) {
+      if (
+        action.closest("[data-history-section]") !== root ||
+        action.closest(outsideTool)
+      )
+        continue;
+      // A real tool may be wrapped by a citation or thinking UI.
+      const group = action.closest(tool);
+      const pressable =
+        group && action.matches("button[data-d-component=pressable]");
+      if (
+        pressable ? !visible(action) || action.closest(excluded) : !own(action)
+      )
+        continue;
+      // A custom activity title belongs only to the dedicated tool
+      // button. It describes an action, never an exact search query.
+      const name = action.getAttribute("aria-label")?.trim() || label(action);
+      const activity =
+        pressable &&
+        action.hasAttribute("aria-label") &&
+        /^(?:(?:正在|已)?(?:浏览|搜索)\s*|(?:browsing|browsed|searching|searched)\s+)\S[^\r\n]{0,199}$/i.test(
+          name,
+        );
+      if (
+        !activity &&
+        !/^(?:已搜索网页|正在搜索网页|已浏览网页|Searched the web|Searching the web|Browsed the web)$/i.test(
+          name,
+        )
+      )
+        continue;
+      if (!summaries.includes(name)) summaries.push(name);
+      if (group) groups.add(group);
+    }
+    for (const a of all(root, tool + " a[href]")) {
+      if (
+        !groups.has(a.closest(tool)) ||
+        !own(a) ||
+        a.closest(outsideTool + ",p," + webList + "," + webItem) ||
+        !/^https?:\/\//i.test(a.getAttribute("href"))
+      )
+        continue;
+      const url = href(a);
+      const title = label(a);
+      if (url && title && !browsed.some((r) => r.url === url))
+        browsed.push({ url, title, observedOrder: browsed.length + 1 });
+    }
+  }
+  // A Gemini citation exposes its actual links only while the nested
+  // source dialog is visible. Never treat that dialog's text as prose.
+  function inlineCards(chip) {
+    const toggle = chip.querySelector(
+      "button[aria-haspopup=dialog][aria-expanded=true]",
+    );
+    if (!toggle || !visible(toggle)) return [];
+    const items = [];
+    for (const a of all(
+      chip,
+      "[role=dialog].hover-card-container inline-source-card a[href]",
+    )) {
+      if (
+        !visible(a) ||
+        a.closest("source-inline-chip") !== chip ||
+        a.closest(thought + ",nav,form,pre,code")
+      )
+        continue;
+      const url = href(a);
+      if (url)
+        items.push({
+          url,
+          title: firstLabel(a, ".title") || label(a),
+          snippet: firstLabel(a, ".snippet"),
+          site: firstLabel(a, ".path-text"),
+        });
+    }
+    return items;
+  }
+  // Only dedicated, rendered UI supplies queries and source cards. Ordinary
+  // answer links and text such as "I searched..." remain in the answer.
+  function webProcess(row, allow, skip, gaps, add) {
+    const queries = [],
+      results = [],
+      browsed = [],
+      summaries = [];
+    const panel = webPortal(row);
+    const history = openHistory(row);
+    for (const section of history) skip.add(section);
+    for (const root of [row, ...history, ...(panel ? [panel] : [])]) {
+      const own = (n) => {
+        if (n.closest(thought + ",pre,code," + badges)) return false;
+        if (root === row)
+          return owner(row, n) && !n.closest("[data-history-section]");
+        if (root !== panel && n.closest("[data-history-section]") !== root)
+          return false;
+        // A portal may itself be a dialog. Never accept nested dialogs,
+        // navigation or another chat inside it.
+        const boundary = n.closest(excluded);
+        return (
+          visible(n) &&
+          !n.closest(rowSelector) &&
+          (!boundary || boundary === root || !root.contains(boundary))
+        );
+      };
+      if (history.includes(root)) historySearch(root, own, summaries, browsed);
+      for (const n of all(
+        root,
+        webList + "," + webQuery + "," + webItem + ",a[href]",
+      )) {
+        if (n.matches("a[href]") && !n.closest(webItem + "," + webList))
+          continue;
+        if (!own(n)) continue;
+        if (n.matches(webList)) {
+          skip.add(n);
+          continue;
+        }
+        if (n.matches(webQuery)) {
+          skip.add(n);
+          const q = label(n, 5000);
+          if (q && !n.parentElement.closest(webQuery)) queries.push(q);
+          continue;
+        }
+        if (n.parentElement.closest(webItem)) continue;
+        skip.add(n);
+        const card = result(n, own);
+        if (card.url || card.sourceId) {
+          // A headline beginning in "1." does not establish a source rank.
+          if (!n.dataset.rank) card.displayRank = null;
+          card.observedOrder = results.length + 1;
+          results.push(card);
+        }
+      }
+    }
+    if (gemini) {
+      // Gemini uses the same overlay for tool status and reasoning. Only a
+      // complete, fixed search label is safe to record without thought opt-in.
+      for (const overlay of all(row, "thinking-overlay")) {
+        if (!owner(row, overlay)) continue;
+        const status = label(overlay, 64);
+        if (
+          !/^(?:Searching the web|Searched the web|(?:正在|已)搜索(?:网页|网络))(?:…|\.{3})?$/i.test(
+            status,
+          )
+        )
+          continue;
+        skip.add(overlay);
+        if (!summaries.includes(status)) summaries.push(status);
+      }
+      for (const chip of all(row, "source-inline-chip")) {
+        if (!owner(row, chip) || chip.closest(thought)) continue;
+        for (const item of inlineCards(chip)) {
+          if (!results.some((r) => r.url === item.url))
+            results.push({ ...item, observedOrder: results.length + 1 });
+        }
+      }
+    }
+    if (allow) {
+      const pieces = new Set(
+        all(row, thought).filter(
+          (n) =>
+            !n.parentElement.closest(thought) &&
+            !n.closest("pre,code,[data-history-section]"),
+        ),
+      );
+      for (const section of history) {
+        for (const node of all(
+          section,
+          "[data-transcript-key^=chatgpt-reasoning-group]",
+        ))
+          if (
+            node.closest("[data-history-section]") === section &&
+            !node.closest("pre,code")
+          )
+            pieces.add(node);
+      }
+      panelIds(pieces);
+      for (const node of pieces) {
+        if (
+          !owner(row, node) &&
+          !(
+            history.includes(node.closest("[data-history-section]")) &&
+            !node.closest(excluded + "," + rowSelector) &&
+            visible(node)
+          )
+        )
+          continue;
+        const info = content([node], skip, gaps, true);
+        if (info.text.trim())
+          add(
+            { kind: "thought", title: "页面展示的思考", ...info },
+            node,
+            "web-detail-" + panelKeys.get(node),
+          );
+      }
+    }
+    if (queries.length || results.length || summaries.length)
+      add(
+        {
+          kind: "search",
+          title: "检索与来源",
+          text: summaries.join("\n"),
+          queries,
+          results,
+          expectedQueries: null,
+          expectedResults: null,
+        },
+        null,
+        "web",
+      );
+    if (browsed.length)
+      add(
+        {
+          kind: "search",
+          title: "浏览网页",
+          text: "",
+          queries: [],
+          results: browsed,
+          expectedQueries: null,
+          expectedResults: null,
+        },
+        null,
+        "browse-web",
+      );
+  }
   function sourceIds(el) {
     const raw =
       el.dataset.citationIds ||
@@ -542,16 +933,38 @@
   }
   function linkFor(el, citation) {
     const inner = all(el, targets).filter(
-      (n) => visible(n) && !n.closest(excluded),
+      (n) =>
+        visible(n) &&
+        !n.closest(excluded) &&
+        (!web || n.closest(thought) === el.closest(thought)),
     );
     const addresses = el.matches(targets) ? [el] : inner;
     const urls = [...new Set(addresses.map(href).filter(Boolean))];
     // Only a unique, explicitly related, visible tooltip can supply a URL
     // on hover. Never sample other open drawers elsewhere on the page.
     let hover;
+    if (gemini && el.matches("source-inline-chip")) {
+      const cards = inlineCards(el);
+      hover = cards[0];
+      for (const { url } of cards) if (!urls.includes(url)) urls.push(url);
+    }
     if (citation && !urls.length) {
+      if (web && portal?.trigger === el) {
+        const panel = webPortal(el.closest(rowSelector));
+        const anchors =
+          panel &&
+          all(panel, "a[href]").filter(
+            (a) =>
+              visible(a) &&
+              !a.closest(rowSelector + ",nav,form,pre,code," + thought),
+          );
+        if (anchors?.length === 1) {
+          hover = result(anchors[0]);
+          if (hover.url) urls.push(hover.url);
+        }
+      }
       const id = el.getAttribute("aria-describedby");
-      if (id && !/\s/.test(id) && id.length <= 160) {
+      if (!urls.length && id && !/\s/.test(id) && id.length <= 160) {
         const target = document.getElementById(id);
         if (
           target?.matches("[role=tooltip]") &&
@@ -619,6 +1032,15 @@
       const name = node.localName;
       if ((!process && node.matches(thought)) || node.matches(cards))
         return null;
+      // Gemini places an empty, styled superscript beside its real chip.
+      // It neither contributes text nor denotes a separate citation.
+      if (
+        gemini &&
+        name === "source-footnote" &&
+        !node.querySelector("a[href],source-inline-chip") &&
+        !label(node)
+      )
+        return null;
       if (
         deepseek &&
         node.matches(
@@ -626,14 +1048,22 @@
         )
       )
         return null;
+      // Gemini marks the cited prose (sometimes a whole paragraph) with
+      // numbered spans. Only the adjacent source chip is an actual marker.
+      const citedProse =
+        gemini &&
+        name === "span" &&
+        /(?:^|\s)citation-(?:end-)?\d+(?:\s|$)/.test(node.className);
       const badge =
-        node.matches(badges) ||
+        (!citedProse && node.matches(badges)) ||
         (deepseek &&
           name === "a" &&
           (/^\d{1,4}$/.test(node.getAttribute("aria-label")) ||
             node.querySelector(".ds-markdown-cite"))) ||
         (name === "sup" && !!node.querySelector(targets + "," + badges));
       const hasLink = !literal && !inLink && (badge || node.matches(targets));
+      if (web && node.matches("button,[role=button]") && !hasLink && !inLink)
+        return null;
       if (name === "button" && !hasLink && !process) return null;
       if (name === "br") {
         pendingBreak = "";
@@ -645,6 +1075,16 @@
         return { tag: "hr", children: [] };
       }
       if (node.matches("img,video,audio,canvas,[data-testid=attachment]")) {
+        // ChatGPT inserts decorative favicons inside its citation pills.
+        // They are not message attachments and must not shift offsets.
+        if (
+          chatgpt &&
+          name === "img" &&
+          !node.alt?.trim() &&
+          !node.getAttribute("aria-label")?.trim() &&
+          node.closest("[data-chatgpt-copy-reference],[data-testid*=citation]")
+        )
+          return null;
         const kind =
           { img: "图片", video: "视频", audio: "音频", canvas: "图形" }[name] ||
           "附件";
@@ -678,7 +1118,18 @@
         link.match = link.url ? "direct" : "unmatched";
         tree.ref = links.push(link) - 1;
       }
-      for (const child of node.childNodes) {
+      // Both sites may place a language label and copy toolbar inside the
+      // <pre>. Keep the real code subtree, including literal whitespace.
+      const lines =
+        web &&
+        name === "pre" &&
+        all(node, "code").filter(
+          (n) =>
+            visible(n) &&
+            !n.closest(excluded) &&
+            (process || !n.closest(thought)),
+        );
+      for (const child of lines?.length === 1 ? lines : node.childNodes) {
         const value = walk(
           child,
           [...path, tree.children.length],
@@ -782,6 +1233,9 @@
   }
   function status(row) {
     if (row.role === "user") return "complete";
+    const turnState =
+      chatgpt &&
+      row.el.closest("[data-talvt-turn-state]")?.dataset.talvtTurnState;
     const shown = (selector) =>
       all(row.el, selector).some(
         (el) =>
@@ -792,14 +1246,33 @@
       );
     if (
       row.el.dataset.status === "stopped" ||
+      /^(stopped|cancelled)$/.test(turnState) ||
       shown("[data-testid=message_stopped],[data-testid=stop_response]")
     )
       return "stopped";
     if (
       row.el.dataset.status === "failed" ||
+      /^(error|failed)$/.test(turnState) ||
       shown("[data-testid=message_error],[data-testid=message_failed]")
     )
       return "failed";
+    if (web) {
+      const streaming =
+        "[data-is-streaming=true],[aria-busy=true],.result-streaming,.streaming,.generating";
+      if (
+        row.el.matches(streaming) ||
+        all(row.el, streaming).some(
+          (el) => visible(el) && !el.closest(excluded + ",pre,code"),
+        )
+      )
+        return "generating";
+      if (
+        turnState === "complete" ||
+        row.el.dataset.isStreaming === "false" ||
+        shown(web.complete)
+      )
+        return "complete";
+    }
     if (
       row.el.dataset.status === "complete" ||
       (deepseek &&
@@ -889,7 +1362,8 @@
     if (role === "assistant") {
       const panels = new Map();
       if (deepseek) dsProcess(el, allow, skip, gaps, add);
-      for (const panel of deepseek ? [] : all(el, panelSelector)) {
+      if (web) webProcess(el, allow, skip, gaps, add);
+      for (const panel of deepseek || web ? [] : all(el, panelSelector)) {
         if (!fromProcess(el, panel)) continue;
         const value = panelHeader(panel, el);
         if (value) {
@@ -899,7 +1373,7 @@
       }
       panelIds(panels);
       let box = 0;
-      for (const node of deepseek
+      for (const node of deepseek || web
         ? []
         : all(el, panelSelector + "," + thought)) {
         if (panels.has(node)) {
@@ -998,11 +1472,24 @@
         ? [el]
         : blocks(role === "assistant" ? dsAnswer : dsQuestion)
       : [];
-    if (!nodes.length) nodes = blocks(body);
-    if (!nodes.length && !deepseek) nodes = blocks("[class*=message-content]");
+    if (web && role === "user") nodes = blocks(web.question);
+    if (chatgpt && role === "assistant")
+      nodes = blocks(
+        "[data-chatgpt-assistant-response][data-final-response] [data-response-body]",
+      );
+    if (!nodes.length && chatgpt && role === "assistant")
+      nodes = blocks("[data-final-response]:not([data-final-response=false])");
+    if (!nodes.length && (!web || role === "assistant")) nodes = blocks(body);
+    if (!nodes.length && chatgpt)
+      nodes = blocks("[data-message-author-role=" + role + "]");
+    if (!nodes.length && gemini && role === "assistant")
+      nodes = blocks(".markdown,.response-content");
+    if (!nodes.length && !deepseek && !web)
+      nodes = blocks("[class*=message-content]");
     // A DeepSeek reasoning-only assistant has no answer yet. Do not use the
     // whole message as its body or controls and process notes could leak in.
-    if (!nodes.length && (!deepseek || role === "user")) nodes = [el];
+    if (!nodes.length && ((!deepseek && !gemini) || role === "user"))
+      nodes = [el];
     const bodyData = content(nodes, skip, gaps);
     const state = status(row);
     if (!bodyData.text.trim() && state !== "generating")
@@ -1054,8 +1541,9 @@
     return {
       ...prev,
       ...now,
-      // Collapsing DeepSeek's process leaves only the aggregate footer.
-      ...(deepseek && !now.text && prev.text && { text: prev.text }),
+      // Collapsing a tool invocation can leave only the source cards or
+      // aggregate footer. Preserve its earlier visible search status.
+      ...((deepseek || web) && !now.text && prev.text && { text: prev.text }),
       results,
       queries,
       expectedQueries: now.expectedQueries ?? prev.expectedQueries,

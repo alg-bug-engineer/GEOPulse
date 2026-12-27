@@ -502,6 +502,8 @@ const copy = '<button data-testid="message_action_copy">复制</button>';
       "Passed organic Doubao row parsing, visible thought isolation, search recovery, repeated and ambiguous citations, structured text and source safety.",
     );
     await deepSeek(browser);
+    await webChat(browser, "ChatGPT");
+    await webChat(browser, "Gemini");
   } finally {
     await browser.close();
   }
@@ -746,7 +748,7 @@ async function deepSeek(browser) {
         <div class="ds-think-content ds-markdown">思考乙<a href="https://thought.invalid/2">乙注解</a></div>
         <div><div class=ds-icon></div><div>
           <div>浏览 4 个页面</div>
-          ${[1, 2, 3, 4].map((n) => '<div><a href="https://source.invalid/' + n + '?token=PRIVATE' + (n === 1 ? '#introduction#1' : '') + '">标题' + n + "</a><div class=ds-icon></div></div>").join("")}
+          ${[1, 2, 3, 4].map((n) => '<div><a href="https://source.invalid/' + n + "?token=PRIVATE" + (n === 1 ? "#introduction#1" : "") + '">标题' + n + "</a><div class=ds-icon></div></div>").join("")}
           <a hidden href="https://private.invalid/">PRIVATE</a>
         </div></div>
         <div class=ds-think-content><p>思考丙</p><div hidden>PRIVATE</div></div>
@@ -821,5 +823,404 @@ async function deepSeek(browser) {
   await page.close();
   console.log(
     "Passed organic DeepSeek row, visible thinking, portal isolation, citations and stream rank checks.",
+  );
+}
+
+async function webChat(browser, site) {
+  const gpt = site === "ChatGPT";
+  const page = await browser.newPage({ offline: true });
+  await page.route("**/*", (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: "<style>user-query,user-query-content,model-response,response-container,message-content,model-thoughts,source-card {display:block}</style><main></main><div id=drawer></div>",
+    }),
+  );
+  await page.goto(
+    gpt
+      ? "https://chatgpt.com/c/offline"
+      : "https://gemini.google.com/u/1/app/offline",
+  );
+  for (const name of ["evidence-url.js", "organic-evidence.js"])
+    await page.addScriptTag({
+      path: path.resolve(__dirname, "../extension", name),
+    });
+  await page.evaluate(() => {
+    window.clicks = 0;
+    document.addEventListener(
+      "click",
+      (event) => {
+        clicks++;
+        organicEvidence.onAction(event);
+      },
+      true,
+    );
+  });
+  const mount = (html) =>
+    page.evaluate(
+      (html) => (document.querySelector("main").innerHTML = html),
+      html,
+    );
+  const read = (index, thought = false) =>
+    page.evaluate(
+      ([index, thought]) => {
+        const before = document.body.innerHTML;
+        const message = organicEvidence.read(organicEvidence.rows()[index], {
+          thought,
+        });
+        if (before !== document.body.innerHTML)
+          throw Error("Reader modified the page");
+        return message;
+      },
+      [index, thought],
+    );
+  const question = gpt
+    ? "<section data-turn=user><h5 class=sr-only>PRIVATE</h5><div data-message-author-role=user data-message-id=q1><div class=whitespace-pre-wrap>测试问题</div></div><button>PRIVATE</button></section>"
+    : "<user-query data-message-id=q1><user-query-content><div class=query-text><p class=query-text-line>测试问题</p></div><button>PRIVATE</button></user-query-content></user-query>";
+  const reasoning =
+    '<div class=markdown><p>可见思考<a href="https://notes.invalid/">思考链接</a></p><p hidden>PRIVATE</p><div data-testid=search-query>思考中的检索</div><button>PRIVATE</button></div>';
+  const process = gpt
+    ? "<div data-testid=thinking-block>" + reasoning + "</div>"
+    : "<model-thoughts><message-content>" +
+      reasoning +
+      "</message-content></model-thoughts>";
+  const chip = gpt
+    ? '<span data-testid=webpage-citation-pill><a href="https://site.invalid/1?utm_source=chatgpt.com#section1">来源</a></span>'
+    : '<sources-inline-chip><a href="https://site.invalid/1#section1">来源</a></sources-inline-chip>';
+  const answer =
+    "<p>资料" +
+    chip +
+    '普通<a href="https://site.invalid/2?auth=PRIVATE">链接</a><button data-citation-id=ref2>2</button><sup>123</sup></p>' +
+    "<pre><div>PRIVATE<button>PRIVATE</button></div><div><code class=language-js>  const x = 2;\n  x += 1;</code></div></pre>" +
+    '<button>PRIVATE</button><div role=button>PRIVATE</div><div class=suggestions>PRIVATE</div><p aria-hidden=true>PRIVATE</p><span style="opacity:0">PRIVATE</span>';
+  const cards =
+    '<div data-testid=search-query>可见检索词</div><div data-testid=search-result><h3>来源标题</h3><a href="https://site.invalid/1#section1">来源</a><span class=snippet>摘要</span></div>' +
+    '<div hidden data-testid=search-result><a href="https://private.invalid/">PRIVATE</a></div>';
+  const actions = gpt
+    ? "<button data-testid=copy-turn-action-button>PRIVATE</button>"
+    : "<message-actions><button data-test-id=copy-button>PRIVATE</button></message-actions>";
+  const first = gpt
+    ? "<section data-turn=assistant data-is-streaming=true id=current><div data-message-author-role=assistant data-message-id=a1>" +
+      process +
+      cards +
+      "<div data-final-response><div data-markdown-text-style=assistant-message id=answer>" +
+      answer +
+      "</div></div></div>"
+    : "<model-response data-response-id=a1 class=generating id=current><response-container>" +
+      process +
+      cards +
+      '<message-content><div class="markdown markdown-main-panel" id=answer>' +
+      answer +
+      "</div></message-content></response-container>";
+  const end = gpt ? "</section>" : "</model-response>";
+  await mount(
+    "<nav>" +
+      question +
+      "</nav><aside>" +
+      question +
+      "</aside><div hidden>" +
+      question +
+      "</div>" +
+      question +
+      first +
+      "<button id=source aria-controls=popup aria-label=Sources>来源</button>" +
+      actions +
+      end,
+  );
+  assert.deepEqual(
+    await page.evaluate(() =>
+      organicEvidence.rows().map((r) => [r.role, r.key]),
+    ),
+    [
+      ["user", "q1"],
+      ["assistant", "a1"],
+    ],
+  );
+  assert.equal(
+    await page.evaluate(
+      () =>
+        document.getElementById("answer").closest(organicEvidence.rowSelector)
+          .id,
+    ),
+    "current",
+  );
+  assert.equal((await read(0)).text, "测试问题");
+  const off = await read(1);
+  assert.equal(off.status, "generating");
+  assert.equal(off.text, "资料来源普通链接2123\n  const x = 2;\n  x += 1;");
+  assert.doesNotMatch(
+    JSON.stringify(off),
+    /PRIVATE|private.invalid|可见思考|思考中的检索|notes.invalid/,
+  );
+  assert.match(JSON.stringify(off.tree), /"lang":"js"/);
+  assert.deepEqual(
+    off.links.map((l) => [l.kind, l.url, l.match]),
+    [
+      ["citation", "https://site.invalid/1#section1", "direct"],
+      ["link", "https://site.invalid/2", "direct"],
+      ["citation", "", "unmatched"],
+    ],
+  );
+  assert.equal(off.links[0].title, "来源标题");
+  assert.deepEqual(off.steps[0].queries, ["可见检索词"]);
+  assert.equal(off.steps[0].results[0].snippet, "摘要");
+  await page.evaluate(() => {
+    const row = document.getElementById("current");
+    row.classList.remove("generating");
+    row.removeAttribute("data-is-streaming");
+  });
+  const on = await read(1, true);
+  assert.equal(on.status, "complete");
+  assert.equal(on.steps[0].kind, "thought");
+  assert.match(on.steps[0].text, /可见思考/);
+  assert.equal(on.steps[0].links[0].url, "https://notes.invalid/");
+  assert.doesNotMatch(JSON.stringify(on), /PRIVATE|private.invalid/);
+  assert.equal(await page.evaluate(() => clicks), 0);
+  await page.click("#source");
+  await page.evaluate(() => {
+    document.getElementById("drawer").innerHTML =
+      '<div data-testid=sources-panel id=popup><source-card data-source-id=ref2><a href="https://site.invalid/reference">第二条资料</a></source-card></div>' +
+      '<div data-testid=sources-panel><source-card data-source-id=ref2><a href="https://private.invalid/">PRIVATE</a></source-card></div>';
+  });
+  const withSources = await read(1);
+  assert.equal(withSources.links[2].url, "https://site.invalid/reference");
+  assert.equal(withSources.links[2].match, "unique");
+  assert.doesNotMatch(
+    JSON.stringify(withSources),
+    /PRIVATE|private.invalid|未匹配/,
+  );
+  await page.evaluate(() => history.pushState({}, "", location.pathname + "2"));
+  assert.equal((await read(1)).links[2].url, "");
+  await mount(
+    gpt
+      ? "<div data-message-author-role=user>精简问题</div><div data-message-author-role=assistant><div class=markdown>精简回答</div></div>"
+      : "<user-query-content><div class=query-text>精简问题</div></user-query-content><response-container><div class=markdown>精简回答</div></response-container>",
+  );
+  assert.equal((await read(0)).text, "精简问题");
+  assert.equal((await read(1)).text, "精简回答");
+  if (gpt) {
+    // Both speakers and the expandable activity transcript share one turn.
+    await mount(`
+      <div data-turn-key="turn-42"><section data-talvt-turn-state="complete">
+        <div data-user-message-bubble><span>PRIVATE</span><div data-search-result-target><div dir=auto>共同外层的问题</div></div></div>
+        <div data-turn-recap><button data-turn-disclosure-button>思考了 13 秒</button></div>
+        <div data-history-section data-open=true>
+          <div data-transcript-key="chatgpt-reasoning-group-7"><h4 data-conversation-role=assistant>PRIVATE</h4><div data-markdown-text-style>展开思考<a href="https://notes.invalid/thought">内部注记</a></div><button aria-label="已搜索网页">仅在思考中</button></div>
+        </div>
+        <div data-history-section data-open=true><div data-transcript-key="00000000-0000-0000-0000-000000000042">
+          <div class="chatgpt-dil-tool-group"><div data-dil-response>
+            <div class="citation-wrapper"><button data-d-component=pressable aria-label="已搜索网页">已搜索网页</button></div>
+          </div></div>
+          <a href="https://private.invalid/unrelated">PRIVATE</a>
+        </div></div>
+        <div data-history-section data-open=false><div data-transcript-key="chatgpt-reasoning-group-8">PRIVATE</div></div>
+        <div data-turn-response><div data-chatgpt-assistant-response data-final-response>
+          <div data-response-body><div data-markdown-text-style><p class=markdown-prose-text>回复<a data-inline-mention-interactive href="https://site.invalid/ordinary">官网</a><span data-chatgpt-copy-reference><span><a data-testid="chatgpt-citation" href="https://site.invalid/ref?utm_medium=PRIVATE"><img alt="" width=12 height=12>site.invalid<br>+1</a></span></span></p></div></div>
+        </div></div>
+      </section></div>
+      <div data-turn-key="turn-43"><section data-talvt-turn-state="streaming">
+        <div data-user-message-bubble><span data-search-result-target dir=auto>第二问</span></div>
+        <div data-history-section data-open=true><div data-transcript-key="chatgpt-reasoning-group-9">PRIVATE</div></div>
+        <div data-turn-response><div data-chatgpt-assistant-response><div data-response-body>生成中</div></div></div>
+      </section></div>
+    `);
+    assert.deepEqual(
+      await page.evaluate(() =>
+        organicEvidence.rows().map((r) => [r.role, r.key]),
+      ),
+      [
+        ["user", "turn-42"],
+        ["assistant", "turn-42"],
+        ["user", "turn-43"],
+        ["assistant", "turn-43"],
+      ],
+    );
+    assert.equal((await read(0)).text, "共同外层的问题");
+    const modern = await read(1, true);
+    assert.equal(modern.status, "complete");
+    assert.equal(modern.text, "回复官网site.invalid\n+1");
+    assert.deepEqual(
+      modern.links.map((l) => [l.kind, l.url]),
+      [
+        ["link", "https://site.invalid/ordinary"],
+        ["citation", "https://site.invalid/ref"],
+      ],
+    );
+    assert.equal(modern.links[1].position, modern.text.indexOf("site.invalid"));
+    assert.equal(modern.steps[0].text, "展开思考内部注记");
+    assert.equal(modern.steps[1].text, "已搜索网页");
+    assert.deepEqual(modern.steps[1].queries, []);
+    assert.doesNotMatch(JSON.stringify(modern), /PRIVATE|13 秒/);
+    const noThinking = await read(1);
+    assert.equal(noThinking.steps.length, 1);
+    assert.equal(noThinking.steps[0].text, "已搜索网页");
+    assert.deepEqual(noThinking.steps[0].results, []);
+    assert.doesNotMatch(
+      JSON.stringify(noThinking),
+      /展开思考|内部注记|notes.invalid|PRIVATE|13 秒/,
+    );
+    await page.evaluate(() =>
+      document
+        .querySelector("[data-dil-response]")
+        .insertAdjacentHTML(
+          "beforeend",
+          '<a href="https://site.invalid/activity?token=PRIVATE">明确浏览</a><a hidden href="https://private.invalid/">PRIVATE</a><div data-markdown-text-style><a href="https://private.invalid/">PRIVATE</a></div>',
+        ),
+    );
+    const activity = await read(1);
+    assert.deepEqual(activity.steps[1].results, [
+      {
+        url: "https://site.invalid/activity",
+        title: "明确浏览",
+        observedOrder: 1,
+      },
+    ]);
+    assert.doesNotMatch(
+      JSON.stringify(activity),
+      /展开思考|内部注记|notes.invalid|private.invalid|PRIVATE/,
+    );
+    await page.evaluate(() => {
+      document
+        .querySelector("[data-dil-response] button")
+        .setAttribute("aria-label", "浏览 W3C 官方网站及其介绍");
+      document
+        .querySelector("[data-history-section]")
+        .insertAdjacentHTML(
+          "beforeend",
+          '<button aria-label="浏览 PRIVATE" data-d-component=pressable>PRIVATE</button>',
+        );
+    });
+    const custom = await read(1);
+    assert.equal(custom.steps[0].text, "浏览 W3C 官方网站及其介绍");
+    assert.deepEqual(custom.steps[0].queries, []);
+    assert.deepEqual(custom.steps[1].results, activity.steps[1].results);
+    assert.doesNotMatch(JSON.stringify(custom), /PRIVATE|展开思考/);
+    await page.evaluate(() => {
+      for (const section of document.querySelectorAll("[data-history-section]"))
+        section.dataset.open = "false";
+      document
+        .querySelector("[data-turn-response]")
+        .insertAdjacentHTML(
+          "beforeend",
+          '<a data-testid=source-card href="https://site.invalid/ref">后续资料</a>',
+        );
+    });
+    const folded = await read(1, true);
+    assert.doesNotMatch(
+      JSON.stringify(folded),
+      /展开思考|内部注记|notes.invalid|已搜索网页/,
+    );
+    const preserved = await page.evaluate(
+      ([a, b]) => organicEvidence.merge(a, b),
+      [noThinking, folded],
+    );
+    assert.equal(preserved.steps[0].text, "已搜索网页");
+    assert.equal(preserved.steps[0].results[0].title, "后续资料");
+    assert.equal((await read(3)).text, "生成中");
+    assert.equal((await read(3)).status, "generating");
+  } else {
+    await mount(`
+      <user-query><user-query-content><div class="query-text gds-body-l query-text-animated">
+        <h5 class="cdk-visually-hidden screen-reader-user-query-label">You said 第一行 第二行 PRIVATE</h5>
+        <p class="query-text-line ng-star-inserted" dir=auto aria-hidden=true><span class=ng-star-inserted>第一行</span><span aria-hidden=true>PRIVATE</span></p>
+        <p class="query-text-line ng-star-inserted" dir=auto aria-hidden=true><span class=ng-star-inserted>第二行</span><span hidden>PRIVATE</span></p>
+        <p class=query-text-line dir=auto aria-hidden=true hidden>PRIVATE</p>
+        <p class=query-text-line dir=auto aria-hidden=true inert>PRIVATE</p>
+        <p class=query-text-line dir=auto aria-hidden=true style="opacity:0">PRIVATE</p>
+        <p class=query-text-line dir=auto aria-hidden=true style="display:none">PRIVATE</p>
+        <p dir=auto aria-hidden=true>PRIVATE</p>
+      </div><div class=query-text aria-hidden=true>
+        <h5 class="cdk-visually-hidden screen-reader-user-query-label">You said PRIVATE</h5>
+        <p class=query-text-line dir=auto aria-hidden=true>PRIVATE</p>
+      </div></user-query-content></user-query>
+      <model-response><message-content><div class=query-text>
+        <h5 class="cdk-visually-hidden screen-reader-user-query-label">You said PRIVATE</h5>
+        <p class=query-text-line dir=auto aria-hidden=true>PRIVATE</p><p>回答</p>
+      </div></message-content></model-response>
+    `);
+    const rendered = await read(0);
+    assert.equal(rendered.text, "第一行\n第二行");
+    assert.doesNotMatch(JSON.stringify(rendered), /PRIVATE|You said/);
+    assert.equal((await read(1)).text, "回答");
+    await mount(`
+      <model-response>
+        <thinking-overlay><span class=thinking-text>Searching the web</span></thinking-overlay>
+        <thinking-overlay>Searching the web</thinking-overlay>
+        <thinking-overlay hidden>已搜索网页</thinking-overlay>
+        <message-content>回答</message-content>
+      </model-response>
+    `);
+    const searching = await read(0);
+    for (const snapshot of [searching, await read(0, true)]) {
+      assert.equal(snapshot.text, "回答");
+      assert.equal(snapshot.steps.length, 1);
+      assert.equal(snapshot.steps[0].kind, "search");
+      assert.equal(snapshot.steps[0].text, "Searching the web");
+      assert.deepEqual(snapshot.steps[0].queries, []);
+      assert.deepEqual(snapshot.steps[0].results, []);
+    }
+    await mount(
+      '<model-response><thinking-overlay>Searching the web for PRIVATE</thinking-overlay><message-content>回答</message-content><a data-testid=source-card href="https://site.invalid/ref">来源</a></model-response>',
+    );
+    const later = await read(0);
+    assert.doesNotMatch(JSON.stringify(later), /PRIVATE|Searching the web/);
+    assert.equal((await read(0, true)).steps[0].kind, "thought");
+    const history = await page.evaluate(
+      ([a, b]) => organicEvidence.merge(a, b),
+      [searching, later],
+    );
+    assert.equal(history.steps.length, 1);
+    assert.equal(history.steps[0].text, "Searching the web");
+    assert.equal(history.steps[0].results.length, 1);
+    await mount(`
+      <user-query><user-query-content><span class=cdk-visually-hidden>PRIVATE</span><div class=query-text><p class=query-text-line>测试来源</p></div></user-query-content></user-query>
+      <model-response><message-content><div class="markdown markdown-main-panel">
+        <p><span class="citation-20 citation-end-20">正文</span><response-element><link-block><a href="https://site.invalid/ordinary"><span class="citation-20">官网</span></a></link-block></response-element><source-footnote style="display:inline-block;width:8px;height:8px"><sup></sup></source-footnote><sources-carousel-inline><source-inline-chip><button aria-haspopup=dialog aria-expanded=true><span class=source-title>参考</span></button></source-inline-chip></sources-carousel-inline></p>
+        <div class=elicitations-container>PRIVATE</div>
+      </div></message-content><message-actions><copy-button><button aria-label=Copy>PRIVATE</button></copy-button></message-actions></model-response>
+    `);
+    // The site mounts the card after rendering the paragraph. Parsing a
+    // literal div inside a string of paragraph HTML would close that p.
+    await page.evaluate(() =>
+      document
+        .querySelector("source-inline-chip")
+        .insertAdjacentHTML(
+          "beforeend",
+          '<div role=dialog class=hover-card-container><inline-source-card><div><a href="https://site.invalid/source?token=PRIVATE"><span class=title>真实标题</span><span class=snippet>资料摘要</span><span class=path-text>来源网站</span></a></div></inline-source-card></div>',
+        ),
+    );
+    assert.equal((await read(0)).text, "测试来源");
+    const opened = await read(1);
+    assert.equal(opened.status, "complete");
+    assert.equal(opened.text, "正文官网参考");
+    assert.doesNotMatch(JSON.stringify(opened), /PRIVATE/);
+    assert.deepEqual(
+      opened.links.map((l) => [l.kind, l.url]),
+      [
+        ["link", "https://site.invalid/ordinary"],
+        ["citation", "https://site.invalid/source"],
+      ],
+    );
+    assert.equal(opened.links[1].title, "真实标题");
+    assert.equal(opened.steps[0].results[0].snippet, "资料摘要");
+    assert.equal(opened.steps[0].results[0].site, "来源网站");
+    await page.evaluate(() =>
+      document
+        .querySelector("source-inline-chip button")
+        .setAttribute("aria-expanded", "false"),
+    );
+    const closed = await read(1);
+    assert.equal(closed.links[1].url, "");
+    assert.doesNotMatch(JSON.stringify(closed), /真实标题|资料摘要|来源网站/);
+    const saved = await page.evaluate(
+      ([a, b]) => organicEvidence.merge(a, b),
+      [opened, closed],
+    );
+    assert.deepEqual(saved.links, opened.links);
+    assert.deepEqual(saved.steps, opened.steps);
+  }
+  await page.close();
+  console.log(
+    site +
+      " passive rows, visible reasoning, controls, sources and citation isolation passed",
   );
 }

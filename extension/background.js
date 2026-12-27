@@ -14,6 +14,9 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   return true;
 });
 async function saveSnapshot(r, sender) {
+  // A renderer from before an update can still have a pending flush.
+  if (!batchPage(r?.platform, sender.url) || !batchPage(r.platform, r.page))
+    return false;
   if (
     !r.taskId &&
     typeof organicStore !== "undefined" &&
@@ -79,6 +82,18 @@ async function saveSnapshot(r, sender) {
 // Only extension pages can schedule work. Persist intent before touching a tab.
 // A suspended renderer must not hold the entire scheduler indefinitely.
 async function sendTab(tab, message) {
+  // Check the live target as well as the queued name. A previously managed
+  // tab can be navigated to another origin between scheduled checks.
+  if (["probe", "begin", "send", "check", "recover"].includes(message?.op)) {
+    if (!canBatch(message.platform)) throw Error("此平台不支持批量采集");
+    const op = operation;
+    const info = await chrome.tabs.get(tab);
+    if (op?.stopped()) throw Error("调度已停止");
+    // Chrome can omit URLs when the extension has no host permission. The
+    // platform and document checks still apply to those content scripts.
+    if (info.url && !batchPage(message.platform, info.url))
+      throw Error("任务页与选定平台不一致，已停止操作");
+  }
   const response = chrome.tabs.sendMessage(tab, message);
   if (typeof setTimeout === "undefined") return response;
   let timer;
@@ -201,6 +216,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (
     !t ||
     !t.managed ||
+    !batchPage(t.platform, s.url) ||
     op.stopped() ||
     s.frameId !== 0 ||
     !s.tab ||
@@ -274,7 +290,7 @@ async function openPlatform(
   url = destinations[platform],
   op,
 ) {
-  if (!Object.hasOwn(destinations, platform)) throw Error("未知平台");
+  if (!batchPage(platform, url)) throw Error("此平台不支持批量采集");
   if (windowed) {
     const win = await chrome.windows.create({
       focused: false,
@@ -313,7 +329,7 @@ async function probe(tab, platform, op) {
     if (op?.stopped()) throw Error("任务已停止");
     result = await sendTab(
       tab,
-      op ? { op: "probe", prompt: op.task.prompt } : "probe",
+      op ? { op: "probe", platform, prompt: op.task.prompt } : "probe",
     ).catch(() => null);
     if (result?.platform !== platform) {
       sameSince = 0;
@@ -421,6 +437,7 @@ async function prepare(task, op) {
   const started = await op.wait(
     sendTab(task.tab, {
       op: "begin",
+      platform: task.platform,
       documentId: state.documentId,
       id: task.id,
     }),
@@ -689,8 +706,42 @@ async function rereadBatch(keys) {
     cancelled: false,
   };
 }
-const restored =
-  typeof restoreQueue === "function" ? restoreQueue() : Promise.resolve();
+// Old session queues can still be running, and browser restarts restore a
+// paused copy from IndexedDB. Retire ineligible work before either can run.
+// Existing captures and the remaining jobs' IDs and cooldowns stay intact.
+async function retireUnsupported(q) {
+  if (!q?.items?.some((t) => !canBatch(t.platform))) return;
+  const retired = q.items.filter((t) => !canBatch(t.platform));
+  q.items = q.items.filter((t) => canBatch(t.platform));
+  for (const t of retired) {
+    if (t.managed) interruptTask(t);
+    else if (t.tab != null && t.documentId)
+      sendTab(t.tab, { op: "end", documentId: t.documentId }).catch(() => {});
+  }
+  q.total = Math.max(
+    (q.completed || 0) + q.items.length,
+    (q.total || 0) - retired.length,
+  );
+  const names = [...new Set(retired.map((t) => t.platform))].join("、");
+  q.retired = names + " 不支持批量采集，已移除 " + retired.length + " 项。";
+  note(q, null, q.retired);
+  if (q.running && !q.items.some((t) => t.failure)) q.error = "";
+  if (!q.items.length) {
+    q.cancelled = true;
+    q.error = "";
+    await chrome.alarms.clear("collector");
+  }
+  await publish(q);
+  if (typeof removeCheckpoints === "function")
+    await removeCheckpoints(
+      retired.map((t) => t.id).filter((id) => id && id !== "queue"),
+    );
+}
+const restored = (async () => {
+  if (typeof restoreQueue === "function") await restoreQueue();
+  const { queue } = await chrome.storage.session.get("queue");
+  await retireUnsupported(queue);
+})();
 let serial = restored;
 async function ensureWakeup() {
   await restored;
@@ -707,6 +758,7 @@ if (chrome.alarms.get)
 async function queue(action, token, ack) {
   const { queue: q = { items: [], running: false, next: 0 } } =
     await chrome.storage.session.get("queue");
+  await retireUnsupported(q);
   const save = () => publish(q);
   if (action.op === "progress") {
     const t = q.items.find(
@@ -735,14 +787,15 @@ async function queue(action, token, ack) {
     }
     delete q.lastCompletedId;
     delete q.historyWarning;
+    delete q.retired;
     note(q, null, "重读原页，只记录新快照，不重新提问");
     action = { op: "resume" };
   }
   if (action.op === "batch") {
     if (q.items.length) return "请先完成或清空当前批次";
-    const platforms = [...new Set(action.platforms)].filter((p) =>
-      Object.hasOwn(destinations, p),
-    );
+    const requested = [...new Set(action.platforms)];
+    const platforms = requested.filter(canBatch);
+    if (requested.length && !platforms.length) return "所选平台不支持批量采集";
     if (!platforms.length || !action.prompts.length)
       return "请选择平台并输入问题";
     for (const prompt of action.prompts)
@@ -762,6 +815,9 @@ async function queue(action, token, ack) {
     q.cancelled = false;
     delete q.lastCompletedId;
     delete q.historyWarning;
+    delete q.retired;
+    if (platforms.length < requested.length)
+      note(q, null, "已忽略不支持批量采集的平台");
     note(q, null, "批次已登记");
     q.completed = 0;
     action = { op: "resume" };
@@ -789,6 +845,7 @@ async function queue(action, token, ack) {
       )
         return "随聊记录页不可用于发题";
       const state = await sendTab(action.tab, "status");
+      if (!canBatch(state?.platform)) return "此平台不支持批量采集";
       if (
         !state.active ||
         state.error ||
@@ -1138,6 +1195,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     // The grant expires with this single recover operation.
     const granted = !!(
       task?.managed &&
+      batchPage(task.platform, s.url) &&
       task.recheckPage &&
       op.checking &&
       !op.stopped() &&

@@ -3,7 +3,7 @@
 const organicStore = (() => {
   const SESSION = "organic.tabs";
   const RESUMES = "organic.resume";
-  const sites = [organicSites.doubao, organicSites.deepseek];
+  const sites = organicSites.all;
   const panel = chrome.runtime.getURL("sidepanel.html");
   const same = (g, m) => g && g.id === m.id && g.epoch === m.epoch;
   const ensure = (condition, reason = "随聊记录已停止或页面已变更", code) => {
@@ -105,7 +105,7 @@ const organicStore = (() => {
           );
         }),
       ]);
-      ensure(result?.ok, result?.error || "请先打开豆包或 DeepSeek 网页对话");
+      ensure(result?.ok, result?.error || "请先打开支持随聊的网页对话");
       return result;
     } finally {
       clearTimeout(timer);
@@ -215,7 +215,7 @@ const organicStore = (() => {
     }
     for (const step of msg.steps) {
       if (step.kind !== "search") continue;
-      parts.push(step.title, ...(step.queries || []));
+      parts.push(step.title, step.text, ...(step.queries || []));
       for (const item of step.results || [])
         parts.push(item.url, item.title, item.snippet);
     }
@@ -386,7 +386,7 @@ const organicStore = (() => {
       ...(s.results && { results: s.results.map(card) }),
     };
   }
-  function clean(row, thought) {
+  function clean(row, thought, stream) {
     ensure(
       typeof row.id === "string" &&
         row.id &&
@@ -403,6 +403,7 @@ const organicStore = (() => {
       gaps: strings(row.gaps),
       links: (row.links || []).map(link),
       steps: (row.steps || [])
+        .filter((s) => stream || s.provenance !== "同源流")
         .filter((s) => s.kind === "search" || (thought && s.kind === "thought"))
         .map(step),
     };
@@ -419,14 +420,15 @@ const organicStore = (() => {
       m.messages.length <= 3000 && JSON.stringify(m).length < 12 * 1024 * 1024,
       "单次记录超出容量，请分段保存",
     );
-    const rows = m.messages.map((r) => clean(r, g.thought));
+    const site = siteOf(g);
+    const rows = m.messages.map((r) => clean(r, g.thought, site.stream));
     return transaction(true, async (sessions, messages, search) => {
       let info = await resultOf(sessions.get(g.id));
       if (!info) {
         ensure(!g.savedAt && rows.length, "本段没有可保存的消息");
         info = {
           id: g.id,
-          site: siteOf(g).id,
+          site: site.id,
           mode: g.mode,
           automatic: !!g.automatic,
           thought: g.thought,
@@ -441,7 +443,7 @@ const organicStore = (() => {
           nextIndex: 0,
         };
       }
-      ensure(siteOf(info) === siteOf(g));
+      ensure(siteOf(info) === site);
       if (info.epoch !== g.epoch) {
         ensure(info.epoch < g.epoch);
         info.epoch = g.epoch;
@@ -802,6 +804,11 @@ const organicStore = (() => {
   async function control(m) {
     const g = (await grants())[m.tabId];
     ensure(g && siteOf(g) === siteOf(m) && g.status !== "ended");
+    if (m.type === "organic.stop" && m.forReload)
+      ensure(
+        same(g, m) && g.seq === m.seq && g.status === "active" && g.automatic,
+        "随聊状态已变化，请稍后重试。",
+      );
     const check = m.type === "organic.recheck";
     if (check) {
       ensure(g.status === "active");

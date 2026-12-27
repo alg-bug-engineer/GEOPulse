@@ -1,3 +1,12 @@
+// Only these platforms can receive batch work. Archive display names and
+// organic recording permissions never grant access to a composer.
+const destinations = Object.freeze({
+  豆包: "https://www.doubao.com/chat/",
+  DeepSeek: "https://chat.deepseek.com/",
+  腾讯元宝: "https://yuanbao.tencent.com/",
+  Kimi: "https://www.kimi.com/",
+  Perplexity: "https://www.perplexity.ai/",
+});
 const defaults = {
   mode: "serial",
   surface: "tab",
@@ -13,7 +22,7 @@ const ranges = {
   check: [30, 600],
   timeout: [2, 1440],
   stable: [5, 600],
-  limit: [2, 6],
+  limit: [2, Object.keys(destinations).length],
 };
 function validateSchedule(s) {
   if (!["serial", "parallel"].includes(s?.mode)) return "请选择执行方式";
@@ -27,18 +36,32 @@ function validateSchedule(s) {
     return "超时需大于首次检查和稳定确认所需的总时间";
   return "";
 }
-async function readSchedule() {
-  const { schedule } = await chrome.storage.local.get("schedule");
+function storedSchedule(schedule) {
+  // Keep the original interval, timeout and surface from six-site installs.
+  if (schedule?.limit === 6) schedule = { ...schedule, limit: ranges.limit[1] };
   return validateSchedule(schedule)
     ? { ...defaults }
     : { ...defaults, ...schedule };
 }
+async function readSchedule() {
+  const { schedule } = await chrome.storage.local.get("schedule");
+  return storedSchedule(schedule);
+}
 
-const destinations = Object.freeze({
-  豆包: "https://www.doubao.com/chat/",
-  DeepSeek: "https://chat.deepseek.com/",
-  腾讯元宝: "https://yuanbao.tencent.com/",
-  Kimi: "https://www.kimi.com/",
+const archiveDestinations = Object.freeze({
+  ...destinations,
   ChatGPT: "https://chatgpt.com/",
-  Perplexity: "https://www.perplexity.ai/",
 });
+function canBatch(platform) {
+  return typeof platform === "string" && Object.hasOwn(destinations, platform);
+}
+function batchPage(platform, url) {
+  if (!canBatch(platform) || !URL.canParse(url)) return false;
+  const { protocol, origin } = new URL(url);
+  return (
+    protocol === "https:" &&
+    (origin === new URL(destinations[platform]).origin ||
+      (platform === "Kimi" && origin === "https://kimi.moonshot.cn") ||
+      (platform === "Perplexity" && origin === "https://perplexity.ai"))
+  );
+}

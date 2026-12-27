@@ -146,3 +146,22 @@
     font-size: 12px;
   }
 }
+.platformModes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  border-top: 1px solid var(--line);
+  margin-top: 9px;
+  padding-top: 9px;
+}
+.platformModes p {
+  margin: 2px 0;
+}
+.platformModes strong {
+  color: var(--ink);
+  display: inline-block;
+  min-width: 6em;
+  font-weight: 550;
+}

@@ -29,7 +29,12 @@ const { chromium } = require("playwright");
     delete manifest.action.default_icon;
     manifest.content_scripts = [
       {
-        matches: ["https://www.doubao.com/*", "https://chat.deepseek.com/*"],
+        matches: [
+          "https://www.doubao.com/*",
+          "https://chat.deepseek.com/*",
+          "https://chatgpt.com/*",
+          "https://gemini.google.com/*",
+        ],
         js: ["fixture.js"],
       },
     ];
@@ -80,7 +85,11 @@ const { chromium } = require("playwright");
     );
     browser = await chromium.launchPersistentContext("", {
       executablePath: chromium.executablePath(),
-      args: ["--disable-extensions-except=" + dir, "--load-extension=" + dir],
+      args: [
+        "--disable-extensions-except=" + dir,
+        "--load-extension=" + dir,
+        "--host-resolver-rules=MAP * ~NOTFOUND",
+      ],
     });
     await browser.route("https://**/*", (route) =>
       route.fulfill({
@@ -161,6 +170,7 @@ const { chromium } = require("playwright");
         },
         {
           kind: "search",
+          text: "已搜索网页",
           queries: ["跨境电商"],
           results: [
             { url: "https://a.example/?token=secret", title: "引用资料" },
@@ -248,6 +258,7 @@ const { chromium } = require("playwright");
     );
     assert.doesNotMatch(JSON.stringify(stored), /secret|hidden-marker/);
     assert.equal((await dispatch("list", { query: "跨境电商" })).total, 1);
+    assert.equal((await dispatch("list", { query: "已搜索网页" })).total, 1);
     assert.equal((await dispatch("list", { query: "a.example" })).total, 1);
     assert.equal((await dispatch("list", { query: "可见过程" })).total, 0);
     assert.equal((await dispatch("list", { to: stored.savedAt })).total, 0);
@@ -774,14 +785,122 @@ const { chromium } = require("playwright");
     assert.equal((await dispatch("list", { site: "doubao" })).total, 2);
     assert.equal((await dispatch("list", { site: "" })).total, 5);
     assert.equal((await dispatch("list", { site: "unknown" })).ok, false);
+
+    // An upgrade with two active sites must leave both new sites disabled.
+    await panel.evaluate(() =>
+      chrome.storage.local.remove([
+        "organic.preferences.chatgpt",
+        "organic.preferences.gemini",
+      ]),
+    );
+    const tabs = { doubao: tabId, deepseek: dsId };
+    for (const [site, origin, blank, path, enabled] of [
+      ["chatgpt", "https://chatgpt.com", "/", "/c/a0b1-2345", on],
+      [
+        "gemini",
+        "https://gemini.google.com",
+        "/app",
+        "/app/a0b12345",
+        onThought,
+      ],
+    ]) {
+      const target = await browser.newPage();
+      await target.goto(origin + blank);
+      const id = await current(target);
+      tabs[site] = id;
+      const control = (type, args) =>
+        dispatch(type, { tabId: id, site, ...args });
+      const render = (type, args) =>
+        fromPage({ type: "organic." + type, ...args }, id);
+      assert.deepEqual((await preferences(id)).preferences, off);
+      assert.deepEqual((await control("status")).preferences, off);
+      assert.equal((await claim(blank, id)).code, "disabled");
+      ok(await control("configure", enabled));
+      await target.waitForFunction(
+        () => document.body.dataset.enabled === "true",
+      );
+      assert.equal(
+        (await render("preferences", { site: "deepseek" })).ok,
+        false,
+      );
+      assert.equal((await claim(dsPath, id)).ok, false);
+      assert.equal((await claim("/share/private", id)).ok, false);
+      assert.equal((await claim(path + "?key=secret", id)).ok, false);
+      const initial = await claim(blank, id);
+      ok(initial);
+      assert.equal(initial.grant.site, site);
+      assert.equal(initial.grant.path, blank);
+      assert.equal(initial.grant.thought, enabled.thought);
+      assert.equal(
+        (await render("write", { seq: 1, messages: [user], site: "doubao" }))
+          .ok,
+        false,
+      );
+      ok(await render("write", { seq: 1, messages: [user] }));
+      await target.evaluate((p) => history.pushState({}, "", p), path);
+      const steps = [
+        ...answer.steps,
+        { kind: "search", provenance: "同源流", queries: ["流内内容"] },
+      ];
+      ok(
+        await render("write", {
+          seq: 2,
+          path,
+          messages: [{ ...answer, steps }],
+        }),
+      );
+      const saved = await get(initial.grant.id);
+      assert.equal(saved.site, site);
+      assert.equal(saved.path, path);
+      assert.equal(JSON.stringify(saved).includes("可见过程"), enabled.thought);
+      assert.doesNotMatch(JSON.stringify(saved), /流内内容|同源流/);
+      const results = await control("list", { query: "跨境电商" });
+      assert.equal(results.total, 1);
+      assert.equal(results.items[0].site, site);
+      ok(await render("sealed"));
+      const resumed = await claim(path, id);
+      ok(resumed);
+      assert.equal(resumed.grant.id, initial.grant.id);
+      assert.equal(resumed.grant.nextIndex, 2);
+    }
+    assert.deepEqual((await preferences(tabs.chatgpt)).preferences, on);
+    assert.deepEqual((await preferences(tabs.gemini)).preferences, onThought);
+    assert.deepEqual((await preferences(dsId)).preferences, onThought);
+    assert.equal((await dispatch("list")).total, 7);
+    // A Gemini account prefix is part of the page identity.
+    const account = await browser.newPage();
+    const accountPath = "/u/2/app/a0b12345";
+    await account.goto("https://gemini.google.com" + accountPath);
+    const accountId = await current(account);
+    const otherAccount = await claim(accountPath, accountId);
+    ok(otherAccount);
+    assert.equal(otherAccount.grant.path, accountPath);
+    assert.equal(
+      (await claim("/u/not-an-account/app/a0b12345", accountId)).ok,
+      false,
+    );
+    assert.equal(
+      (await dispatch("status", { site: "chatgpt", tabId: accountId })).state,
+      null,
+    );
     ok(await dispatch("clear"));
-    for (const tab of [tabId, dsId])
+    for (const tab of [...Object.values(tabs), accountId]) {
       assert.deepEqual((await preferences(tab)).preferences, off);
+      assert.equal(
+        (
+          await fromPage(
+            { type: "organic.write", seq: 1, messages: [user] },
+            tab,
+          )
+        ).ok,
+        false,
+      );
+    }
     assert.equal((await dsWrite(2, [answer])).ok, false);
     assert.equal((await write(3, [answer])).ok, false);
     assert.equal((await dispatch("list")).total, 0);
     console.log(
-      "Passed independent Doubao and DeepSeek permissions, snapshots, origin checks, continuations and legacy sessions.",
+      "Passed four-site permissions, snapshots, origin checks, continuations and legacy sessions.",
     );
   } finally {
     await browser?.close();

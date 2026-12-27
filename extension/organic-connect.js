@@ -1,9 +1,8 @@
 // Repair supported chat documents that were already open when Chrome loaded/updated
 // this extension. No page reload, no editor interactions, no batch injection.
 (() => {
-  const matches = [organicSites.doubao, organicSites.deepseek].map(
-    (s) => s.origin + "/*",
-  );
+  const matches = organicSites.all.map((s) => s.origin + "/*");
+  const supported = organicSites.all.map((s) => s.name).join("、");
   const panel = chrome.runtime.getURL("sidepanel.html");
   const repairs = new Map();
   const loading = new Set();
@@ -12,9 +11,7 @@
     unavailable(
       "access",
       "请在扩展的网站访问权限中允许 " +
-        (site
-          ? new URL(site.origin).hostname
-          : "www.doubao.com 或 chat.deepseek.com") +
+        (site ? new URL(site.origin).hostname : "当前对话网站") +
         "，然后重试连接。",
     );
   async function connect(tabId) {
@@ -23,7 +20,10 @@
     if (!tab.url && !(await chrome.permissions.contains({ origins: matches })))
       return access();
     if (!site)
-      return unavailable("other", "请切换到豆包或 DeepSeek 网页对话。");
+      return unavailable(
+        "other",
+        "请切换到支持随聊的网页对话（" + supported + "）。",
+      );
     const { origin, name } = site;
     if (!(await chrome.permissions.contains({ origins: [origin + "/*"] })))
       return access(site);
@@ -35,8 +35,8 @@
       .sendMessage(tabId, { type: "organic.probe" }, { frameId: 0 })
       .catch(() => null);
     if (alive?.ok) return alive;
-    // Pin both injections to the checked document, even across a rapid
-    // redirect. Do not let a tab switch carry a repair between sites.
+    // Pin every injection to the checked document, even across a rapid
+    // redirect. DOM-only sites never need a script in the main world.
     try {
       const [frame] = await chrome.scripting.executeScript({
         target: { tabId, frameIds: [0] },
@@ -45,11 +45,12 @@
       if (frame?.result !== origin || !frame.documentId)
         return unavailable("other", "标签页已切换，请重新选择对话。");
       const target = { tabId, documentIds: [frame.documentId] };
-      await chrome.scripting.executeScript({
-        target,
-        world: "MAIN",
-        files: ["interceptor.js"],
-      });
+      if (site.stream)
+        await chrome.scripting.executeScript({
+          target,
+          world: "MAIN",
+          files: ["interceptor.js"],
+        });
       await chrome.scripting.executeScript({
         target,
         world: "ISOLATED",
@@ -83,7 +84,7 @@
           .catch(() =>
             unavailable(
               "invalid",
-              "原标签页已关闭或发生变化，请切换到豆包或 DeepSeek 对话。",
+              "原标签页已关闭或发生变化，请切换到支持随聊的对话页。",
             ),
           )
           .finally(() => repairs.delete(tabId)),

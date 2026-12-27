@@ -179,11 +179,14 @@ for (const [platform, url] of Object.entries(destinations)) {
   link.rel = "noopener noreferrer";
   link.title = "打开官网 · " + platform;
   link.setAttribute("aria-label", link.title);
-  $("platformFilter").add(new Option(platform, platform));
+}
+for (const platform of Object.keys(archiveDestinations)) {
+  const label = canBatch(platform) ? platform : platform + "（历史）";
+  $("platformFilter").add(new Option(label, platform));
 }
 const boxes = [...$("platforms").querySelectorAll("input")];
 function selection() {
-  return boxes.filter((b) => b.checked).map((b) => b.value);
+  return boxes.filter((b) => b.checked && canBatch(b.value)).map((b) => b.value);
 }
 function questions() {
   return $("prompts")
@@ -231,9 +234,11 @@ chrome.storage.session
   .get("collectorDraft")
   .then(({ collectorDraft: d }) => {
     if (draftChanged || !d) return;
-    for (const b of boxes) b.checked = d.platforms.includes(b.value);
+    const selected = Array.isArray(d.platforms) ? d.platforms.filter(canBatch) : [];
+    for (const b of boxes) b.checked = selected.includes(b.value);
     $("prompts").value = d.text;
     estimate();
+    if (selected.length !== d.platforms?.length) editDraft();
   })
   .catch(() => notice("暂时无法读取上次草稿"));
 $("all").onclick = () => {
@@ -301,7 +306,7 @@ $("stopProbe").onclick = () => {
   $("probe").textContent = "完成当前检查后停止";
 };
 $("probe").onclick = async () => {
-  const selected = boxes.filter((b) => b.checked);
+  const selected = boxes.filter((b) => b.checked && canBatch(b.value));
   if (!selected.length) {
     notice("请先勾选要检查的平台。");
     return;
@@ -821,7 +826,7 @@ function relatedReplies(record) {
   root.hidden = matches.size < 2;
   if (root.hidden) return;
   add(root, "span", "同题");
-  for (const platform of Object.keys(destinations)) {
+  for (const platform of Object.keys(archiveDestinations)) {
     if (!matches.has(platform)) continue;
     const key = matches.get(platform);
     const btn = add(root, "button", platform);
@@ -876,7 +881,7 @@ function render() {
     origin.href = record.page;
     origin.title = record.page;
     origin.textContent =
-      record.page === destinations[record.platform] ? "官网 ↗" : "原对话 ↗";
+      record.page === archiveDestinations[record.platform] ? "官网 ↗" : "原对话 ↗";
   }
   $("note").textContent = isRunning(record)
     ? "采集中 · 当前快照已固定，后续内容将另存为新快照。"
@@ -1484,8 +1489,7 @@ chrome.storage.local.onChanged.addListener((changes) => {
     indexRecord(key, change.newValue);
   }
   if (changed) displayArchive();
-  if (changes.schedule)
-    displaySchedule({ ...defaults, ...changes.schedule.newValue });
+  if (changes.schedule) displaySchedule(storedSchedule(changes.schedule.newValue));
 });
 readArchive().catch((error) => {
   archiveLoaded = true;
@@ -1671,7 +1675,7 @@ function renderQueue() {
     text = q.historyWarning
       ? q.historyWarning + "。请查看运行记录。"
       : "回答已保存到本地，可在下方按平台查看。";
-  $("statusText").textContent = text;
+  $("statusText").textContent = (q.retired || "") + text;
   $("queue").hidden = !active && !q.events?.length && !total;
   $("lastUpdate").textContent = q.updatedAt
     ? "更新于 " + formatTime(q.updatedAt)

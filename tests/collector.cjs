@@ -4,7 +4,11 @@ const { chromium } = require("playwright");
   const dir = require("path").resolve(__dirname, "../extension");
   const ctx = await chromium.launchPersistentContext("", {
     executablePath: chromium.executablePath(),
-    args: ["--disable-extensions-except=" + dir, "--load-extension=" + dir],
+    args: [
+      "--disable-extensions-except=" + dir,
+      "--load-extension=" + dir,
+      "--host-resolver-rules=MAP * ~NOTFOUND",
+    ],
   });
   try {
     const worker =
@@ -32,8 +36,15 @@ const { chromium } = require("playwright");
           })
         : route.fulfill({ contentType: "text/html", body }),
     );
+    for (const url of ["https://chatgpt.com/", "https://gemini.google.com/app"]) {
+      body = '<textarea id="prompt-textarea"></textarea><button data-testid="send-button">send</button>';
+      await page.goto(url);
+      await page.waitForTimeout(150);
+      const response = await send("start").catch(() => null);
+      assert.ok(!response?.active, url);
+      assert.equal(await page.inputValue("textarea"), "");
+    }
     for (const [host, q, a] of [
-      ["chatgpt.com", "data-turn=user", "data-turn=assistant"],
       [
         "www.doubao.com",
         "data-testid=send_message",
@@ -120,16 +131,16 @@ const { chromium } = require("playwright");
     await page.getByText("已保存", { exact: true }).waitFor();
     assert.equal(await page.inputValue("[name=interval]"), "180");
     body =
-      '<textarea id="prompt-textarea"></textarea><button data-testid="send-button">send</button>';
+      '<textarea id="ask-input"></textarea><button aria-label="Submit">send</button>';
     const chat = await ctx.newPage();
-    await chat.goto("https://chatgpt.com/test");
+    await chat.goto("https://www.perplexity.ai/test");
     await chat.waitForTimeout(200);
     await chat.evaluate(() => {
       document.querySelector("button").onclick = () => {
         const input = document.querySelector("textarea");
         for (const role of ["user", "assistant"]) {
           const div = document.createElement("div");
-          div.dataset.turn = role;
+          div.dataset.testid = role === "user" ? "query" : "answer";
           div.textContent = role === "user" ? input.value : "answer";
           document.body.append(div);
         }
@@ -157,7 +168,7 @@ const { chromium } = require("playwright");
     await chat.waitForTimeout(25500);
     assert.equal((await act("tick")).items.length, 1);
     await act("tick");
-    assert.equal(await chat.locator("[data-turn=user]").count(), 1);
+    assert.equal(await chat.locator("[data-testid=query]").count(), 1);
     await chat.fill("textarea", "my draft");
     await worker.evaluate(async () => {
       const { queue } = await chrome.storage.session.get("queue");
@@ -182,7 +193,7 @@ const { chromium } = require("playwright");
     console.log(
       "Passed queue submission, pause, cooldown and draft protection.",
     );
-    console.log("Passed six collector fixtures, SSE, replay and deletion.");
+    console.log("Passed five collector fixtures, SSE, replay and deletion.");
   } finally {
     await ctx.close();
   }

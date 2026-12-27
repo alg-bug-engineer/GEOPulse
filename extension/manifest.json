@@ -2,9 +2,9 @@
   "minimum_chrome_version": "130",
   "manifest_version": 3,
   "name": "BrandCiteLab · 对话采集",
-  "version": "5.11.1",
-  "version_name": "5.11.1 · 豆包与 DeepSeek 自动记录预览",
-  "description": "多平台批量提问，豆包与 DeepSeek 网页各自开启一次自动记录，保存问答、可见思考、搜索词和引用。本机回放与导出。",
+  "version": "5.12.9",
+  "version_name": "5.12.9 · 四站随聊与五站批量采集",
+  "description": "豆包、DeepSeek 支持批量采集与随聊。ChatGPT、Gemini 仅支持随聊。腾讯元宝、Kimi、Perplexity 支持批量采集。在本机回放和导出。",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -17,7 +17,7 @@
     "alarms",
     "scripting"
   ],
-  "host_permissions": ["https://www.doubao.com/*", "https://chat.deepseek.com/*"],
+  "host_permissions": ["https://www.doubao.com/*", "https://chat.deepseek.com/*", "https://chatgpt.com/*", "https://gemini.google.com/*"],
   "background": {
     "service_worker": "background.js"
   },
@@ -39,7 +39,6 @@
         "https://chat.deepseek.com/*",
         "https://yuanbao.tencent.com/*",
         "https://kimi.moonshot.cn/*",
-        "https://chatgpt.com/*",
         "https://www.perplexity.ai/*",
         "https://perplexity.ai/*",
         "https://www.kimi.com/*"
@@ -57,7 +56,6 @@
         "https://chat.deepseek.com/*",
         "https://yuanbao.tencent.com/*",
         "https://kimi.moonshot.cn/*",
-        "https://chatgpt.com/*",
         "https://www.perplexity.ai/*",
         "https://perplexity.ai/*",
         "https://www.kimi.com/*"
@@ -72,7 +70,7 @@
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://www.doubao.com/*", "https://chat.deepseek.com/*"],
+      "matches": ["https://www.doubao.com/*", "https://chat.deepseek.com/*", "https://chatgpt.com/*", "https://gemini.google.com/*"],
       "js": ["organic-sites.js", "evidence-url.js", "organic-evidence.js", "organic-session.js"],
       "run_at": "document_start"
     },

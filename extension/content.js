@@ -1,4 +1,6 @@
 (() => {
+  // Unsupported documents must not register any patrol or editor handlers.
+  if (typeof adapter === "undefined" || !adapter) return;
   const { platform, user, assistant } = adapter;
   const searchLabel = (s) =>
     /^已搜索\s*\S/.test(s) &&
@@ -1672,6 +1674,10 @@
     window.organicPatrolBusy = () => !!(timer || attempt || job || taskId);
   }
   chrome.runtime.onMessage.addListener((m, s, reply) => {
+    if (m?.op && m.platform != null && m.platform !== platform) {
+      reply(false);
+      return;
+    }
     if (window.organicSession?.isBusy() &&
         (m === "start" || m === "stop" || ["begin", "send", "recover", "check"].includes(m?.op))) {
       reply(false);

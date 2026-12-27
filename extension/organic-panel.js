@@ -15,19 +15,22 @@
   const links = [
     [$("organicOpen"), organicSites.doubao],
     [$("organicOpenDeepSeek"), organicSites.deepseek],
+    [$("organicOpenChatGPT"), organicSites.chatgpt],
+    [$("organicOpenGemini"), organicSites.gemini],
   ];
   for (const [anchor, site] of links) anchor.href = site.home;
   function issue(code) {
-    const name = shownSite?.name || "豆包或 DeepSeek";
+    const name = shownSite?.name || "当前站点";
     const host = shownSite
       ? new URL(shownSite.origin).hostname
-      : "www.doubao.com 或 chat.deepseek.com";
+      : "当前对话站点";
     const messages = {
       other: [
         "未打开对话页",
-        "请打开豆包或 DeepSeek 网页对话。两个站点分别设置，记录都保存在下方随聊库。",
+        "请打开豆包、DeepSeek、ChatGPT 或 Gemini 的普通对话。各站点分别设置，记录保存在下方随聊库。",
       ],
       route: ["非对话页", "请在" + name + "打开普通对话，或新建一个对话。"],
+      private: ["临时聊天", "当前临时聊天不记录。回到普通对话后将自动重连。"],
       login: ["请先登录", "请在" + name + "网页登录，登录后会自动连接。"],
       verify: ["验证中", "请在" + name + "网页完成验证，随后会自动连接。"],
       patrol: [
@@ -99,27 +102,107 @@
       detail + "请重新加载扩展，再打开侧栏。已保存的对话和设置会保留。";
     return true;
   }
+  // An automatic session stays active after the answer has been saved.
+  // Only close a settled segment, via the normal flush protocol. Never
+  // downgrade an interrupted, manual or still-generating session to "idle".
+  let confirmedSegments;
+  async function reloadState() {
+    const state = await chrome.storage.session.get(["queue", "organic.tabs"]);
+    if (state.queue?.running || state.queue?.items?.length)
+      throw Error("批量采集队列尚未清空。请在任务和记录结束后重试。");
+    return Object.values(state["organic.tabs"] || {}).filter(
+      (g) => g.status !== "ended",
+    );
+  }
+  const segmentKey = (grants) =>
+    JSON.stringify(
+      grants.map(({ tabId, id, epoch, seq, savedAt, status }) => [
+        tabId,
+        id,
+        epoch,
+        seq,
+        savedAt,
+        status,
+      ]),
+    );
+  async function settled(g) {
+    if (
+      g.status !== "active" ||
+      !g.automatic ||
+      !g.id ||
+      !g.seq ||
+      !g.savedAt ||
+      g.count < 2 ||
+      Date.now() - g.savedAt < 10000
+    )
+      return false;
+    // Older workers only expose the final message status through the
+    // local replay API. No message content is rendered or sent to the page.
+    const { record } = await call("get", g.tabId, { id: g.id });
+    const last = record?.messages?.at(-1);
+    return (
+      record?.id === g.id &&
+      record.automatic &&
+      record.site === g.site &&
+      record.savedAt === g.savedAt &&
+      record.count === g.count &&
+      last?.role === "assistant" &&
+      ["complete", "stopped"].includes(last.status)
+    );
+  }
   reload.onclick = async () => {
+    if (busy) return;
+    busy = true;
+    ++refreshNo;
     reload.disabled = true;
+    const previous = confirmedSegments;
+    confirmedSegments = undefined;
+    reload.textContent = "重新加载扩展";
     try {
-      const state = await chrome.storage.session.get(["queue", "organic.tabs"]);
-      if (
-        state.queue?.running ||
-        state.queue?.items?.length ||
-        Object.values(state["organic.tabs"] || {}).some(
-          (g) => g.status === "active" || g.status === "paused",
-        )
-      ) {
+      const grants = await reloadState();
+      const key = segmentKey(grants);
+      for (const g of grants) {
+        if (!(await settled(g))) {
+          const reason =
+            g.status === "paused"
+              ? "随聊已暂停。"
+              : g.automatic
+                ? "随聊仍在生成或刚刚写入，请等回答完成并保存 10 秒。"
+                : "手动随聊尚未结束。";
+          throw Error(reason + "请在任务和记录结束后重试。");
+        }
+      }
+      if (grants.length && previous !== key) {
+        confirmedSegments = key;
+        reload.textContent = "结束已保存的随聊并重载";
         feedback(
-          "仍有采集任务或随聊正在进行。请在任务和记录结束后重试。",
-          true,
+          "有 " +
+            grants.length +
+            " 段随聊已保存。重载会结束这些记录，保留各站自动记录开关。",
         );
-        reload.disabled = false;
         return;
       }
+      for (const g of grants) {
+        const current = (await reloadState()).find((c) => c.tabId === g.tabId);
+        if (!current || segmentKey([current]) !== segmentKey([g]))
+          throw Error("随聊状态已变化，请稍后重试。");
+        const { state } = await call("stop", g.tabId, {
+          forReload: true,
+          site: g.site,
+          id: g.id,
+          epoch: g.epoch,
+          seq: g.seq,
+        });
+        if (state?.id !== g.id || state.status !== "ended" || state.reason)
+          throw Error("未确认最后一次保存，已取消重载。请先检查随聊库。");
+      }
+      if ((await reloadState()).length)
+        throw Error("已有新记录开始，本次未重载。请在任务和记录结束后重试。");
       chrome.runtime.reload();
-    } catch {
-      feedback("无法重新加载，请在 Chrome 扩展管理页重新加载对话采集。", true);
+    } catch (error) {
+      feedback(error.message || "未能确认保存状态，请稍后重试。", true);
+    } finally {
+      busy = false;
       reload.disabled = false;
     }
   };
@@ -136,8 +219,7 @@
     (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
   async function target() {
     const tab = await activeTab();
-    if (!tab?.id)
-      throw Error("找不到当前标签页，请切换到豆包或 DeepSeek 网页对话");
+    if (!tab?.id) throw Error("找不到当前标签页，请切换到支持随聊的网页对话");
     return { tabId: tab.id, site: organicSites.fromURL(tab.url) };
   }
   async function verifyTarget() {
@@ -154,13 +236,14 @@
     saved = recovery = null;
     enabled.disabled = thought.disabled = true;
     enabled.checked = thought.checked = false;
-    const name = site?.id === "deepseek" ? "DeepSeek " : site?.name || "";
+    const name = site ? site.name + (site.id === "doubao" ? "" : " ") : "";
     $("organicHeading").textContent = name + "网页随聊";
     $("organicPreferences").hidden = !site;
     $("organicAdvice").textContent = site
-      ? "开启后，所有" +
-        (site.id === "deepseek" ? " DeepSeek " : site.name) +
-        "网页对话都会自动记录，关闭侧栏也生效。只存本机，不记录草稿，不自动补录历史。"
+      ? (canBatch(site.name)
+          ? "本站支持批量采集和随聊。"
+          : "本站仅支持随聊，扩展不会自动发问。") +
+        "开启后自动记录本站新问答，关闭侧栏也生效。只存本机，不记录草稿，不自动补录历史。"
       : "";
     feedback("");
     render(null, { code: "loading" });
@@ -235,11 +318,12 @@
           /失败|不足|异常/.test(state.reason) &&
           state.reason));
     const error =
-      !!failure ||
+      (!!failure && page.failure?.code !== "unconfirmed") ||
       (!ready &&
         ![
           "other",
           "route",
+          "private",
           "login",
           "verify",
           "patrol",
@@ -251,9 +335,13 @@
     label.textContent = !ready
       ? title
       : failure
-        ? "保存异常"
+        ? page.failure?.code === "unconfirmed"
+          ? "未确认发送"
+          : "保存异常"
         : running
-          ? "记录中"
+          ? state.automatic && !state.count
+            ? "确认发送中"
+            : "记录中"
           : enabled.checked
             ? "等待发送"
             : "已连接";
@@ -278,7 +366,11 @@
       : "";
     scope.textContent = running
       ? [
-          state.count ? "已存 " + state.count + " 条消息" : "正在保存新消息",
+          state.count
+            ? "已存 " + state.count + " 条消息"
+            : state.automatic
+              ? "等待网页显示已发送的问题，草稿不会保存。"
+              : "正在保存新消息",
           stamp,
           state.missing &&
             "有 " +
@@ -446,7 +538,11 @@
       const site = organicSites.fromURL(tab.url);
       if (!site?.path(new URL(tab.url).pathname)) return;
       const { preferences } = await call("status", tab.id, { site: site.id });
-      if (!preferences?.enabled || guard.signal.aborted) return;
+      if (
+        (canBatch(site.name) && !preferences?.enabled) ||
+        guard.signal.aborted
+      )
+        return;
       // The worker may still be restoring a paused queue after a restart.
       await restoredQueue;
       const current = await activeTab();
@@ -469,6 +565,7 @@
     }
   }
   $("goOrganic").onclick = () => show();
+  $("openOrganic").onclick = () => show();
   chrome.tabs.onActivated.addListener(() => refresh());
   chrome.tabs.onUpdated.addListener((id, change) => {
     if (id === recovery?.tabId && change.status === "loading") recovery = null;

@@ -4,6 +4,8 @@
   const site = organicSites.fromURL(location.href);
   if (!site || window.organicSession) return;
   const deepseek = site.id === "deepseek";
+  const chatgpt = site.id === "chatgpt";
+  const gemini = site.id === "gemini";
   const evidence = window.organicEvidence;
   const rowSelector = evidence.rowSelector;
   const uuid = () => crypto.randomUUID();
@@ -23,8 +25,13 @@
     [...document.querySelectorAll(selector)].some(visible);
   function blocked() {
     if (
+      chatgpt &&
+      new URLSearchParams(location.search).get("temporary-chat") === "true"
+    )
+      return problem("private", "临时聊天不记录，请切换到普通对话。");
+    if (
       showing(
-        "input[autocomplete=one-time-code],#challenge-stage,[data-testid=captcha]",
+        "input[autocomplete=one-time-code],#challenge-stage,[data-testid=captcha],#challenge-running",
       )
     )
       return problem(
@@ -43,18 +50,18 @@
       );
     if (
       !path() ||
-      (!deepseek &&
+      (site.id === "doubao" &&
         location.pathname === "/" &&
         !document.querySelector(composer))
     )
       return problem("route", "请打开" + site.name + "普通对话或新建对话。");
     if (
-      deepseek &&
+      site.id !== "doubao" &&
       !active &&
       !document.querySelector(composer) &&
       !document.querySelector(rowSelector)
     )
-      return problem("loading", "正在等待 DeepSeek 对话加载。");
+      return problem("loading", "正在等待 " + site.name + " 对话加载。");
     if (window.organicPatrolBusy?.())
       return problem(
         "patrol",
@@ -97,9 +104,16 @@
         setTimeout(() => boot(retries - 1), 600);
     });
   }
-  const composer = deepseek
-    ? '#chat-input,textarea[name="search"][placeholder*="DeepSeek" i],textarea[placeholder*="DeepSeek" i],[data-testid=chat-input]'
-    : "[data-testid=chat_input_input],.tiptap.ProseMirror[contenteditable=true],.guidance-input-content .ProseMirror[contenteditable=true],[data-testid=chat_input] textarea,[data-testid=chat_input_container] textarea";
+  const composer = {
+    deepseek:
+      '#chat-input,textarea[placeholder*="DeepSeek" i],[data-testid=chat-input]',
+    doubao:
+      "[data-testid=chat_input_input],.tiptap.ProseMirror[contenteditable=true],.guidance-input-content .ProseMirror[contenteditable=true],[data-testid=chat_input] textarea,[data-testid=chat_input_container] textarea",
+    chatgpt:
+      "#prompt-textarea,main form .ProseMirror[contenteditable=true][role=textbox],[data-type=unified-composer] .ProseMirror[contenteditable=true]",
+    gemini:
+      "rich-textarea .ql-editor[contenteditable=true],rich-textarea [role=textbox][contenteditable=true]",
+  }[site.id];
   const sendButton =
     "[data-testid=chat_input_send_button],#flow-end-msg-send[data-chat-action=send],[data-testid=message_edit_confirm],button[type=submit][data-action=send],[data-testid=suggest_message_item]";
   // DeepSeek's chat editor is actually named "search". Its file button
@@ -167,27 +181,59 @@
         ))
     );
   }
+  // The two DOM-only sites have no batch adapter or request observer. Match
+  // an actual composer and a trusted gesture, never a draft or page-wide Enter.
+  function webSend(event, el) {
+    const outside =
+      "nav,aside,[role=search],[role=dialog],dialog,pre,code,[disabled],[aria-disabled=true],user-query,model-response,[data-turn],[data-talvt-turn-state]";
+    if (el.closest(outside)) return false;
+    if (event.type === "keydown") {
+      const editor = el.closest(composer);
+      return !!editor && visible(editor);
+    }
+    const button = el.closest("button,[role=button]");
+    if (!button || !visible(button)) return false;
+    const label = (
+      button.getAttribute("aria-label") ||
+      button.title ||
+      ""
+    ).trim();
+    const sends =
+      /^(发送(?:消息|提示|提示词)?|提交(?:提示|提示词)?|send(?: message| prompt)?|submit(?: prompt)?)$/i.test(
+        label,
+      );
+    if (
+      !sends &&
+      !button.matches(
+        chatgpt
+          ? "[data-testid=send-button],#composer-submit-button:not([data-testid=stop-button])"
+          : ".send-button:not(.stop),[data-test-id=send-button]",
+      )
+    )
+      return false;
+    if (label && !sends && /停止|取消|stop|cancel/i.test(label)) return false;
+    const editors = [...document.querySelectorAll(composer)].filter((e) => {
+      if (!visible(e) || e.closest(outside)) return false;
+      const region = e.closest(
+        "form,input-area-v2,input-area,[data-type=unified-composer]",
+      );
+      return region ? region.contains(button) : !button.closest("form");
+    });
+    return editors.length === 1;
+  }
   function isSend(event) {
     const el = event.target;
-    if (deepseek) {
-      if (
-        event.type === "keydown" &&
-        (event.key !== "Enter" ||
-          event.shiftKey ||
-          event.isComposing ||
-          event.keyCode === 229)
-      )
-        return false;
-      return dsSend(event, el);
-    }
-    if (event.type === "keydown")
-      return (
-        event.key === "Enter" &&
-        !event.shiftKey &&
-        !event.isComposing &&
-        event.keyCode !== 229 &&
-        !!el.closest(composer)
-      );
+    if (
+      event.type === "keydown" &&
+      (event.key !== "Enter" ||
+        event.shiftKey ||
+        event.isComposing ||
+        event.keyCode === 229)
+    )
+      return false;
+    if (!site.stream) return webSend(event, el);
+    if (deepseek) return dsSend(event, el);
+    if (event.type === "keydown") return !!el.closest(composer);
     if (el.closest("[disabled],[aria-disabled=true]")) return false;
     if (el.closest(sendButton)) return true;
     const button = el.closest("button,[role=button]");
@@ -215,7 +261,8 @@
       (event.type === "keydown" && event.key !== "Enter")
     )
       return;
-    if (deepseek && event.type === "click") evidence.onAction(event);
+    if ((deepseek || !site.stream) && event.type === "click")
+      evidence.onAction(event);
     if (!active && !preferences.enabled) return;
     const send = isSend(event);
     if (active) active.onAction(event, send);
@@ -271,6 +318,7 @@
       pending = Promise.resolve();
     let scanTimer,
       saveTimer,
+      cardTimer,
       watchdog,
       ticket,
       lastTurn,
@@ -293,6 +341,7 @@
       discard,
       onAction,
       end,
+      creatingChat,
     };
     // Buffer the DOM and stream immediately. Serialize claims after the prior
     // conversation's final write, without delaying capture of this first turn.
@@ -365,6 +414,10 @@
       )
         return false;
       if (data.text.startsWith(old.text)) return true;
+      // ChatGPT can paint a provisional message, then replace it with
+      // animated words after the turn wrapper already says "complete".
+      // This is still the same bound reply to the same send.
+      if (chatgpt && entry.key && data.status === "complete") return true;
       if (!old.text.trimStart().startsWith("|")) return false;
       const hasTable = (n) => n.tag === "table" || n.children?.some(hasTable);
       if (!hasTable(data.tree)) return false;
@@ -422,8 +475,9 @@
       clearTimeout(scanTimer);
       clearTimeout(saveTimer);
       clearInterval(watchdog);
+      clearTimeout(cardTimer);
       for (const timer of stableTimers) clearTimeout(timer);
-      if (live && chrome.runtime?.id)
+      if (live && site.stream && chrome.runtime?.id)
         window.dispatchEvent(new Event("bcl-organic-stream-end"));
       streams.clear();
       changed.clear();
@@ -442,6 +496,17 @@
     }
     function end(reason) {
       if (stopping) return;
+      if (
+        !site.stream &&
+        automatic &&
+        !lastTurn &&
+        !failure &&
+        reason &&
+        !ticket?.left &&
+        reason !== "已切换会话" &&
+        reason !== "原页已离开，请核对最后保存时间"
+      )
+        reportFailure("unconfirmed", reason + "，本轮未保存。请核对原页。");
       if (active === api) active = null;
       sealing = freeze()
         .catch(() => {
@@ -460,9 +525,27 @@
     // on different frames. Reuse the pending turn, including its stream.
     function reattach(row, entry) {
       known.set(row.el, entry);
+      if (entry.key && entry.key !== row.key)
+        keys.delete(row.role + ":" + entry.key);
       entry.key = row.key;
       if (row.key) keys.set(row.role + ":" + row.key, entry);
       changed.add(row.el);
+    }
+    // Gemini may spend over a minute on /app before it gives the first
+    // answer a URL and replaces both elements. Only extend the lifetime of
+    // an already confirmed send, never a draft or a click into history.
+    function waitingForGemini() {
+      return (
+        gemini &&
+        !permanent.test(grant.path) &&
+        (path() === grant.path || path().startsWith(grant.path + "/")) &&
+        lastTurn?.user?.message.index === 0 &&
+        ticket?.turn === lastTurn &&
+        !ticket.left &&
+        !ticket.regenerate &&
+        (!lastTurn.answer || lastTurn.answer.message.status === "generating") &&
+        Date.now() - ticket.at < 600000
+      );
     }
     function restoreEcho(rows) {
       const first = lastTurn?.user,
@@ -470,13 +553,13 @@
       if (
         !first ||
         first.message.index !== 0 ||
-        first.key ||
+        (first.key && !waitingForGemini()) ||
         permanent.test(grant.path) ||
         (lastTurn.answer && lastTurn.answer.message.status !== "generating") ||
         ticket?.turn !== lastTurn ||
         ticket.left ||
         ticket.regenerate ||
-        Date.now() - ticket.at > 15000 ||
+        (Date.now() - ticket.at > 15000 && !waitingForGemini()) ||
         rows.length > 2 ||
         row?.role !== "user" ||
         rows[1]?.role === "user" ||
@@ -489,13 +572,24 @@
       return true;
     }
 
+    // ChatGPT can put a provisional address in history while creating a
+    // conversation. Keep the send pending, without reading that destination.
+    function creatingChat() {
+      return (
+        chatgpt &&
+        currentPath === site.blank &&
+        !path() &&
+        /^\/c\/local-chatgpt(?:%3a|:)[\w-]{1,128}\/?$/i.test(
+          location.pathname,
+        ) &&
+        ticket &&
+        !ticket.left &&
+        !ticket.regenerate &&
+        Date.now() - ticket.at < 15000
+      );
+    }
     // A temporary address is promoted only while the same new turn is present.
     function checkScope(rows) {
-      if (stopping) return false;
-      if (blocked()) {
-        end("已离开对话或需要登录验证");
-        return false;
-      }
       const next = path();
       if (next === currentPath) {
         restoreEcho(rows);
@@ -512,8 +606,11 @@
       const incoming =
         justSent &&
         !ticket.turn &&
+        !ticket.left &&
+        (site.stream || rows.length <= 2) &&
         rows.some((r) => r.role === "user" && !get(r) && !wasThere(r));
-      if (promotion && (echo || incoming || (justSent && restoreEcho(rows)))) {
+      const pending = justSent || waitingForGemini();
+      if (promotion && (echo || incoming || (pending && restoreEcho(rows)))) {
         currentPath = next;
         if (lastTurn?.user)
           dirty.set(lastTurn.user.message.id, lastTurn.user.message);
@@ -523,7 +620,7 @@
       // Wait without accepting any content from the unconfirmed destination.
       if (
         promotion &&
-        justSent &&
+        pending &&
         !ticket.left &&
         (!lastTurn ||
           !rows.length ||
@@ -534,6 +631,11 @@
             )))
       )
         return false;
+      if (automatic && !site.stream && !lastTurn && ticket && !ticket.left)
+        reportFailure(
+          "unconfirmed",
+          "已切换对话，未能关联首问。请核对当前会话，必要时可保存已加载对话。",
+        );
       end("已切换会话");
       return false;
     }
@@ -579,7 +681,9 @@
             "[data-testid=chat_input_local_break_button],[data-testid=stop_generate_button]" +
               (deepseek
                 ? ',[aria-label="停止生成"],[aria-label="Stop generating" i]'
-                : ""),
+                : !site.stream
+                  ? ',button[data-testid=stop-button],button[aria-label="Stop response" i],button[aria-label="Stop generating" i],button[aria-label="停止生成"],button[aria-label="停止回答"]'
+                  : ""),
           )
         ) {
           if (lastTurn?.answer?.message.status === "generating") {
@@ -609,11 +713,14 @@
       if (!send) return;
       ticket = { at: Date.now(), editing, packets: [] };
       editing = null;
+      // A wrapper can finish a CSS transition without another mutation
+      // inside the message. Recheck this send, never an idle conversation.
+      if (!site.stream) queueScan();
     }
     function onChanges(changes) {
       let urgent = false,
         relevant = false;
-      const portal = deepseek && evidence.portalRow();
+      const portal = (deepseek || !site.stream) && evidence.portalRow();
       for (const mutation of changes) {
         const el =
           mutation.target.nodeType === 1
@@ -621,6 +728,21 @@
             : mutation.target.parentElement;
         if (!el) continue;
         const owner = el.closest(rowSelector);
+        // In ChatGPT's transcript UI the disclosure and response are
+        // siblings. Attribute late activity only to its own visible reply.
+        if (chatgpt && !owner) {
+          const turn = el.closest("[data-talvt-turn-state]");
+          if (turn) {
+            for (const response of turn.querySelectorAll(
+              "[data-turn-response]",
+            )) {
+              if (known.has(response)) {
+                changed.add(response);
+                relevant = true;
+              }
+            }
+          }
+        }
         // DeepSeek mounts the finished reply's toolbar beside the message,
         // sometimes a few frames after the last token. It can also populate
         // an existing toolbar instead of inserting the entire group.
@@ -639,9 +761,10 @@
         if (
           !owner &&
           portal &&
-          (el.closest(
-            ".search-view-card__title,.search-view-card__snippet,.ds-search-result,a[href]",
-          ) ||
+          (!site.stream ||
+            el.closest(
+              ".search-view-card__title,.search-view-card__snippet,.ds-search-result,a[href]",
+            ) ||
             [...mutation.addedNodes].some(
               (n) =>
                 n.nodeType === 1 &&
@@ -657,6 +780,17 @@
         if (owner) {
           changed.add(owner);
           relevant = true;
+          // A Gemini source popover can finish fading in without another
+          // DOM edit. Check once after the transition, while still attached
+          // to this recorded answer. Never open or follow the link.
+          if (gemini && known.has(owner) && el.closest("source-inline-chip")) {
+            clearTimeout(cardTimer);
+            cardTimer = setTimeout(() => {
+              if (stopping || !owner.isConnected) return;
+              changed.add(owner);
+              scan();
+            }, 500);
+          }
           if (
             el.closest(
               '[data-thinking-box],[class*="thinking-box-root"],[data-testid*=think],[data-testid*=search_]',
@@ -716,6 +850,12 @@
       scanTimer = null;
       if (stopping) return;
       try {
+        const issue = blocked();
+        if (issue) {
+          if (issue.code === "route" && creatingChat()) return;
+          end(issue.error.replace(/[。，]$/, ""));
+          return;
+        }
         const rows = evidence.rows();
         if (!checkScope(rows)) return;
         if (expired()) return;
@@ -762,9 +902,10 @@
             turn === ticket?.turn &&
             !ticket.left &&
             turn.answer?.message.status === "generating" &&
-            !turn.answer.key &&
+            (!turn.answer.key ||
+              (waitingForGemini() && !turn.answer.message.text)) &&
             !wasThere(row) &&
-            changed.has(row.el) &&
+            (changed.has(row.el) || waitingForGemini()) &&
             row === rows.at(-1) &&
             get(rows.at(-2)) === turn.user
           ) {
@@ -843,7 +984,9 @@
                 });
                 if (entry.turn.answer === entry) {
                   data.gaps.push("版本关系待确认");
+                  const previousAnswer = entry;
                   entry = add(row, entry.turn, data);
+                  if (ticket?.answer === previousAnswer) ticket.answer = entry;
                 }
               }
             } else if (update(entry, evidence.merge(old, data))) {
@@ -1054,8 +1197,8 @@
       ticket = null;
       if (!automatic || lastTurn) return false;
       reportFailure(
-        "invalid",
-        "未识别到已发送的问题。请确认消息已发出，下次发送会自动重试。",
+        "unconfirmed",
+        "网页还未显示已发送的问题，未保存草稿。自动记录仍开启，下次发送时会重试。",
       );
       end("未识别到已发送的问题");
       return true;
@@ -1104,26 +1247,75 @@
           "data-thinking-box",
           "aria-describedby",
           ...(deepseek ? ["aria-label"] : []),
+          ...(!site.stream
+            ? [
+                "data-talvt-turn-state",
+                "data-final-response",
+                "data-open",
+                "data-is-streaming",
+                "aria-busy",
+                "inert",
+                "aria-controls",
+                "data-state",
+                "class",
+              ]
+            : []),
         ],
       });
-      window.addEventListener("message", stream, { signal });
+      if (site.stream) window.addEventListener("message", stream, { signal });
       window.addEventListener(
         "pagehide",
         () => end("原页已离开，请核对最后保存时间"),
         { signal },
       );
+      let initialRoute;
       window.addEventListener(
         "popstate",
-        () => {
+        (event) => {
+          // Some SPA routers notify popstate on their own initial push.
+          // Never carry a send through a browser history traversal.
+          if (
+            !site.stream &&
+            (!event.isTrusted ||
+              (initialRoute && initialRoute === location.pathname)) &&
+            ticket &&
+            !ticket.left &&
+            (Date.now() - ticket.at < 15000 || waitingForGemini()) &&
+            !permanent.test(grant.path) &&
+            (creatingChat() ||
+              path() === currentPath ||
+              (!permanent.test(currentPath) && permanent.test(path())))
+          ) {
+            initialRoute = null;
+            queueScan();
+            return;
+          }
+          if (!site.stream && !lastTurn && ticket && !ticket.turn) {
+            end("已切换会话");
+            return;
+          }
           if (ticket) ticket.left = true;
           if (ticket && !ticket.turn) ticket = null;
           scan();
         },
         { signal },
       );
-      window.navigation?.addEventListener("currententrychange", queueScan, {
-        signal,
-      });
+      window.navigation?.addEventListener(
+        "currententrychange",
+        (event) => {
+          initialRoute =
+            (event.navigationType === "push" ||
+              event.navigationType === "replace") &&
+            !permanent.test(currentPath) &&
+            (permanent.test(path()) || creatingChat()) &&
+            ticket &&
+            !ticket.left
+              ? location.pathname
+              : null;
+          queueScan();
+        },
+        { signal },
+      );
       document.addEventListener(
         "visibilitychange",
         () => {
@@ -1133,11 +1325,22 @@
       );
       watchdog = setInterval(() => {
         if (!chrome.runtime?.id) return discard();
-        if (!expired() && (path() !== currentPath || blocked())) scan();
+        if (expired()) return;
+        if (
+          !site.stream &&
+          ticket &&
+          !ticket.left &&
+          (!ticket.answer?.message.text ||
+            (chatgpt && Date.now() - ticket.answer.textAt < 5000)) &&
+          (Date.now() - ticket.at < 15000 || waitingForGemini())
+        ) {
+          scan(!!ticket.answer);
+        } else if (path() !== currentPath || blocked()) scan();
       }, 1500);
-      window.dispatchEvent(
-        new CustomEvent("bcl-organic-stream-begin", { detail: marker }),
-      );
+      if (site.stream)
+        window.dispatchEvent(
+          new CustomEvent("bcl-organic-stream-begin", { detail: marker }),
+        );
     }
     return api;
   }
@@ -1170,13 +1373,19 @@
             "正在加载" + site.name + "页面，完成后会自动连接。",
           );
         const issue = blocked();
-        if (issue) return issue;
+        // The worker rechecks the document on tabs.onUpdated, including
+        // the intermediate /c/...%3A... URL. A failed handshake would
+        // discard a valid first send before the real URL was assigned.
+        const pending = issue?.code === "route" && active?.creatingChat();
+        if (issue && !pending) return issue;
         const before = revision;
         const result = await runtime("hello", {});
         if (!result?.ok)
           return problem("invalid", "扩展连接已断开，请重试连接。");
         // Reconcile a missed preference broadcast on a restored/frozen tab.
         if (before === revision) configure(result.preferences);
+        if (pending)
+          return { ...result, path: site.blank, rows: 0, pending: true };
         return {
           ...result,
           path: path(),

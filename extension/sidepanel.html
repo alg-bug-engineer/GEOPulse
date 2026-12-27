@@ -104,6 +104,8 @@
             <button id="organicReload" hidden>重新加载扩展</button>
             <a id="organicOpen" class="quiet" href="https://www.doubao.com/chat/" target="_blank" rel="noopener noreferrer" hidden>打开豆包 ↗</a>
             <a id="organicOpenDeepSeek" class="quiet" href="https://chat.deepseek.com/" target="_blank" rel="noopener noreferrer" hidden>打开 DeepSeek ↗</a>
+            <a id="organicOpenChatGPT" class="quiet" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" hidden>打开 ChatGPT ↗</a>
+            <a id="organicOpenGemini" class="quiet" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer" hidden>打开 Gemini ↗</a>
             <button id="organicSave" hidden disabled>保存已加载对话</button>
             <button id="organicCheck" hidden>重新核对此轮</button>
           </div>
@@ -146,7 +148,7 @@
         </div>
         <div class="block platformBlock">
           <div class="row">
-            <h2>采集平台 <span id="selectionCount"></span></h2>
+            <h2>批量采集平台 <span id="selectionCount"></span></h2>
             <div class="controls">
               <button id="domestic" class="quiet">国内四站</button
               ><button id="all" class="quiet">全选</button>
@@ -159,6 +161,13 @@
               <button id="probe">检查所选平台</button
               ><button id="stopProbe" hidden>停止检查</button>
             </div>
+          </div>
+          <div class="platformModes">
+            <div>
+              <p><strong>批量与随聊</strong>豆包、DeepSeek</p>
+              <p><strong>仅随聊</strong>ChatGPT、Gemini</p>
+            </div>
+            <button type="button" class="quiet" id="openOrganic">去随聊 →</button>
           </div>
         </div>
         <div class="block">

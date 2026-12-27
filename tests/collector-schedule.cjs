@@ -8,7 +8,7 @@ let now = 100000000,
 const sent = [];
 const state = {
   queue: {
-    items: ["A", "A", "B", "C"].map((platform, id) => ({
+    items: ["豆包", "豆包", "Kimi", "Perplexity"].map((platform, id) => ({
       platform,
       id,
       tab: id,
@@ -50,6 +50,7 @@ const chrome = {
   },
   tabs: {
     query: async () => [],
+    get: async (id) => ({ id }),
     async sendMessage(tab, m) {
       if (m.op === "send") {
         sent.push(tab);
@@ -94,8 +95,8 @@ const run = vm.runInNewContext(
   assert.match(state.queue.error, /超时/);
   state.queue = {
     items: [
-      { platform: "A", tab: 7, phase: "sending" },
-      { platform: "B", tab: 8 },
+      { platform: "豆包", tab: 7, phase: "sending" },
+      { platform: "Kimi", tab: 8 },
     ],
     running: true,
     next: 0,
