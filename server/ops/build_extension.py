@@ -10,7 +10,8 @@ TARGET = SERVER / "downloads" / "brandcitelab-chrome.zip"
 
 def build():
     files = sorted([EXTENSION / "manifest.json", EXTENSION / "sidepanel.html",
-                    *EXTENSION.glob("*.js"), *EXTENSION.glob("icons/*.png")])
+                    *EXTENSION.glob("*.js"), *EXTENSION.glob("*.css"),
+                    *EXTENSION.glob("icons/*.png")])
     with NamedTemporaryFile(dir=TARGET.parent, suffix=".zip", delete=False) as temp:
         with ZipFile(temp, "w", ZIP_DEFLATED) as archive:
             for path in files:

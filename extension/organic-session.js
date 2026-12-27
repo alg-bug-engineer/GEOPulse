@@ -1,0 +1,1060 @@
+// Isolated world, Doubao only. No editor reads, navigation, clicks or requests.
+// A visible user echo AND a user-initiated send are required for a live turn.
+(() => {
+  if (location.origin !== "https://www.doubao.com" || window.organicSession)
+    return;
+  const evidence = window.organicEvidence;
+  const rowSelector =
+    '[data-testid="send_message"],[data-testid="receive_message"]';
+  const uuid = () => crypto.randomUUID();
+  const path = () =>
+    location.pathname === "/" && document.querySelector(composer)
+      ? "/chat"
+      : location.pathname.replace(/\/$/, "");
+  const allowedPath = /^\/chat(?:\/(?:local_[\w-]{1,160}|\d{1,100}))?$/;
+  const permanent = /^\/chat\/\d+$/;
+  const runtime = (type, data) =>
+    chrome.runtime.sendMessage({ type: "organic." + type, ...data });
+  const visible = (el) =>
+    el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+    el.getClientRects().length;
+  const problem = (code, error) => ({ ok: false, code, error });
+  const showing = (selector) =>
+    [...document.querySelectorAll(selector)].some(visible);
+  function blocked() {
+    if (
+      showing(
+        "input[autocomplete=one-time-code],#challenge-stage,[data-testid=captcha]",
+      )
+    )
+      return problem("verify", "请先在豆包网页完成验证，完成后会自动重连。");
+    if (showing("[data-testid=to_login_button],input[type=password]"))
+      return problem("login", "请在豆包网页登录，登录后会自动连接。");
+    if (!allowedPath.test(path()))
+      return problem("route", "已连接豆包，请打开普通对话或新建对话。");
+    if (window.organicPatrolBusy?.())
+      return problem(
+        "patrol",
+        "此标签页正在执行采集任务，随聊不会记录任务内容。",
+      );
+    return null;
+  }
+  let active,
+    failure,
+    sealing = Promise.resolve(),
+    revision = 0;
+  let preferences = { enabled: false, thought: false };
+  window.organicSession = Object.freeze({ isBusy: () => !!active });
+  function reportFailure(code, error) {
+    failure = problem(code, error);
+    if (chrome.runtime?.id) runtime("changed").catch(() => {});
+  }
+  function configure(next) {
+    if (!next) return;
+    revision++;
+    if (
+      preferences.enabled !== next.enabled ||
+      preferences.thought !== next.thought
+    ) {
+      if (active?.automatic) active.discard();
+      failure = null;
+    }
+    preferences = next;
+  }
+  async function readPreferences() {
+    const before = revision;
+    const result = await runtime("preferences");
+    if (!result?.ok) throw Error("无法读取自动记录设置");
+    if (before === revision) configure(result.preferences);
+    return result;
+  }
+  function boot(retries = 2) {
+    readPreferences().catch(() => {
+      if (chrome.runtime?.id && retries)
+        setTimeout(() => boot(retries - 1), 600);
+    });
+  }
+  const composer =
+    "[data-testid=chat_input_input],.tiptap.ProseMirror[contenteditable=true],.guidance-input-content .ProseMirror[contenteditable=true],[data-testid=chat_input] textarea,[data-testid=chat_input_container] textarea";
+  const sendButton =
+    "[data-testid=chat_input_send_button],#flow-end-msg-send[data-chat-action=send],[data-testid=message_edit_confirm],button[type=submit][data-action=send],[data-testid=suggest_message_item]";
+  function isSend(event) {
+    const el = event.target;
+    if (event.type === "keydown")
+      return (
+        event.key === "Enter" &&
+        !event.shiftKey &&
+        !event.isComposing &&
+        event.keyCode !== 229 &&
+        !!el.closest(composer)
+      );
+    if (el.closest("[disabled],[aria-disabled=true]")) return false;
+    if (el.closest(sendButton)) return true;
+    const button = el.closest("button,[role=button]");
+    return (
+      !!button &&
+      !!button.closest(
+        "[data-testid=chat_input_container],.guidance-input-content,.chat-input,.chat-input-area,.chat-input-container,form:has([data-testid=chat_input_input])",
+      ) &&
+      /^(?:发送(?:消息)?|send(?: message)?)$/i.test(
+        (
+          button.getAttribute("aria-label") ||
+          button.title ||
+          button.textContent
+        ).trim(),
+      )
+    );
+  }
+  // Capture the gesture before the page can echo the question or navigate.
+  // Merely opening/scrolling a chat allocates neither an observer nor a record.
+  function gesture(event) {
+    if (
+      !event.isTrusted ||
+      !(event.target instanceof Element) ||
+      !chrome.runtime?.id ||
+      (event.type === "keydown" && event.key !== "Enter")
+    )
+      return;
+    if (!active && !preferences.enabled) return;
+    const send = isSend(event);
+    if (active) active.onAction(event, send);
+    if (active || !send || !preferences.enabled || blocked()) return;
+    const session = (active = create({
+      path: path(),
+      mode: "live",
+      automatic: true,
+      thought: preferences.thought,
+    }));
+    failure = null;
+    session.start().catch(() => session.end("页面结构变化，请核对最后一轮"));
+    session.onAction(event, true);
+  }
+
+  function create(grant) {
+    const { thought, mode, automatic = false } = grant;
+    let { id, epoch } = grant;
+    let offset = 0;
+    const live = mode === "live",
+      marker = uuid(),
+      abort = new AbortController();
+    const { signal } = abort;
+    const known = new WeakMap(),
+      keys = new Map(),
+      baseline = new WeakSet(),
+      baselineKeys = new Set();
+    const dirty = new Map(),
+      streams = new Map(),
+      gaps = new Set(),
+      changed = new Set();
+    const stableTimers = new Set();
+    const get = (r) => {
+      const prior = known.get(r.el);
+      // Virtualized lists may assign an old element to an unrelated message.
+      if (
+        prior &&
+        (!r.key || !prior.key || prior.key === r.key) &&
+        prior.message.role === r.role
+      )
+        return prior;
+      return r.key && keys.get(r.role + ":" + r.key);
+    };
+    const wasThere = (r) =>
+      baseline.has(r.el) || (r.key && baselineKeys.has(r.role + ":" + r.key));
+    const ignore = (r) => {
+      baseline.add(r.el);
+      if (r.key) baselineKeys.add(r.role + ":" + r.key);
+    };
+    let index = grant.nextIndex || 0,
+      seq = 0,
+      currentPath = grant.path,
+      pending = Promise.resolve();
+    let scanTimer,
+      saveTimer,
+      watchdog,
+      ticket,
+      lastTurn,
+      editing,
+      stopping = false,
+      discarded = false,
+      failed;
+    const observer = new MutationObserver(onChanges);
+    const api = {
+      get id() {
+        return id;
+      },
+      get epoch() {
+        return epoch;
+      },
+      automatic,
+      start,
+      freeze,
+      check,
+      discard,
+      onAction,
+      end,
+    };
+    // Buffer the DOM and stream immediately. Serialize claims after the prior
+    // conversation's final write, without delaying capture of this first turn.
+    if (automatic)
+      pending = sealing
+        .then(async () => {
+          if (discarded) return;
+          const res = await runtime("claim", { path: grant.path });
+          if (!res?.ok)
+            throw Object.assign(Error(res?.error || "未能开始自动记录"), {
+              code: res?.code,
+            });
+          ({ id, epoch } = res.grant);
+          offset = res.grant.nextIndex || 0;
+          if (discarded || res.grant.thought !== thought) {
+            discard();
+            await runtime("sealed", { id, epoch, reason: "记录设置已更改" });
+          }
+        })
+        .catch((error) => {
+          if (!discarded && error.code !== "disabled")
+            reportFailure(error.code || "invalid", error.message);
+          discard();
+        });
+    function bind(row, message, turn) {
+      const entry = { message, turn, key: row.key, textAt: message.at };
+      known.set(row.el, entry);
+      if (row.key) keys.set(row.role + ":" + row.key, entry);
+      dirty.set(message.id, message);
+      return entry;
+    }
+    function add(row, turn, data) {
+      const user = row.role === "user";
+      const message = {
+        ...data,
+        id: uuid(),
+        at: Date.now(),
+        index: index++,
+        turnId: turn.id,
+        version: user ? 1 : ++turn.version,
+        parentId: user ? turn.parentId : turn.user?.message.id || null,
+      };
+      const entry = bind(row, message, turn);
+      if (user) turn.user = entry;
+      else turn.answer = entry;
+      return entry;
+    }
+    function newTurn(parentId) {
+      return { id: uuid(), parentId: parentId || null, version: 0 };
+    }
+    function update(entry, next) {
+      if (JSON.stringify(entry.message) === JSON.stringify(next)) return false;
+      if (entry.message.text !== next.text) entry.textAt = Date.now();
+      entry.message = next;
+      dirty.set(next.id, next);
+      return true;
+    }
+    // Doubao can expose completion controls while it is still rendering the
+    // last answer. A Markdown "|" may become a table several frames later.
+    // Only accept growth on this send's own answer, never a different reply.
+    function stillRendering(entry, turn, data) {
+      const old = entry.message;
+      if (
+        old.status !== "complete" ||
+        ticket?.answer !== entry ||
+        ticket.left ||
+        ticket.turn !== turn ||
+        turn?.answer !== entry ||
+        Date.now() - entry.textAt > 8000
+      )
+        return false;
+      if (data.text.startsWith(old.text)) return true;
+      if (!old.text.trimStart().startsWith("|")) return false;
+      const hasTable = (n) => n.tag === "table" || n.children?.some(hasTable);
+      if (!hasTable(data.tree)) return false;
+      // Compare visible cells, ignoring Markdown column dividers/alignment.
+      const prefix = old.text
+        .split("\n")
+        .filter((line) => !/^[\s|:-]+$/.test(line))
+        .join("")
+        .replace(/[|\s]/g, "");
+      return data.text.replace(/\s/g, "").startsWith(prefix);
+    }
+    function commit() {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      if (discarded || !dirty.size) return pending;
+      const packet = {
+        path: currentPath,
+        seq: ++seq,
+        messages: [...dirty.values()],
+        gaps: [...gaps],
+      };
+      dirty.clear();
+      pending = pending
+        .then(async () => {
+          if (discarded || failed) return;
+          Object.assign(packet, { id, epoch });
+          if (offset)
+            packet.messages = packet.messages.map((m) => ({
+              ...m,
+              index: m.index + offset,
+            }));
+          // Retry only transport failures, never a rejection by the worker.
+          const res = await runtime("write", packet).catch(() =>
+            runtime("write", packet),
+          );
+          if (!res?.ok || res.seq !== packet.seq)
+            throw Error(res?.error || "后台未确认随聊保存");
+        })
+        .catch((error) => {
+          failed = error;
+          if (!discarded && active === api)
+            reportFailure(
+              "storage",
+              "保存失败，请检查本机剩余空间，最后一轮可能不完整。",
+            );
+          if (!stopping) end("保存失败，尾段可能缺失");
+        });
+      return pending;
+    }
+    function detach() {
+      if (stopping) return;
+      stopping = true;
+      abort.abort();
+      observer.disconnect();
+      clearTimeout(scanTimer);
+      clearTimeout(saveTimer);
+      clearInterval(watchdog);
+      for (const timer of stableTimers) clearTimeout(timer);
+      if (live && chrome.runtime?.id)
+        window.dispatchEvent(new Event("bcl-organic-stream-end"));
+      streams.clear();
+      changed.clear();
+    }
+    function discard() {
+      discarded = true;
+      detach();
+      dirty.clear();
+      if (active === api) active = null;
+    }
+    async function freeze() {
+      detach();
+      await commit();
+      if (active === api) active = null;
+      if (failed) throw failed;
+    }
+    function end(reason) {
+      if (stopping) return;
+      if (active === api) active = null;
+      sealing = freeze()
+        .catch(() => {
+          reason = "保存失败，尾段可能缺失";
+        })
+        .then(async () => {
+          if (!discarded && id && chrome.runtime?.id)
+            await runtime("sealed", { id, epoch, reason });
+        })
+        .catch(() => {});
+      return sealing;
+    }
+
+    // A provisional chat can mount an unkeyed question AND a generating
+    // answer before replacing both nodes. The address and DOM may change
+    // on different frames. Reuse the pending turn, including its stream.
+    function reattach(row, entry) {
+      known.set(row.el, entry);
+      entry.key = row.key;
+      if (row.key) keys.set(row.role + ":" + row.key, entry);
+      changed.add(row.el);
+    }
+    function restoreEcho(rows) {
+      const first = lastTurn?.user,
+        row = rows[0];
+      if (
+        !first ||
+        first.message.index !== 0 ||
+        first.key ||
+        permanent.test(grant.path) ||
+        (lastTurn.answer && lastTurn.answer.message.status !== "generating") ||
+        ticket?.turn !== lastTurn ||
+        ticket.left ||
+        ticket.regenerate ||
+        Date.now() - ticket.at > 15000 ||
+        rows.length > 2 ||
+        row?.role !== "user" ||
+        rows[1]?.role === "user" ||
+        wasThere(row) ||
+        get(row) ||
+        evidence.read(row, { thought: false }).text !== first.message.text
+      )
+        return false;
+      reattach(row, first);
+      return true;
+    }
+
+    // A temporary address is promoted only while the same new turn is present.
+    function checkScope(rows) {
+      if (stopping) return false;
+      if (blocked()) {
+        end("已离开对话或需要登录验证");
+        return false;
+      }
+      const next = path();
+      if (next === currentPath) {
+        restoreEcho(rows);
+        return true;
+      }
+      const promotion =
+        !permanent.test(currentPath) &&
+        (permanent.test(next) || currentPath === "/chat");
+      const echo =
+        lastTurn &&
+        rows.find((r) => r.role === "user" && get(r) === lastTurn.user);
+      const justSent =
+        ticket && Date.now() - ticket.at < 15000 && !ticket.regenerate;
+      const incoming =
+        justSent &&
+        !ticket.turn &&
+        rows.some((r) => r.role === "user" && !get(r) && !wasThere(r));
+      if (promotion && (echo || incoming || (justSent && restoreEcho(rows)))) {
+        currentPath = next;
+        if (lastTurn?.user)
+          dirty.set(lastTurn.user.message.id, lastTurn.user.message);
+        return true;
+      }
+      // The URL can change before React removes old rows or mounts the echo.
+      // Wait without accepting any content from the unconfirmed destination.
+      if (
+        promotion &&
+        justSent &&
+        !ticket.left &&
+        (!lastTurn ||
+          !rows.length ||
+          (rows.length <= 2 &&
+            !rows.some(
+              (r) =>
+                r.role === "user" && evidence.read(r, { thought: false }).text,
+            )))
+      )
+        return false;
+      end("已切换会话");
+      return false;
+    }
+
+    function onAction(event, send) {
+      if (!event.isTrusted || stopping || !(event.target instanceof Element))
+        return;
+      const el = event.target;
+      // Freeze pending DOM edits before the site's own handler can replace
+      // the answer. A fast stop/retry may arrive inside our debounce window.
+      if (changed.size || path() !== currentPath) {
+        scan();
+        if (stopping) return;
+      }
+      if (event.type === "click") {
+        if (
+          !send &&
+          ticket &&
+          !el.closest(composer) &&
+          !el.closest(rowSelector)
+        )
+          ticket.left = true;
+        // A rejected/empty send must not authorize the history the user
+        // opens next. Cancel before the site's navigation handler runs.
+        if (!send && ticket && !ticket.turn && !el.closest(composer)) {
+          ticket = null;
+          if (automatic && !lastTurn) {
+            end("");
+            return;
+          }
+        }
+        const row = el.closest(rowSelector);
+        const entry = row && known.get(row);
+        if (el.closest("[data-testid=message_action_edit]")) {
+          editing = entry || null;
+          return;
+        }
+        if (
+          el.closest(
+            "[data-testid=chat_input_local_break_button],[data-testid=stop_generate_button]",
+          )
+        ) {
+          if (lastTurn?.answer?.message.status === "generating") {
+            const a = lastTurn.answer;
+            update(a, { ...a.message, status: "stopped" });
+            commit();
+          }
+          return;
+        }
+        if (el.closest("[data-testid=message_action_regenerate]")) {
+          if (!entry?.turn.user) return;
+          ticket = {
+            at: Date.now(),
+            turn: entry.turn,
+            regenerate: entry,
+            packets: [],
+          };
+          return;
+        }
+      }
+      if (!send) return;
+      ticket = { at: Date.now(), editing, packets: [] };
+      editing = null;
+    }
+    function onChanges(changes) {
+      let urgent = false,
+        relevant = false;
+      for (const mutation of changes) {
+        const el =
+          mutation.target.nodeType === 1
+            ? mutation.target
+            : mutation.target.parentElement;
+        if (!el) continue;
+        const owner = el.closest(rowSelector);
+        if (owner) {
+          changed.add(owner);
+          relevant = true;
+          if (
+            el.closest(
+              '[data-thinking-box],[class*="thinking-box-root"],[data-testid*=think],[data-testid*=search_]',
+            ) ||
+            mutation.attributeName === "data-status" ||
+            [...mutation.addedNodes].some(
+              (n) =>
+                n.nodeType === 1 &&
+                (n.matches(
+                  "[data-testid=message_action_copy],[data-testid=message_action_bar]",
+                ) ||
+                  n.querySelector("[data-testid=message_action_copy]")),
+            )
+          )
+            urgent = true;
+        }
+        if (!owner && mutation.type === "childList") {
+          if (
+            el.closest("[role=tooltip]") ||
+            [...mutation.addedNodes].some(
+              (n) => n.nodeType === 1 && n.matches("[role=tooltip]"),
+            )
+          ) {
+            for (const mark of document.querySelectorAll(
+              "[data-testid=receive_message] [aria-describedby]",
+            )) {
+              changed.add(mark.closest(rowSelector));
+              relevant = true;
+            }
+          }
+          for (const n of mutation.addedNodes)
+            if (
+              n.nodeType === 1 &&
+              (n.matches(rowSelector) || n.querySelector(rowSelector))
+            ) {
+              relevant = true;
+              if (n.matches(rowSelector)) {
+                changed.add(n);
+                if (ticket && !ticket.turn) urgent = true;
+              }
+              for (const child of n.querySelectorAll(rowSelector))
+                changed.add(child);
+            }
+        }
+      }
+      if (path() !== currentPath || urgent) scan();
+      else if (relevant) queueScan();
+    }
+    function queueScan() {
+      if (!scanTimer && !stopping) scanTimer = setTimeout(scan, 160);
+    }
+    function scan(force = false) {
+      clearTimeout(scanTimer);
+      scanTimer = null;
+      if (stopping) return;
+      try {
+        const rows = evidence.rows();
+        if (!checkScope(rows)) return;
+        if (expired()) return;
+        const lastUser = rows.findLast((r) => r.role === "user");
+        let previous,
+          instant = false;
+        for (const row of rows) {
+          let entry = get(row);
+          const isUser = row.role === "user";
+          const sent =
+            ticket &&
+            !ticket.turn &&
+            row === lastUser &&
+            (!wasThere(row) || ticket.editing);
+          if (isUser) {
+            if (sent && (!entry || ticket.editing === entry)) {
+              const data = evidence.read(row, { thought: false });
+              if (data.text && (!entry || data.text !== entry.message.text)) {
+                const parent = ticket.editing
+                  ? ticket.editing.message.parentId
+                  : lastTurn?.answer?.message.id;
+                lastTurn = ticket.turn = newTurn(parent);
+                if (ticket.editing) data.gaps.push("由编辑问题产生的新分支");
+                entry = add(row, lastTurn, data);
+                instant = true;
+              }
+            }
+            if (!entry && !sent) ignore(row);
+            previous = entry || null;
+            continue;
+          }
+          const turn = previous?.turn;
+          const regenerate =
+            ticket?.regenerate &&
+            ticket.turn === turn &&
+            (!entry || entry === ticket.regenerate) &&
+            Date.now() - ticket.at < 60000;
+          // During streaming the answer alone can be remounted. Only bind a
+          // single replacement directly below the recognized sent question.
+          if (
+            !entry &&
+            !regenerate &&
+            turn &&
+            turn === ticket?.turn &&
+            !ticket.left &&
+            turn.answer?.message.status === "generating" &&
+            !turn.answer.key &&
+            !wasThere(row) &&
+            changed.has(row.el) &&
+            row === rows.at(-1) &&
+            get(rows.at(-2)) === turn.user
+          ) {
+            entry = turn.answer;
+            reattach(row, entry);
+          }
+          if (
+            !entry &&
+            (!turn || (turn.answer && !regenerate) || wasThere(row))
+          )
+            continue;
+          if (entry && turn && entry.turn !== turn && !regenerate) {
+            // Editors may recycle the answer slot. Do not copy the old reply
+            // into the branch while the replacement is still pending.
+            if (
+              ticket?.editing &&
+              ticket.turn === turn &&
+              !turn.answer &&
+              changed.has(row.el) &&
+              evidence.read(row, { thought: false }).text !== entry.message.text
+            )
+              entry = null;
+            else continue;
+          }
+          if (entry && !force && !changed.has(row.el) && !regenerate) continue;
+          const data = evidence.read(row, { thought });
+          if (
+            regenerate &&
+            ticket.regenerate.message.text === data.text &&
+            !ticket.started
+          )
+            continue;
+          if (
+            entry &&
+            !regenerate &&
+            !data.text &&
+            !entry.message.text &&
+            !data.steps.length
+          )
+            continue;
+          if (!entry || regenerate) {
+            if (!turn?.user) continue;
+            if (regenerate) {
+              if (ticket.regenerate.message.status === "generating")
+                update(ticket.regenerate, {
+                  ...ticket.regenerate.message,
+                  status: "interrupted",
+                });
+              ticket.regenerate = null;
+              lastTurn = turn;
+            }
+            entry = add(row, turn, data);
+            if (ticket?.turn === turn) {
+              ticket.answer = entry;
+              for (const p of ticket.packets) appendPacket(ticket, p);
+              ticket.packets = [];
+            }
+            instant = true;
+          } else {
+            const old = entry.message;
+            // A stopped or completed answer cannot silently revert to streaming.
+            if (old.status === "stopped") data.status = "stopped";
+            if (old.status === "complete" && data.status === "generating")
+              data.status = "complete";
+            if (
+              old.status !== "generating" &&
+              old.text &&
+              data.text &&
+              old.text !== data.text &&
+              !stillRendering(entry, turn, data)
+            ) {
+              if (!old.gaps.includes("版本关系待确认")) {
+                update(entry, {
+                  ...old,
+                  gaps: [...old.gaps, "版本关系待确认"],
+                });
+                if (entry.turn.answer === entry) {
+                  data.gaps.push("版本关系待确认");
+                  entry = add(row, entry.turn, data);
+                }
+              }
+            } else if (update(entry, evidence.merge(old, data))) {
+              if (
+                old.status !== data.status ||
+                (old.status === "complete" && old.text !== entry.message.text) ||
+                entry.message.steps.length !== old.steps.length ||
+                entry.message.steps.some(
+                  (step, i) =>
+                    step.kind === "search" &&
+                    (step.results.length !== old.steps[i]?.results?.length ||
+                      step.queries.length !== old.steps[i]?.queries?.length),
+                )
+              )
+                instant = true;
+            }
+          }
+          known.set(row.el, entry);
+        }
+        changed.clear();
+        if (!dirty.size) return;
+        if (instant || force) commit();
+        else saveTimer ??= setTimeout(commit, 1800);
+      } catch {
+        end("页面结构变化，已停止记录，请核对最后一轮");
+      }
+    }
+    function appendPacket(t, step) {
+      if (!t.answer) {
+        if (t.packets.length < 64) t.packets.push(step);
+        else gaps.add("检索证据过多，有片段未保存");
+        return;
+      }
+      const m = t.answer.message;
+      if (m.steps.some((s) => s.id === step.id)) return;
+      if (m.steps.length >= 500) {
+        gaps.add("已达过程记录上限，部分检索证据未保存");
+        dirty.set(m.id, m);
+        return;
+      }
+      // The original panel keeps precedence. Stream packets are supplemental
+      // evidence, never a claim about how many searches the model performed.
+      const steps = [...m.steps, step].sort(
+        (a, b) => a.observedAt - b.observedAt,
+      );
+      update(t.answer, { ...m, steps });
+      saveTimer ??= setTimeout(commit, 1800);
+    }
+    function stream(event) {
+      const m = event.data;
+      if (
+        event.origin !== location.origin ||
+        event.source !== window ||
+        m?.source !== "GEO_PULSE_SSE" ||
+        m.organic !== marker ||
+        !/^live_[a-f0-9-]{36}$/.test(m.streamId) ||
+        stopping
+      )
+        return;
+      if (path() !== currentPath) scan();
+      if (stopping) return;
+      if (m.type === "SSE_START") {
+        if (
+          !ticket ||
+          Date.now() - ticket.at > 20000 ||
+          streams.size >= 12 ||
+          streams.has(m.streamId)
+        )
+          return;
+        streams.set(m.streamId, ticket);
+        ticket.started = true;
+        queueScan();
+        return;
+      }
+      const owner = streams.get(m.streamId);
+      if (!owner) return;
+      if (m.type === "SSE_END") {
+        streams.delete(m.streamId);
+        return;
+      }
+      if (m.type === "SSE_CHUNK" && m.confirmed === true) {
+        // Corroborate a stable rendered answer, never use EOF as completion.
+        const entry = owner.answer;
+        if (
+          !entry ||
+          !entry.message.text ||
+          entry.message.status !== "generating"
+        )
+          return;
+        if (
+          entry.key &&
+          m.messageId != null &&
+          String(m.messageId) !== entry.key
+        )
+          return;
+        const text = entry.message.text;
+        const timer = setTimeout(() => {
+          stableTimers.delete(timer);
+          if (
+            stopping ||
+            owner !== ticket ||
+            entry !== owner.turn?.answer ||
+            owner.regenerate
+          )
+            return;
+          scan(true);
+          if (
+            stopping ||
+            entry.message.status !== "generating" ||
+            text !== entry.message.text
+          )
+            return;
+          const row = evidence.rows().find((r) => get(r) === entry);
+          if (row && evidence.read(row, { thought: false }).text === text) {
+            update(entry, { ...entry.message, status: "complete" });
+            commit();
+          }
+        }, 1500);
+        stableTimers.add(timer);
+        return;
+      }
+      if (m.type === "TRUNCATED" || m.type === "BLOCKED") {
+        gaps.add(
+          m.type === "TRUNCATED"
+            ? "流式证据超限，可能有遗漏"
+            : "请求受限，请核对原页",
+        );
+        if (owner.answer)
+          dirty.set(owner.answer.message.id, owner.answer.message);
+        return;
+      }
+      if (
+        m.type !== "SEARCH" ||
+        !Number.isSafeInteger(m.packet) ||
+        !Number.isSafeInteger(m.part)
+      )
+        return;
+      const clean = (s, n) =>
+        typeof s === "string"
+          ? s
+              .slice(0, n)
+              .replace(
+                /https?:\/\/[^\s]+/g,
+                (raw) => safe(raw) || "[已清理网址]",
+              )
+          : "";
+      function safe(raw) {
+        if (typeof raw !== "string" || raw.length > 4096) return "";
+        try {
+          const u = new URL(raw);
+          if (!/^https?:$/.test(u.protocol) || u.username || u.password)
+            return "";
+          for (const k of [...u.searchParams.keys()])
+            if (
+              /key|token|auth|session|sign|cookie|password|secret|^utm_|^(code|did|iid|u_code|flow_extra|device_id|share_app_id|gclid|fbclid)$/i.test(
+                k,
+              )
+            )
+              u.searchParams.delete(k);
+          u.hash = collectorSafeHash(u.hash);
+          return u.href;
+        } catch {
+          return "";
+        }
+      }
+      const list = (a, n) => (Array.isArray(a) ? a.slice(0, n) : []);
+      const queries = list(m.queries, 30)
+        .map((q) => clean(q, 500))
+        .filter(Boolean);
+      const results = list(m.results, 40)
+        .filter((r) => safe(r?.url))
+        .map((r, i) => ({
+          title: clean(r.title, 500),
+          snippet: clean(r.snippet, 1200),
+          url: safe(r.url),
+          explicitStreamRank: Number.isSafeInteger(r.explicitStreamRank)
+            ? r.explicitStreamRank
+            : null,
+          observedOrder: Number.isSafeInteger(r.rank) ? r.rank : i + 1,
+        }));
+      const text = list(m.summaries, 30)
+        .map((s) => clean(s, 500))
+        .join("\n");
+      if (!queries.length && !results.length && !text) return;
+      appendPacket(owner, {
+        kind: "search",
+        id: m.streamId + "-" + m.packet + "-" + m.part,
+        title: "同源流补充 · 不计作原页资料",
+        text,
+        queries,
+        results,
+        observedAt: Date.now(),
+        provenance: "同源流",
+        expectedQueries: null,
+        expectedResults: null,
+      });
+    }
+    async function check() {
+      scan(true);
+      await commit();
+      if (failed) throw failed;
+      if (stopping) throw Error("页面已变化，请重新开始");
+    }
+    function expired() {
+      if (!ticket || ticket.turn || Date.now() - ticket.at <= 15000)
+        return false;
+      ticket = null;
+      if (!automatic || lastTurn) return false;
+      reportFailure(
+        "invalid",
+        "未识别到已发送的问题。请确认消息已发出，下次发送会自动重试。",
+      );
+      end("未识别到已发送的问题");
+      return true;
+    }
+    async function start() {
+      const rows = evidence.rows();
+      if (!live) {
+        if (!rows.length) throw Error("当前没有可保存的对话");
+        gaps.add("仅保存当时已加载内容，较早消息或未展开的资料可能缺失");
+        for (const row of rows) {
+          const data = evidence.read(row, { thought });
+          if (row.role === "user" || !lastTurn || lastTurn.answer)
+            lastTurn = newTurn(lastTurn?.answer?.message.id);
+          if (row.role === "assistant" && !lastTurn.user)
+            data.gaps.push("没有可核对的前置问题");
+          if (data.status === "generating") {
+            data.status = "unknown";
+            data.gaps.push("仅保存当时的可见片段");
+          }
+          add(row, lastTurn, data);
+        }
+        await freeze();
+        const res = await runtime("sealed", { id, epoch, reason: "" });
+        if (!res?.ok) throw Error(res?.error || "未确认保存");
+        return;
+      }
+      for (const row of rows) ignore(row);
+      gaps.add(
+        epoch > 1
+          ? "已从暂停处另起一段，空档未记录"
+          : "从开启后的新问题开始记录",
+      );
+      observer.observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: [
+          "data-status",
+          "aria-expanded",
+          "hidden",
+          "href",
+          "data-copy-href",
+          "aria-hidden",
+          "data-message-id",
+          "data-thinking-box",
+          "aria-describedby",
+        ],
+      });
+      window.addEventListener("message", stream, { signal });
+      window.addEventListener(
+        "pagehide",
+        () => end("原页已离开，请核对最后保存时间"),
+        { signal },
+      );
+      window.addEventListener(
+        "popstate",
+        () => {
+          if (ticket) ticket.left = true;
+          if (ticket && !ticket.turn) ticket = null;
+          scan();
+        },
+        { signal },
+      );
+      window.navigation?.addEventListener("currententrychange", queueScan, {
+        signal,
+      });
+      document.addEventListener(
+        "visibilitychange",
+        () => {
+          if (document.hidden) check().catch(() => {});
+        },
+        { signal },
+      );
+      watchdog = setInterval(() => {
+        if (!chrome.runtime?.id) return discard();
+        if (!expired() && (path() !== currentPath || blocked())) scan();
+      }, 1500);
+      window.dispatchEvent(
+        new CustomEvent("bcl-organic-stream-begin", { detail: marker }),
+      );
+    }
+    return api;
+  }
+
+  chrome.runtime.onMessage.addListener((m, _, reply) => {
+    if (
+      ![
+        "organic.probe",
+        "organic.preferencesChanged",
+        "organic.handshake",
+        "organic.begin",
+        "organic.freeze",
+        "organic.check",
+        "organic.discard",
+      ].includes(m?.type)
+    )
+      return;
+    (async () => {
+      if (m.type === "organic.probe") return { ok: true };
+      if (m.type === "organic.preferencesChanged") {
+        configure(m.preferences);
+        return { ok: true };
+      }
+      if (m.type === "organic.handshake") {
+        if (!document.body || document.readyState === "loading")
+          return problem("loading", "正在加载豆包页面，完成后会自动连接。");
+        const issue = blocked();
+        if (issue) return issue;
+        if (!revision) await readPreferences();
+        const result = await runtime("hello", {});
+        if (!result?.ok)
+          return problem("invalid", "扩展连接已断开，请重试连接。");
+        return {
+          ...result,
+          path: path(),
+          rows: evidence.rows().length,
+          failure,
+        };
+      }
+      if (m.type === "organic.begin") {
+        if (
+          active ||
+          window.organicPatrolBusy?.() ||
+          blocked() ||
+          path() !== m.path
+        )
+          throw Error("当前对话不可记录，请检查页面和采集任务");
+        const session = (active = create(m));
+        try {
+          await session.start();
+        } catch (error) {
+          session.discard();
+          throw error;
+        }
+      } else {
+        if (!active || m.id !== active.id || m.epoch !== active.epoch)
+          throw Error("记录已停止");
+        if (m.type === "organic.discard") active.discard();
+        else if (m.type === "organic.check") await active.check();
+        else await active.freeze();
+      }
+      return { ok: true };
+    })().then(reply, (error) => reply({ ok: false, error: error.message }));
+    return true;
+  });
+  for (const event of ["keydown", "click"])
+    window.addEventListener(event, gesture, { capture: true });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) boot();
+  });
+  boot();
+})();

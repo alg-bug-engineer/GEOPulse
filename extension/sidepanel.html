@@ -1,281 +1,359 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <title>BrandCiteLab · AI 搜索品牌引用监测侧边栏</title>
-  <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; padding: 12px; background: #f8fafc; color: #1e293b; font-size: 13px; }
-    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .top-bar h2 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 6px; }
-    .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #e0e7ff; color: #4338ca; font-weight: 600; }
-    .badge.running { background: #dcfce7; color: #15803d; }
-    .update-notice { margin-bottom: 10px; padding: 9px 10px; color: #3730a3; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 9px; font-size: 12px; }
-    .update-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-    .update-actions strong { margin-right: auto; overflow-wrap: anywhere; }
-    .update-actions a { color: white; background: #4f46e5; padding: 5px 9px; border-radius: 6px; font-weight: 600; text-decoration: none; }
-    .update-actions button { border: 0; background: transparent; color: #475569; font-size: 12px; padding: 5px; cursor: pointer; }
-    .update-notice p { margin: 5px 0 0; color: #475569; font-size: 11px; line-height: 1.5; }
-    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #e2e8f0; padding: 3px; border-radius: 9px; margin-bottom: 12px; }
-    .tab-btn { border: none; background: transparent; padding: 7px 4px; border-radius: 7px; font-size: 11px; font-weight: 600; color: #475569; cursor: pointer; transition: 0.15s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tab-btn.active { background: #fff; color: #4f46e5; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-    .view { display: none; }
-    .view.active { display: block; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
-    .card-title { font-size: 12px; font-weight: 700; color: #0f172a; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
-    label.field-lbl { display: block; font-size: 11px; color: #64748b; margin-bottom: 4px; font-weight: 600; }
-    input[type="text"], input[type="password"], textarea, select { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 9px; font-size: 12px; margin-bottom: 8px; outline: none; background: #fff; }
-    input[type="text"]:focus, textarea:focus, select:focus { border-color: #4f46e5; }
-    .plat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
-    .plat-chip { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 7px 6px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #334155; font-size: 12px; font-weight: 600; cursor: pointer; user-select: none; }
-    .plat-chip.checked { background: #eef2ff; border-color: #4f46e5; color: #4338ca; }
-    .plat-chip input { margin: 0; accent-color: #4f46e5; }
-    .opt-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #475569; margin-bottom: 6px; cursor: pointer; user-select: none; }
-    .schedule-row { display: flex; align-items: center; gap: 6px; margin: 8px 0 10px; padding: 7px 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 7px; }
-    .schedule-row select { margin: 0; flex: 1; padding: 4px 6px; font-size: 11px; }
-    .row { display: flex; gap: 6px; }
-    .btn { flex: 1; padding: 8px 10px; border: none; border-radius: 7px; font-weight: 600; font-size: 12px; cursor: pointer; }
-    .btn-primary { background: #4f46e5; color: #fff; }
-    .btn-danger { background: #ef4444; color: #fff; }
-    .btn-outline { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .parallel-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .p-pill { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
-    .p-pill.running { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
-    .p-pill.done { background: #ecfdf5; border-color: #6ee7b7; color: #047857; }
-    .p-pill.err { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
-    .kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; }
-    .kpi-val { font-size: 16px; font-weight: 700; color: #0f172a; }
-    .kpi-lbl { font-size: 10px; color: #64748b; margin-bottom: 2px; }
-    .result-item { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-bottom: 8px; }
-    .res-title { font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 12px; }
-    .res-idx { font-size: 10px; background: #e2e8f0; color: #334155; padding: 1px 5px; border-radius: 4px; }
-    .res-plat { font-size: 10px; background: #e0e7ff; color: #3730a3; padding: 1px 5px; border-radius: 4px; }
-    .tag { display: inline-block; font-size: 10px; padding: 2px 6px; border-radius: 4px; margin: 0 4px 4px 0; font-weight: 600; }
-    .tag-ok { background: #dcfce7; color: #166534; }
-    .tag-warn { background: #fef3c7; color: #92400e; }
-    .tag-miss { background: #fee2e2; color: #991b1b; }
-    .tag-muted { background: #f1f5f9; color: #475569; }
-    .snippet { font-size: 11px; color: #64748b; background: #f8fafc; border-radius: 5px; padding: 6px; margin-top: 6px; line-height: 1.45; }
-    .status-bar { font-size: 11px; color: #475569; margin-top: 8px; line-height: 1.4; }
-    .log-box { background: #0f172a; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; padding: 8px; border-radius: 7px; max-height: 125px; overflow-y: auto; margin-top: 8px; }
-    .log-row { display: flex; gap: 6px; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.06); line-height: 1.4; word-break: break-all; }
-    .log-time { color: #64748b; white-space: nowrap; }
-    .log-ok { color: #4ade80; }
-    .log-err { color: #f87171; }
-    .log-info { color: #93c5fd; }
-    .chart-box { width: 100%; overflow: hidden; }
-    .bar-row { margin-bottom: 7px; }
-    .bar-head { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; }
-    .bar-track { height: 7px; background: #f1f5f9; border-radius: 99px; overflow: hidden; }
-    .bar-fill { height: 100%; border-radius: 99px; }
-    .hist-item { border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px; margin-bottom: 7px; cursor: pointer; transition: border-color 0.15s; background: #fff; }
-    .hist-item:hover { border-color: #818cf8; }
-    .hist-item.selected { border-color: #4f46e5; background: #eef2ff; }
-    .hist-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-    .hist-actions { display: flex; gap: 6px; margin-top: 6px; }
-    .mini-btn { font-size: 10px; padding: 2px 7px; border-radius: 5px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer; }
-    .mini-btn.del { color: #dc2626; border-color: #fecaca; }
-    .empty-tip { text-align: center; color: #94a3b8; font-size: 12px; padding: 24px 8px; }
-  #matrix-preview label { display:block; margin:8px 0; }
-  .ins-section { background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:12px; margin-bottom:10px; }
-  .ins-title { font-size:12px; font-weight:700; color:#0f172a; margin:0 0 8px; display:flex; justify-content:space-between; align-items:center; }
-  .ins-kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:10px; }
-  .ins-kpi { background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px; }
-  .ins-kpi b { display:block; font-size:15px; color:#0f172a; }
-  .ins-kpi span { font-size:10px; color:#64748b; }
-  .ins-cite-wrap { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0; }
-  .ins-cite-pill { display:inline-flex; align-items:center; gap:4px; font-size:10.5px; padding:3px 8px; border-radius:999px; background:#f1f5f9; color:#334155; border:1px solid #e2e8f0; text-decoration:none; max-width:210px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .ins-cite-pill:hover { background:#eef2ff; color:#4f46e5; border-color:#c7d2fe; }
-  .ins-detail { border:1px solid #e2e8f0; border-radius:9px; padding:9px 10px; margin-bottom:8px; background:#fff; }
-  .ins-detail summary { cursor:pointer; font-size:12px; font-weight:600; color:#0f172a; list-style:none; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-  .ins-answer { font-size:11.5px; color:#334155; background:#f8fafc; border-left:3px solid #cbd5e1; padding:8px 10px; border-radius:0 6px 6px 0; margin:8px 0; max-height:150px; overflow-y:auto; white-space:pre-wrap; line-height:1.5; }
-  .ins-note { font-size:11.5px; color:#475569; line-height:1.5; margin:4px 0; }
-  
-    .plat-chip[data-session="ready"] { border-color:#349470; background:#f0faf5; color:#166045; }
-    .plat-chip[data-session="login"],.plat-chip[data-session="guest"] { border-color:#ce8b31; background:#fff8eb; color:#804907; }
-    .session-row { display:flex; flex-wrap:wrap; align-items:center; gap:5px 9px; padding:5px 0; font-size:11px; }
-    .session-row strong { min-width:62px; }
-    .session-row .session-state { flex:1; }
-    .session-row[data-status="ready"] .session-state { color:#166045; }
-    .session-row[data-status="guest"] .session-state,.session-row[data-status="login"] .session-state { color:#804907; }
-    .session-row a,.record-detail a { color:#3730a3; text-underline-offset:2px; }
-    #session-warning { padding:8px; background:#fff8eb; color:#804907; border-left:2px solid #ce8b31; font-size:12px; }
-    #platform-logins { margin:8px 0 14px; font-size:11px; color:#475569; }
-    .result-item { overflow-wrap:anywhere; }
-    .result-item > summary { cursor:pointer; list-style:none; }
-    .result-item > summary::-webkit-details-marker { display:none; }
-    .record-question { margin:6px 0 8px; font-weight:600; line-height:1.5; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-    .record-toggle { margin-left:auto; color:#4338ca; font-size:11px; }
-    .result-item .when-open,.result-item[open] .when-closed { display:none; }
-    .result-item[open] .when-open { display:inline; }
-    .record-detail { border-top:1px solid #e2e8f0; margin-top:8px; padding-top:2px; line-height:1.65; }
-    .record-detail h3 { font-size:11px; color:#475569; margin:14px 0 5px; }
-    .record-input { white-space:pre-wrap; margin:0; padding:6px 9px; border-left:2px solid #818cf8; background:#f8fafc; }
-    .answer-transcript { white-space:pre-wrap; overflow-wrap:anywhere; }
-    .answer-body p,.answer-body h4,.answer-body ul,.answer-body ol { margin:5px 0; }
-    .answer-body pre { white-space:pre-wrap; padding:8px; background:#f1f5f9; }
-    .answer-body code,.answer-body pre { font-family:ui-monospace,monospace; }
-    .source-list,.answer-body ul,.answer-body ol { padding-left:22px; }
-    .source-list { margin:0; }
-    .source-list small { display:block; color:#64748b; }
-    .record-note { color:#64748b; font-size:11px; }
-    :is(summary,a,button,input):focus-visible { outline:2px solid #4f46e5; outline-offset:2px; }
-  </style>
-</head>
-<body>
-  <div class="top-bar">
-    <h2>BrandCiteLab <span style="font-size:11px;color:#2563eb;font-weight:700;" id="ext-version"></span></h2>
-    <span id="status-badge" class="badge">网页巡检</span>
-  </div>
-
-  <div id="extension-update" class="update-notice" hidden>
-    <div class="update-actions">
-      <strong role="status">发现新版本 <span id="latest-version"></span></strong>
-      <a href="https://brandcitelab.com/downloads/brandcitelab-chrome.zip" rel="noreferrer">下载更新</a>
-      <button type="button" id="dismiss-update">稍后</button>
-    </div>
-    <p>解压到原插件目录，再到扩展管理页点“重新加载”。</p>
-  </div>
-
-  <details class="card" id="cloud-settings" open>
-    <summary style="font-weight:700;cursor:pointer;">BrandCiteLab 云空间（双向同步 · 云端 AI 诊断）</summary>
-    <div style="margin-top:8px;">
-      <label class="field-lbl" for="cloud-token">云空间绑定凭证（Token）</label>
-      <input id="cloud-token" type="password" autocomplete="off" spellcheck="false" placeholder="在 brandcitelab.com/app 复制 Token 粘贴至此" />
-      <div class="row" style="margin-bottom:6px;flex-wrap:wrap;">
-        <button class="btn btn-primary" id="cloud-oneclick">一键登录绑定</button>
-        <button class="btn btn-outline" id="cloud-save">保存凭证</button>
-        <button class="btn btn-outline" id="cloud-pull" disabled>拉取云端配置</button>
-        <button class="btn btn-outline" id="cloud-open">打开控制台</button>
-        <button class="btn btn-outline" id="cloud-clear">解绑</button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>对话采集</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+    <link rel="stylesheet" href="organic.css" />
+  </head>
+  <body>
+    <svg aria-hidden="true" class="sprite" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="ic-stack" viewBox="0 0 24 24">
+        <path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4" />
+      </symbol>
+      <symbol id="ic-chat" viewBox="0 0 24 24">
+        <path
+          d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2ZM8 9h8m-8 4h5"
+        />
+      </symbol>
+      <symbol id="ic-settings" viewBox="0 0 24 24">
+        <path d="M3 7h5m4 0h9M3 17h10m4 0h4" />
+        <circle cx="10" cy="7" r="2.5" />
+        <circle cx="15" cy="17" r="2.5" />
+      </symbol>
+      <symbol id="ic-out" viewBox="0 0 24 24">
+        <path d="M13 5h6v6m0-6L9 15M9 5H5v14h14v-4" />
+      </symbol>
+      <symbol id="ic-back" viewBox="0 0 24 24">
+        <path d="m11 5-7 7 7 7m-7-7h16" />
+      </symbol>
+      <symbol id="ic-import" viewBox="0 0 24 24">
+        <path d="m7 8 5-5 5 5m-5-5v12M4 14v6h16v-6" />
+      </symbol>
+      <symbol id="ic-sheet" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M3 9h18M3 14.5h18M10 9v11" />
+      </symbol>
+      <symbol id="ic-search" viewBox="0 0 24 24">
+        <circle cx="10" cy="10" r="6.5" />
+        <path d="m15 15 6 6" />
+      </symbol>
+      <symbol id="ic-copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="12" height="13" rx="2" />
+        <path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1" />
+      </symbol>
+    </svg>
+    <header id="liveStatus">
+      <nav aria-label="工作区">
+        <button id="goCollect" aria-pressed="true" aria-controls="collect">
+          <svg aria-hidden="true"><use href="#ic-stack" /></svg>采集任务
+        </button>
+        <button id="goOrganic" aria-pressed="false" aria-controls="organic">随聊</button>
+        <button id="goLibrary" aria-pressed="false" aria-controls="library" title="查看批量采集保存的对话">
+          <svg aria-hidden="true"><use href="#ic-chat" /></svg>对话库
+          <span id="savedCount">0</span>
+        </button>
+        <button
+          id="goSettings"
+          title="采集与调度设置"
+          aria-label="打开调度设置"
+        >
+          <svg aria-hidden="true"><use href="#ic-settings" /></svg>
+        </button>
+      </nav>
+      <div id="runBar" hidden>
+        <div class="row">
+          <h1 id="headline">批量采集</h1>
+          <div class="controls">
+            <button id="resume" hidden>继续</button>
+            <button id="pause" hidden>暂停</button>
+            <button id="cancel" hidden>取消批次</button>
+          </div>
+        </div>
+        <div class="row">
+          <div id="counts"></div>
+          <div id="countdown"></div>
+        </div>
+        <progress id="progress" hidden aria-label="采集完成进度"></progress>
+        <div id="statusText" role="status"></div>
       </div>
-      <p id="cloud-status" class="status-bar" role="status"></p>
-    </div>
-  </details>
-
-  <div class="tabs">
-    <button class="tab-btn active" data-tab="run">实时巡检</button>
-    <button class="tab-btn" data-tab="insights">解读指导</button>
-    <button class="tab-btn" data-tab="bi">趋势 BI (<span id="hist-count">0</span>)</button>
-  </div>
-
-  <!-- TAB 1: 实时巡检控制台 -->
-  <details class="card" id="model-settings"><summary>高级 · 本地自带 API Key（可选）</summary>
-<label class="field-lbl" for="provider">服务商</label><select id="provider"><option value="deepseek">DeepSeek</option><option value="qwen">通义千问（百炼北京）</option></select>
-<label class="field-lbl" for="model-id">模型 ID</label><input type="text" id="model-id" value="deepseek-chat">
-<label class="field-lbl" for="model-key">API Key</label><input id="model-key" type="password" autocomplete="off" spellcheck="false" placeholder="输入所选服务商的 Key">
-<button class="btn btn-primary" id="model-save" disabled>保存到本次浏览器会话</button>
-<button class="btn btn-outline" id="model-forget" disabled>清除配置</button>
-<p>点击 AI 生成或解读时，相应题目信息或单条原答会直接发送给所选服务商，费用由该账户承担。</p><p role="status" id="model-status"></p></details>
-  <div id="view-run" class="view active">
-    <div class="card">
-      <label class="field-lbl">巡检平台</label>
-      <div class="plat-grid" id="plat-grid">
-        <label class="plat-chip checked"><input type="checkbox" value="doubao" checked /><span>豆包</span></label>
-        <label class="plat-chip"><input type="checkbox" value="deepseek" /><span>DeepSeek</span></label>
-        <label class="plat-chip"><input type="checkbox" value="yuanbao" /><span>腾讯元宝</span></label>
-        <label class="plat-chip"><input type="checkbox" value="kimi" /><span>Kimi</span></label>
-        <label class="plat-chip"><input type="checkbox" value="chatgpt" /><span>ChatGPT</span></label>
-        <label class="plat-chip"><input type="checkbox" value="perplexity" /><span>Perplexity</span></label>
+      <div id="notice" role="alert"></div>
+    </header>
+    <main>
+      <div id="organic" hidden>
+        <div class="block" id="organicControl">
+          <div class="row">
+            <h2>豆包网页随聊</h2>
+            <span id="organicState" role="status">正在连接</span>
+          </div>
+          <label class="organicToggle">
+            自动记录新消息
+            <input type="checkbox" role="switch" id="organicStart" aria-describedby="organicAdvice" disabled />
+          </label>
+          <p id="organicAdvice">开启一次，所有豆包网页都生效，关闭侧栏也能记录。只存本机，不记录草稿，不自动补录历史。</p>
+          <label class="organicOption">
+            <input type="checkbox" id="organicThought" disabled />
+            保存页面展示的思考
+          </label>
+          <p id="organicScope" role="status"></p>
+          <div class="controls">
+            <button id="organicRetry" hidden>重新连接</button>
+            <button id="organicReload" hidden>重新加载扩展</button>
+            <a id="organicOpen" class="quiet" href="https://www.doubao.com/chat/" target="_blank" rel="noopener noreferrer" hidden>打开豆包 ↗</a>
+            <button id="organicSave" hidden disabled>保存已加载对话</button>
+            <button id="organicCheck" hidden>重新核对此轮</button>
+          </div>
+          <p id="organicFeedback" role="alert"></p>
+        </div>
+        <div id="organicLibrary"></div>
       </div>
+      <div id="collect">
+        <div id="queue" class="block" hidden>
+          <div class="row">
+            <h2>任务进度</h2>
+            <small id="lastUpdate"></small>
+          </div>
+          <div class="controls batchActions">
+            <button id="latest" hidden class="primary">查看最近回答</button>
+            <button
+              id="exportBatch"
+              hidden
+              title="只导出本批已存入对话库的记录"
+            >
+              <svg aria-hidden="true"><use href="#ic-sheet" /></svg>导出本批明细
+              <span id="batchCount"></span>
+            </button>
+          </div>
+          <div id="tasks"></div>
+          <div id="taskTools" class="controls">
+            <button id="inspect">查看首项</button>
+            <button id="skip">移除首项</button>
+            <button id="clear">清空队列</button>
+          </div>
+          <p id="cancelHint">
+            取消会停止后续任务，保留已存快照。已提交的问题无法撤回。
+          </p>
+          <details id="log">
+            <summary>运行记录</summary>
+            <ol id="events"></ol>
+            <button id="diagnostics">导出诊断记录</button>
+            <p>不含问题、回答、登录信息和网页地址。</p>
+          </details>
+        </div>
+        <div class="block platformBlock">
+          <div class="row">
+            <h2>采集平台 <span id="selectionCount"></span></h2>
+            <div class="controls">
+              <button id="domestic" class="quiet">国内四站</button
+              ><button id="all" class="quiet">全选</button>
+            </div>
+          </div>
+          <div id="platforms"></div>
+          <div class="row probeLine">
+            <small id="probeSummary">沿用浏览器登录，检查不会发问。</small>
+            <div class="controls">
+              <button id="probe">检查所选平台</button
+              ><button id="stopProbe" hidden>停止检查</button>
+            </div>
+          </div>
+        </div>
+        <div class="block">
+          <div class="row">
+            <h2><label for="prompts">问题列表</label></h2>
+            <label id="fileLabel"
+              ><svg aria-hidden="true"><use href="#ic-import" /></svg>导入
+              TXT<input type="file" id="file" accept=".txt,text/plain"
+            /></label>
+          </div>
 
-      <div id="session-checks" aria-live="polite"></div>
-      <p id="session-warning" hidden>部分平台可能无法完成巡检。请在当前 Chrome 登录，再点「重新检测」。</p>
-      <details id="platform-logins"><summary>平台登录与会话</summary><p>在当前 Chrome 资料中登录一次，巡检会复用该平台的有效会话。返回后可重新检测。</p>
-      <a data-platform="doubao" href="https://www.doubao.com/chat/" target="_blank" rel="noopener">豆包</a> · <a data-platform="deepseek" href="https://chat.deepseek.com/" target="_blank" rel="noopener">DeepSeek</a> · <a data-platform="yuanbao" href="https://yuanbao.tencent.com/" target="_blank" rel="noopener">元宝</a> · <a data-platform="kimi" href="https://www.kimi.com/" target="_blank" rel="noopener">Kimi</a> · <a data-platform="chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a> · <a data-platform="perplexity" href="https://www.perplexity.ai/" target="_blank" rel="noopener">Perplexity</a>
-      <p>已有回答可直接归档：选中回答，在网页悬浮球点击「摘」。</p></details>
-      <label class="field-lbl">目标品牌名</label>
-      <input id="brand" type="text" value="" placeholder="例如：BrandCiteLab / 飞书" />
-      <label class="field-lbl">核心竞品（中英文逗号分隔）</label>
-      <input id="competitors" type="text" value="" placeholder="例如：Notion, Linear, 钉钉" />
-      <details class="card"><summary>按购买阶段生成问题</summary>
-<label class="field-lbl" for="category">产品或服务类别</label><input type="text" id="category" placeholder="例如 商用咖啡机">
-<label class="field-lbl" for="audience">目标买家或场景</label><input type="text" id="audience" placeholder="例如 杭州小型咖啡店">
-<button class="btn btn-outline" id="matrix-generate">本地模板</button> <button class="btn btn-primary" id="ai-matrix">用 AI 生成问题</button><div id="matrix-preview"></div>
-<button class="btn btn-primary" id="matrix-add" disabled>加入巡检题单</button><p id="matrix-note" role="status"></p></details>
-<label class="field-lbl">巡检提示词（每行一条）</label>
-      <textarea id="prompts" rows="4" placeholder="每行输入一个顾客问题，也可从云端加载或按购买阶段生成。"></textarea>
-
-      <label class="opt-row"><input id="opt-silent" type="checkbox" checked /><span>后台巡检（macOS 和全屏窗口使用后台标签页，结束后自动关闭）</span></label>
-      <label class="opt-row"><input id="opt-new-chat" type="checkbox" checked /><span>每条词重载首页开启干净新对话（替代点击按钮，零误触）</span></label>
-
-      <div class="schedule-row">
-        <span style="font-size:11px;color:#475569;font-weight:600;white-space:nowrap;">无人值守定时：</span>
-        <select id="schedule-select">
-          <option value="0">关闭定时任务</option>
-          <option value="6">每 6 小时自动巡检</option>
-          <option value="12">每 12 小时自动巡检</option>
-          <option value="24">每天自动巡检</option>
-        </select>
+          <textarea
+            id="prompts"
+            rows="4"
+            placeholder="每行一个问题，将逐条发给所选平台"
+          ></textarea>
+          <div class="row draftRow">
+            <small id="estimate"></small
+            ><button class="quiet" id="clearDraft" hidden>清空输入</button>
+          </div>
+          <button id="batch" class="primary" disabled>开始批量采集</button>
+          <p id="draftHint"></p>
+          <p id="current"></p>
+          <details id="preferences">
+            <summary>采集与调度设置</summary>
+            <form id="schedule">
+              <label
+                >任务页面<select name="surface">
+                  <option value="tab">后台标签页</option>
+                  <option value="window">独立窗口（不请求焦点）</option>
+                </select></label
+              >
+              <label id="delayedRow"
+                >后台未出现内容时<select name="delayed">
+                  <option value="window">原页移至独立窗口（不请求焦点）</option>
+                  <option value="wait">留在原标签页等待</option>
+                </select></label
+              >
+              <p>
+                发送 30 秒后仍未显示本题，或 60
+                秒后只显示问题且没有生成迹象，尝试唤醒原任务页一次。不会重新提问。
+              </p>
+              <label
+                >执行方式<select name="mode">
+                  <option value="serial">全局串行</option>
+                  <option value="parallel">跨平台并行</option>
+                </select></label
+              >
+              <label id="limitRow"
+                >最多同时运行的平台数<input type="number" name="limit"
+              /></label>
+              <label
+                >提问间隔（秒）<input type="number" name="interval"
+              /></label>
+              <label
+                >采样与检查间隔（秒）<input type="number" name="check"
+              /></label>
+              <label
+                >回答稳定时间（秒）<input type="number" name="stable"
+              /></label>
+              <label
+                >单题超时（分钟）<input type="number" name="timeout"
+              /></label>
+              <p>
+                串行时所有平台共用提问间隔。并行时各平台单独计时，同平台仍串行。回答连续稳定后，在下次检查时确认。超时从提交开始计时，包括暂停时间。
+              </p>
+              <button type="submit">保存设置</button>
+              <button type="button" id="reset">恢复默认值</button>
+              <output id="feedback"></output>
+            </form>
+          </details>
+          <p>关闭侧栏后仍会采集。浏览器重启后，请核对队列再继续。</p>
+        </div>
       </div>
-
-      <div class="row">
-        <button id="btn-start" disabled class="btn btn-primary">启动并行巡检</button>
-        <button id="btn-stop" class="btn btn-danger" style="display:none;">停止任务</button>
-        <button id="btn-export-live" class="btn btn-outline" disabled>导出 CSV</button>
-        <button id="btn-sync-live" class="btn btn-outline" disabled>同步云端</button>
+      <div id="library" hidden>
+        <div id="finder" class="block">
+          <div class="row">
+            <h2>本地对话</h2>
+            <button id="download" class="quiet" disabled>导出全部 JSON</button>
+          </div>
+          <div class="filters">
+            <label class="search"
+              ><svg aria-hidden="true"><use href="#ic-search" /></svg
+              ><input
+                id="search"
+                type="search"
+                placeholder="搜索问题、回答或来源"
+                aria-label="搜索问题、回答或来源"
+            /></label>
+            <select id="platformFilter" aria-label="筛选平台">
+              <option value="">全部平台</option>
+            </select>
+          </div>
+          <select id="batchFilter" aria-label="筛选采集批次" hidden>
+            <option value="">全部批次</option>
+          </select>
+          <button id="reread" hidden>重读原页</button>
+          <details id="timeline" hidden>
+            <summary>按保存时间打开快照</summary>
+            <select id="history" aria-label="切换快照" size="5"></select>
+          </details>
+          <div class="row exportRow">
+            <p id="matches" role="status"></p>
+            <div class="controls">
+              <button
+                id="previewDetails"
+                aria-controls="detailPreview"
+                aria-expanded="false"
+                disabled
+              >
+                预览明细
+              </button>
+              <button id="exportDetails" class="primary" disabled>
+                <svg aria-hidden="true"><use href="#ic-sheet" /></svg>导出明细
+                <span>Excel</span>
+              </button>
+            </div>
+          </div>
+          <p id="exportHint" hidden>
+            每条对话导出一份快照，含问答、引用与链接、搜索记录。
+          </p>
+          <div id="detailPreview" role="region" aria-label="明细预览" hidden>
+            <div class="row">
+              <strong id="previewCaption"></strong>
+              <button class="quiet" id="closePreview">关闭预览</button>
+            </div>
+            <div id="previewSheets" role="group" aria-label="切换明细表"></div>
+            <textarea
+              id="previewText"
+              wrap="off"
+              readonly
+              spellcheck="false"
+              autocomplete="off"
+              translate="no"
+            ></textarea>
+            <div class="row">
+              <small id="previewInfo" role="status"></small>
+              <button id="copyPreview">
+                <svg aria-hidden="true"><use href="#ic-copy" /></svg>全选复制
+              </button>
+            </div>
+            <p>粘贴前请将目标单元格设为文本，避免表格软件执行公式。</p>
+          </div>
+          <div id="results"></div>
+          <button id="showMore" hidden>显示更多</button>
+          <div id="empty" hidden>
+            <svg aria-hidden="true"><use href="#ic-chat" /></svg>
+            <h3 id="emptyTitle">暂无本地对话</h3>
+            <p id="emptyText"></p>
+            <button id="emptyAction"></button>
+          </div>
+        </div>
+        <div id="reader" hidden>
+          <div class="row bookNav">
+            <button id="back" class="quiet">
+              <svg aria-hidden="true"><use href="#ic-back" /></svg>对话列表
+            </button>
+            <div class="controls">
+              <button id="expand" title="在新标签页阅读本地快照">
+                <svg aria-hidden="true"><use href="#ic-out" /></svg>大屏阅读
+              </button>
+              <button id="markdown">导出 Markdown</button>
+            </div>
+          </div>
+          <div class="recordLine">
+            <span id="recordMark"></span>
+            <div>
+              <strong id="recordName"></strong><time id="recordTime"></time>
+            </div>
+            <a id="origin" target="_blank" rel="noopener noreferrer" hidden
+              >原对话 ↗</a
+            >
+          </div>
+          <div class="versionLine">
+            <div id="samePrompt" role="group" aria-label="切换同题回答"></div>
+            <select id="versions" aria-label="同任务快照"></select>
+          </div>
+          <button id="newer" hidden></button>
+          <button id="exportOne" title="只导出当前查看的快照">
+            <svg aria-hidden="true"><use href="#ic-sheet" /></svg>导出本条明细 ·
+            Excel
+          </button>
+          <p id="note" role="status"></p>
+          <section aria-label="对话回放"></section>
+          <div class="row fileActions">
+            <button id="top">回到开头 ↑</button>
+            <button id="remove">删除本条快照</button>
+          </div>
+        </div>
       </div>
-      <button id="btn-save-config" class="btn btn-outline">保存当前题单为默认配置</button>
-      <p id="live-sync-status" class="status-bar" style="margin-top:6px;"></p>
-
-
-      <div id="parallel-pills" class="parallel-pills"></div>
-      <div id="status-bar" class="status-bar">就绪，可以开始巡检。</div>
-      <div class="row"><button id="btn-resume" class="btn btn-outline" hidden>只补采缺项</button><button id="btn-copy-logs" class="btn btn-outline" disabled>复制巡检日志</button><span id="copy-log-status" role="status"></span></div>
-      <div id="log-box" class="log-box"></div>
-    </div>
-
-    <div class="kpi-grid">
-      <div class="kpi"><div class="kpi-lbl">本次提及率</div><div id="kpi-rate" class="kpi-val">0%</div></div>
-      <div class="kpi"><div class="kpi-lbl">首位出场率</div><div id="kpi-top1" class="kpi-val">0%</div></div>
-      <div class="kpi"><div class="kpi-lbl">外链引用数</div><div id="kpi-links" class="kpi-val">0</div></div>
-    </div>
-
-    <div id="live-results"></div>
-  </div>
-
-  <!-- TAB 2: 历史与趋势 BI -->
-  <div id="view-bi" class="view">
-    <div class="card">
-      <div class="card-title">
-        <span>品牌提及率 & 首位出场趋势</span>
-        <span style="font-size:10px;color:#64748b;font-weight:400;">近 10 次巡检</span>
-      </div>
-      <div id="bi-trend-chart" class="chart-box"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>最新一次：品牌 vs 竞品声量对比</span>
-        <span id="bi-sov-badge" class="badge">SoV 0%</span>
-      </div>
-      <div id="bi-comp-bars"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>历史任务快照（点击回溯详情）</span>
-        <button id="btn-sync-cloud" class="mini-btn" disabled>同步到云端</button>
-      </div>
-      <p id="cloud-sync-status" class="status-bar" style="margin:0 0 8px;"></p>
-      <div id="bi-history-list"></div>
-    </div>
-
-    <div id="bi-detail-wrap" style="display:none;">
-      <div class="card-title" style="padding:0 2px;">
-        <span id="bi-detail-title">快照详情</span>
-        <button id="btn-export-hist" class="mini-btn">导出该次 CSV</button>
-      </div>
-      <div id="bi-detail-records"></div>
-    </div>
-  </div>
-
-  <div id="view-insights" class="view"><div class="card"><div class="card-title">巡检解读与行动建议</div><select aria-label="巡检批次" id="insight-run"></select> <select aria-label="平台" id="insight-platform"></select><div id="insight-body"></div></div></div>
-<script src="record-view.js"></script>
-<script src="session-checks.js"></script>
-<script src="sidepanel.js"></script>
-<script src="cloud.js"></script>
-<script src="insights.js"></script><script src="model.js"></script></body>
+    </main>
+    <div id="toast" role="status" hidden></div>
+    <script src="settings.js"></script>
+    <script src="workbook.js"></script>
+    <script src="details.js"></script>
+    <script src="evidence-url.js"></script>
+    <script src="sidepanel.js"></script>
+    <script src="organic-reader.js"></script>
+    <script src="organic-panel.js"></script>
+  </body>
 </html>

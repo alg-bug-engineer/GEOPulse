@@ -7,7 +7,7 @@ const versionURL = site + "/api/extension/version";
 const downloadURL = site + "/downloads/brandcitelab-chrome.zip";
 
 async function main() {
-  const extension = path.resolve(__dirname, "../extension");
+  const extension = path.resolve(__dirname, "../legacy/extension-4");
   const browser = await chromium.launchPersistentContext("", {
     executablePath: process.env.TEST_CHROME || chromium.executablePath(),
     args: ["--disable-extensions-except=" + extension, "--load-extension=" + extension, "--host-resolver-rules=MAP * ~NOTFOUND"]

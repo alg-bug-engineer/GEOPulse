@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const background = fs.readFileSync(path.join(__dirname, "../extension/background.js"), "utf8");
+const background = fs.readFileSync(path.join(__dirname, "../legacy/extension-4/background.js"), "utf8");
 const conversationUrl = "https://www.doubao.com/chat/1234";
 const normal = { id: 1, type: "normal", state: "normal", incognito: false };
 const fullscreen = { ...normal, state: "fullscreen" };
