@@ -127,6 +127,12 @@ const thoughtState = (page, index = 0) =>
       "#servicenavigation#1",
       "#main#1",
       "#content#1",
+      "#:~:text=R%26D",
+      "#:~:text=1%2B2%3D3",
+      "#:~:text=1.5%20-%202%20%3D%20-0.5",
+      "#:~:text=%E7%AC%AC%231%E9%A1%B9",
+      "#:~:text=%E5%A2%9E%E9%95%BF20%25",
+      "#part-1:~:text=R%26D&text=1%2B2%3d3&text=C%23",
     ];
     assert.deepEqual(
       await page.evaluate((items) => items.map(collectorSafeHash), sections),
@@ -143,6 +149,38 @@ const thoughtState = (page, index = 0) =>
       "#opaque9251Xi#1",
       "#PHPSESSID#1",
       "#PHPSESSID=PRIVATE#1",
+      "#:~:text=",
+      "#:~:text=%20&text=second",
+      "#:~:text=first&text=",
+      "#:~:text=first&text=second&text=",
+      "#:~:text=R&D",
+      "#:~:text=1+2=3",
+      "#:~:text=part#3",
+      "#:~:text=ok&foo=bar",
+      "#:~:text%3Dfirst",
+      "#:~:text=one%26text%3Dtwo",
+      "#:~:text=text%3Dtwo",
+      "#:~:text=one%2526foo%253Dtwo",
+      "#:~:text=one%23%3A~%3Atext%3Dtwo",
+      "#:~:text=one%3Ffoo%3Dbar",
+      "#:~:text=one%26foo%3Dbar",
+      "#:~:text=one%23foo%3Dbar",
+      "#:~:text=one&text=access_token%3DPRIVATE",
+      "#:~:text=signature%3DPRIVATE",
+      "#:~:text=credentials%3DPRIVATE",
+      "#:~:text=pwd%3DPRIVATE",
+      "#:~:text=state%5B0%5D%3DPRIVATE",
+      "#:~:text=R%26D&text=unknown%3D123",
+      "#:~:text=123%3D456",
+      "#:~:text=1%2B2%3D3%26pwd%3DPRIVATE",
+      "#:~:text=pwd%3D1%2B2%3D3",
+      "#:~:text=state%3DPRIVATE",
+      "#:~:text=one%3Dstate%3DPRIVATE",
+      "#:~:text=https%3A%2F%2Fuser%40site.invalid",
+      "#:~:text=https%3A%2F%2Fuser%3Apass%40site.invalid",
+      "#:~:text=token%253DPRIVATE",
+      "#:~:text=one%0D%0Atwo",
+      "#:~:text=one%ZZ",
     ];
     assert.deepEqual(
       await page.evaluate((items) => items.map(collectorSafeHash), unsafe),
@@ -2173,8 +2211,8 @@ async function webChat(browser, site) {
     const combine = (previous, next) =>
       page.evaluate(([a, b]) => organicEvidence.merge(a, b), [previous, next]);
     const firstURL = "https://site.invalid/source#:~:text=first";
-    const nextURL = "https://site.invalid/next";
-    const otherURL = "https://site.invalid/source#:~:text=other";
+    const nextURL = "https://site.invalid/source#:~:text=R%26D";
+    const otherURL = "https://site.invalid/source#:~:text=1%2B2%3D3&text=C%23";
     await page.evaluate(() => {
       document.querySelector("message-content p").append("追加内容");
     });

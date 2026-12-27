@@ -123,6 +123,21 @@
   display: block;
   font: 12px/1.6 var(--mono);
 }
+.organic-reader .org-address > summary {
+  padding-block: 4px;
+  font-size: 13px;
+}
+.organic-reader .org-address > code {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  user-select: all;
+  font: 12px/1.6 var(--mono);
+}
+.organic-reader .org-address span {
+  display: inline;
+  margin: 0;
+}
 @media (min-width: 650px) {
   .organic-reader .org-step {
     padding-left: 18px;

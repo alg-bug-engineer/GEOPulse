@@ -1169,6 +1169,47 @@
       if (message.tree) visit(message.tree);
       return text.trim();
     }
+    // Gemini can replace an ordinary anchor with its label alone when
+    // rendering a completed turn. Keep the original tree and link indices
+    // together. A still-visible chip may receive more cards in this frame.
+    function keepGeminiLinks(old, data) {
+      if (!old.links.some((l) => l.kind === "link" && l.url)) return data;
+      const at = new Map(data.links.map((l) => [l.position, l]));
+      const match = (l) => {
+        const next = at.get(l.position);
+        return next?.kind === l.kind && next.label === l.label ? next : null;
+      };
+      if (!old.links.some((l) => l.kind === "link" && l.url && !match(l)?.url))
+        return data;
+      // Only fill a remounted, previously empty chip when its label is
+      // unique in both renders and the exact occurrence is unchanged.
+      const repeated = new Set();
+      for (const message of [old, data]) {
+        const seen = new Set();
+        for (const { kind, label } of message.links) {
+          if (kind !== "citation") continue;
+          if (seen.has(label)) repeated.add(label);
+          seen.add(label);
+        }
+      }
+      const links = old.links.map((l) => {
+        const next = match(l);
+        if (!next?.url) return l;
+        if (
+          l.chipId &&
+          l.chipId !== next.chipId &&
+          (l.url ||
+            !next.chipId ||
+            !l.label ||
+            repeated.has(l.label) ||
+            JSON.stringify(l.path) !== JSON.stringify(next.path) ||
+            JSON.stringify(l.sourceIds) !== JSON.stringify(next.sourceIds))
+        )
+          return l;
+        return { ...next, blockId: l.blockId, path: l.path };
+      });
+      return { ...data, tree: old.tree, links };
+    }
     // Doubao can expose completion controls while it is still rendering the
     // last answer. A Markdown "|" may become a table several frames later.
     // Only accept growth on this send's own answer, never a different reply.
@@ -1946,10 +1987,11 @@
               !ticket.regenerate &&
               ticket.turn !== entry.turn &&
               old.status === "complete" &&
-              old.text &&
-              old.text !== data.text
-            )
-              continue;
+              old.text
+            ) {
+              if (old.text !== data.text) continue;
+              data = keepGeminiLinks(old, data);
+            }
             // Also guard against the current chip fading out and back in.
             if (
               gemini &&

@@ -50,9 +50,31 @@ function collectorSafeHash(hash) {
       )
     )
       return hash;
-    if (/^#(?:[\w.-]{1,128})?:~:text=[^#&=]+(?:&text=[^#&=]+)*$/i.test(decoded))
-      return hash;
-    return "";
+    // Split directives before decoding. Encoded punctuation in a quote
+    // (R%26D, C%23, 1%2B2%3D3) is not a fragment delimiter.
+    const text = hash.match(/^#(?:[\w.-]{1,128})?:~:text=(.+)$/i);
+    if (!text) return "";
+    for (const raw of text[1].split(/&text=/i)) {
+      if (/[#&=]/.test(raw)) return "";
+      const quote = decodeURIComponent(raw).trim();
+      // Reject nested directives, additional encoding and URL credentials.
+      if (
+        !quote ||
+        /%[a-f\d]{2}|:~:/i.test(quote) ||
+        (quote.includes("@") && /\/\/[^\s/@]*@|[^\s/:@]+:[^\s/@]*@/.test(quote))
+      )
+        return "";
+      // An escaped equals sign can hide an arbitrary parameter name.
+      // Only allow a complete numeric expression with an operator and result.
+      if (
+        quote.includes("=") &&
+        !/^-?\d+(?:\.\d+)?(?:\s*[-+*/×÷−]\s*\d+(?:\.\d+)?)+\s*=\s*-?\d+(?:\.\d+)?$/.test(
+          quote,
+        )
+      )
+        return "";
+    }
+    return hash;
   } catch {
     return "";
   }

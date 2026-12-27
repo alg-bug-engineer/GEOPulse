@@ -32,6 +32,10 @@ const fixtures = {
 const node = (tag, children, ref) => ({ tag, children, ref });
 const url =
   "https://example.org/reference?token=PRIVATE_CANARY&PHPSESSID=PRIVATE_CANARY";
+const longSource =
+  "http://example.net/report#:~:text=R%26D&text=" +
+  encodeURIComponent("原页定位".repeat(70)) +
+  "&text=C%23";
 const search = {
   id: "search-1",
   kind: "search",
@@ -43,7 +47,7 @@ const search = {
   observedAt: at,
   results: [
     { url, title: "页面资料", displayRank: 1 },
-    { url: "https://example.net/", title: "资料乙", displayRank: 2 },
+    { url: longSource, title: "资料乙", displayRank: 2 },
   ],
 };
 const thought = {
@@ -131,7 +135,7 @@ const current = {
       url: "https://example.net/",
       label: "[3]",
       targets: [
-        { url: "https://example.net/", title: "甲乙" },
+        { url: longSource, title: "甲乙" },
         { url: "https://example.edu/", title: "乙丙" },
       ],
     },
@@ -501,6 +505,22 @@ with ZipFile(argv[1]) as archive:
     assert.match(await panel.innerText(), /资料 2\/3，缺 1/);
     assert.match(await panel.innerText(), /THOUGHT_CANARY/);
     assert.match(await panel.innerText(), /页面思考 · 原页 · 14 字符/);
+    for (const section of [".org-step", ".sources"]) {
+      const view = panel.locator(section + " .org-address").first();
+      await view.locator("summary").click();
+      assert.equal(await view.locator("code").textContent(), longSource);
+      assert.equal(
+        await view.evaluate((el) => el.previousElementSibling.href),
+        longSource,
+      );
+      const parts = await view.locator("code span").allTextContents();
+      assert.equal(parts.join(""), longSource);
+      assert.ok(parts.length > 6 && parts.every((part) => part.length <= 400));
+      assert.equal(
+        await view.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        true,
+      );
+    }
     const version = panel.getByLabel("第 1 轮回答版本");
     await version.selectOption("old");
     assert.match(await panel.innerText(), /第一稿中断/);
@@ -520,6 +540,8 @@ with ZipFile(argv[1]) as archive:
     assert.equal(out.messages[1].links[0].position, 3);
     assert.equal(out.messages[1].links[2].kind, "link");
     assert.equal(out.messages[1].links[4].targets.length, 2);
+    assert.equal(out.messages[1].links[4].targets[0].url, longSource);
+    assert.equal(out.messages[1].steps[0].results[1].url, longSource);
     assert.deepEqual(
       out.messages[1].steps.map((s) => s.queries[0]),
       ["A 价格", "A 价格"],

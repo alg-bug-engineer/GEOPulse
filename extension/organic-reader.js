@@ -46,6 +46,19 @@ window.organicReader = (() => {
     a.href = url;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
+    // Chrome can truncate an accessible link name at 512 characters.
+    // Let readers inspect and select the real destination without following
+    // it, including late text directives on very long source URLs.
+    if (label === url && a.href.length > 500) {
+      a.textContent = "打开 " + a.origin + " ↗";
+      const box = fold(
+        parent,
+        "查看完整地址（" + a.href.length + " 字符）",
+        "org-address",
+      );
+      const value = add(box, "code");
+      for (const part of a.href.match(/.{1,400}/gu)) add(value, "span", part);
+    }
   }
   // Records created before multi-site capture belonged to Doubao. Never
   // derive a destination from the active tab or use a record-supplied host.

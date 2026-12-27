@@ -300,7 +300,14 @@ function nativeChatGPTCards(groups) {
 // Gemini may rebuild the whole follow-up at an already permanent URL.
 // Some builds preserve a container ID. Others assign one only after
 // replacing a temporary response-container with the real model-response.
-function geminiFollowUp({ path, keyed, empty, provisional }) {
+function geminiFollowUp({
+  path,
+  keyed,
+  empty,
+  provisional,
+  missingHref,
+  remountChip,
+}) {
   history.replaceState({}, "", path);
   const chat = document.querySelector("#chat");
   chat.replaceChildren();
@@ -318,7 +325,14 @@ function geminiFollowUp({ path, keyed, empty, provisional }) {
     turn.id = first ? "ba9876543210fedc" : "a123456789abcdef";
     const answer = turn.querySelector("model-response");
     answer.removeAttribute("aria-busy");
-    if (!first) return;
+    if (!first) {
+      if (remountChip) {
+        const chip = answer.querySelector("source-inline-chip");
+        chip.querySelector("button").setAttribute("aria-expanded", "false");
+        chip.querySelector("[role=dialog]").hidden = true;
+      }
+      return;
+    }
     first.querySelector("message-actions").remove();
     const template = turn.cloneNode(true);
     if (keyed) {
@@ -345,8 +359,10 @@ function geminiFollowUp({ path, keyed, empty, provisional }) {
       link.removeAttribute("href");
       chip.remove();
       setTimeout(() => {
-        link.href = href;
-        parent.append(chip);
+        // The chip can come back before the unlinked ordinary label becomes
+        // clickable again. A later card must not take over the link's slot.
+        if (!missingHref) link.href = href;
+        parent.append(remountChip ? chip.cloneNode(true) : chip);
       }, 500);
       setTimeout(() => (window.readyToReplace = true), 1000);
     }
@@ -598,13 +614,18 @@ function nativeGeminiCards(urls) {
     const path = site.prefix + "fixture-" + mode;
     await page.goto(site.origin + site.prefix + "old");
     const wrongPrior = mode === "no-prior" || mode === "other-prior";
-    const provisional = mode === "provisional" || wrongPrior;
+    const remountChip = mode === "remount-chip";
+    const missingHref = mode === "plain-text" || remountChip;
+    const lateURL = "https://gemini.invalid/late#:~:text=R%26D";
+    const provisional = mode === "provisional" || wrongPrior || missingHref;
     const empty = mode === "empty" || provisional;
     await page.evaluate(geminiFollowUp, {
       path,
       keyed: mode !== "unkeyed" && !provisional,
       empty,
       provisional,
+      missingHref,
+      remountChip,
     });
     await open(site, "等待发送");
     if (!(await panel.locator("#organicThought").isChecked()))
@@ -615,6 +636,13 @@ function nativeGeminiCards(urls) {
     await send(page, "同文提问");
     await saved(site, mode, 2);
     const firstReply = (await current()).messages[1];
+    if (remountChip) assert.ok(!firstReply.links[1].url);
+    if (missingHref && !remountChip)
+      await page.evaluate(() => {
+        const chip = document.querySelector("source-inline-chip");
+        chip.querySelector("button").setAttribute("aria-expanded", "false");
+        chip.querySelector("[role=dialog]").hidden = true;
+      });
     await send(page, "同文提问");
     await saved(site, mode, 4);
     const original = (await current()).messages;
@@ -624,6 +652,16 @@ function nativeGeminiCards(urls) {
     const attempts = [];
     if (provisional) {
       await page.waitForFunction(() => window.readyToReplace);
+      if (missingHref)
+        await page.evaluate((href) => {
+          const first = document.querySelector("model-response");
+          if (first.querySelector(".plain").hasAttribute("href"))
+            throw Error("expected plain label");
+          const chip = first.querySelector("source-inline-chip");
+          chip.querySelector(".cite").href = href;
+          chip.querySelector("button").setAttribute("aria-expanded", "true");
+          chip.querySelector("[role=dialog]").hidden = false;
+        }, lateURL);
       if (wrongPrior) attempts.push(mode);
     } else if (mode === "leave") attempts.push("other-route");
     else {
@@ -662,10 +700,20 @@ function nativeGeminiCards(urls) {
       assert.equal(first.id, firstReply.id);
       assert.equal(first.version, 1);
       assert.equal(first.text, firstReply.text);
-      assert.deepEqual(first.links, firstReply.links);
+      if (missingHref) {
+        assert.deepEqual(first.links[0], firstReply.links[0]);
+        assert.equal(first.links.length, 2);
+        assert.equal(first.links[1].kind, "citation");
+        if (remountChip) assert.equal(first.links[1].url, lateURL);
+        else
+          assert.deepEqual(
+            first.links[1].targets.map((t) => t.url),
+            [firstReply.links[1].url, lateURL],
+          );
+      } else assert.deepEqual(first.links, firstReply.links);
       assert.equal(
         first.steps.find((s) => s.kind === "search")?.results[0]?.url,
-        "https://gemini.invalid/cite/2",
+        remountChip ? lateURL : "https://gemini.invalid/cite/2",
       );
       assert.deepEqual(
         first.steps.filter((s) => s.kind === "thought").map((s) => s.text),
@@ -698,6 +746,21 @@ function nativeGeminiCards(urls) {
         panelUrl + "#organic=" + encodeURIComponent((await current()).id),
       );
       await replay.getByText("过程视图", { exact: true }).click();
+      if (missingHref) {
+        const prior = replay.locator("article:not(.user)").first();
+        await prior.locator(".org-link").click();
+        assert.equal(
+          await prior.locator(".org-target a").getAttribute("href"),
+          firstReply.links[0].url,
+        );
+        await prior.locator(".ref").click();
+        assert.deepEqual(
+          await prior
+            .locator(".org-target a")
+            .evaluateAll((links) => links.map((l) => l.href)),
+          remountChip ? [lateURL] : [firstReply.links[1].url, lateURL],
+        );
+      }
       const row = replay.locator("article:not(.user)").nth(1);
       await row.getByText("追问思考摘要", { exact: true }).waitFor();
       assert.equal(await row.locator(".evidence a").getAttribute("href"), url);
@@ -1099,11 +1162,15 @@ function nativeGeminiCards(urls) {
       quick,
     );
     await replay.getByText("过程视图", { exact: true }).click();
+    // Very long links expose their full destination in a local disclosure
+    // next to the origin, independently of the accessible link name.
+    const quickCard = replay.locator(".evidence").filter({
+      has: replay.locator('a[href^="https://gemini.invalid/quick#"]'),
+    });
+    assert.equal(await quickCard.locator("a").getAttribute("href"), quick);
+    await quickCard.locator(".org-address summary").click();
     assert.equal(
-      await replay
-        .locator(".evidence a")
-        .filter({ hasText: "/quick" })
-        .getAttribute("href"),
+      await quickCard.locator(".org-address code").textContent(),
       quick,
     );
     await replay.close();
@@ -1272,6 +1339,8 @@ function nativeGeminiCards(urls) {
       "empty",
       "leave",
       "provisional",
+      "plain-text",
+      "remount-chip",
       "no-prior",
       "other-prior",
     ])
