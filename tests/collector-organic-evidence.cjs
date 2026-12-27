@@ -66,6 +66,17 @@ const copy = '<button data-testid="message_action_copy">复制</button>';
       }, thought);
     const merge = (old, current) =>
       page.evaluate(([a, b]) => organicEvidence.merge(a, b), [old, current]);
+    const disclosures = (message) =>
+      page.evaluate((message) => {
+        const row = organicEvidence.rows()[0].el;
+        return organicEvidence
+          .searchDisclosures(row, message)
+          .map(({ trigger, root, ...state }) => ({
+            ...state,
+            trigger: trigger.id,
+            root: root?.id || null,
+          }));
+      }, message);
     const route = "https://museum.invalid/cn/";
     await mount(
       reply(
@@ -95,6 +106,37 @@ const copy = '<button data-testid="message_action_copy">复制</button>';
     assert.equal(routed.links[0].url, route + "#/");
     assert.equal(routed.links[1].url, route + "#/Survey");
     assert.ok(routed.text.includes(route + "#/"));
+    const sections = [
+      "#accept#1",
+      "#msg172651#1",
+      "#respond#1",
+      "#20210330#1",
+      "#decline#1",
+      "#modal-creditsSection#1",
+      "#servicenavigation#1",
+      "#main#1",
+      "#content#1",
+    ];
+    assert.deepEqual(
+      await page.evaluate((items) => items.map(collectorSafeHash), sections),
+      sections,
+    );
+    const unsafe = [
+      "#access_token#1",
+      "#state#1",
+      "#authorization#1",
+      "#code=PRIVATE#1",
+      "#private#1",
+      "#token%3DPRIVATE#1",
+      "#access-token#1",
+      "#opaque9251Xi#1",
+      "#PHPSESSID#1",
+      "#PHPSESSID=PRIVATE#1",
+    ];
+    assert.deepEqual(
+      await page.evaluate((items) => items.map(collectorSafeHash), unsafe),
+      unsafe.map(() => ""),
+    );
     assert.deepEqual(
       await page.evaluate(() =>
         [
@@ -369,6 +411,138 @@ const copy = '<button data-testid="message_action_copy">复制</button>';
     const fake = await read();
     assert.equal(fake.steps.length, 0);
     assert.doesNotMatch(JSON.stringify(fake), /PRIVATE/);
+    assert.deepEqual(await disclosures(fake), []);
+
+    // Resolve only a real search disclosure. An answer link or a disabled
+    // lookalike must never become a candidate for an automatic click.
+    const disclosure = (id, child = "") =>
+      panel("搜索 1 个关键词，参考 2 篇资料")
+        .replace(
+          'cursor-pointer select-none"',
+          'cursor-pointer select-none" id=' + id,
+        )
+        .replace("</div></div></div>", "</div></div>" + child + "</div>");
+    const controls = (details) =>
+      reply(
+        disclosure("first", details) +
+          disclosure("second") +
+          disclosure("disabled").replace(
+            "id=disabled",
+            "id=disabled aria-disabled=true",
+          ) +
+          disclosure("link").replace(
+            "id=link",
+            "id=link data-url='https://invalid.invalid'",
+          ) +
+          text("回答<span data-citation>2</span>" + disclosure("prose")) +
+          copy,
+      );
+    await mount(controls(""));
+    const waiting = await read(false);
+    assert.deepEqual(
+      (await disclosures(waiting)).map((s) => [
+        s.trigger,
+        s.id,
+        s.expanded,
+        s.ready,
+        s.expectedQueries,
+        s.expectedResults,
+      ]),
+      [
+        ["first", "search-1", false, false, 1, 2],
+        ["second", "search-2", false, false, 1, 2],
+      ],
+    );
+    const item =
+      "<div data-testid=search_result data-rank=1><h3>标题</h3><div class=snippet>摘要</div><time>2025</time><span class=site>官网</span></div>";
+    const resolved = item.replace(
+      "data-rank=1",
+      'data-rank=1 data-url="https://src.invalid/a"',
+    );
+    const details =
+      '<div class="mb-8 text-sm text-dbx-neutral-400">“官网”</div><a href="https://src.invalid/b">2.<br>下一页</a><a href="https://private.invalid">3. PRIVATE</a>';
+    await mount(controls(details + item));
+    const loading = await read(false);
+    const loadingState = (await disclosures(loading))[0];
+    assert.equal(loadingState.expanded, true);
+    assert.equal(loadingState.ready, false);
+    assert.equal(loadingState.savedResults, 1);
+    assert.equal(loadingState.savedQueries, 1);
+    assert.doesNotMatch(JSON.stringify(loading), /PRIVATE|private.invalid/);
+    await mount(controls(details + resolved + resolved));
+    const hydrated = await merge(loading, await read(false));
+    assert.deepEqual(
+      hydrated.steps[0].results.map((r) => [r.displayRank, r.title, r.url]),
+      [
+        [1, "标题", "https://src.invalid/a"],
+        [2, "下一页", "https://src.invalid/b"],
+      ],
+    );
+    assert.deepEqual(
+      [
+        hydrated.steps[0].results[0].snippet,
+        hydrated.steps[0].results[0].site,
+        hydrated.steps[0].results[0].date,
+      ],
+      ["摘要", "官网", "2025"],
+    );
+    await mount(controls(""));
+    const afterClosure = await merge(hydrated, await read(false));
+    assert.deepEqual(
+      (await disclosures(afterClosure)).map((s) => [
+        s.expanded,
+        s.ready,
+        s.savedResults,
+      ]),
+      [
+        [false, true, 2],
+        [false, false, 0],
+      ],
+    );
+    await mount(
+      reply(
+        `<div data-plugin-identifier="block_type:10025 | search_query_result_block.search_type:1">
+      <div class="flex flex-col gap-2 w-full" id=panel><div data-copy-ignore class=cursor-pointer id=dropdown>
+      <div class=text-dbx-text-secondary>搜索 2 个关键词，参考 11 篇资料</div><div>›</div>
+      </div></div></div>` +
+          text("回答<span data-citation>2</span>") +
+          copy,
+      ),
+    );
+    const beforeOpen = (await disclosures(await read(false)))[0];
+    assert.equal(beforeOpen.trigger, "dropdown");
+    assert.equal(beforeOpen.root, "panel");
+    assert.equal(beforeOpen.expanded, false);
+    await page.evaluate(() => {
+      document.getElementById("panel").insertAdjacentHTML(
+        "beforeend",
+        `
+        <div class=container-details>
+        <div class="mb-8 text-sm text-dbx-neutral-400">“第一个词”、“第二个词”</div>
+        ${Array.from({ length: 11 }, (_, i) => `<a data-thinking-box-tool-call=true data-tool-call-item-id="${i}" href="${i ? "https://src.invalid/" + (i + 1) : "sslocal://PRIVATE"}"><span class=whitespace-nowrap>${i + 1}.</span><div class="flex-1 truncate">文献${i + 1}</div></a>`).join("")}
+        </div>`,
+      );
+    });
+    const scoped = await read(false);
+    assert.deepEqual(scoped.steps[0].queries, ["第一个词", "第二个词"]);
+    assert.equal(scoped.steps[0].results.length, 11);
+    assert.equal(scoped.steps[0].results[0].url, "");
+    assert.equal(scoped.steps[0].results[0].displayRank, 1);
+    assert.equal(scoped.links[0].url, "https://src.invalid/2");
+    assert.match(scoped.gaps.join(), /缺少可用链接/);
+    assert.match(scoped.gaps.join(), /资料 10\/11/);
+    assert.equal(scoped.steps[0].results[0].title, "文献1");
+    assert.doesNotMatch(JSON.stringify(scoped), /PRIVATE|sslocal/);
+    const scopedState = (await disclosures(scoped))[0];
+    assert.equal(scopedState.expanded, true);
+    assert.equal(scopedState.ready, false);
+    assert.equal(scopedState.savedResults, 10);
+    assert.equal(scopedState.savedQueries, 2);
+    assert.notEqual(scopedState.signature, beforeOpen.signature);
+    assert.equal(
+      (await disclosures(await read(false)))[0].signature,
+      scopedState.signature,
+    );
 
     await mount(reply(thought + text("生成中")));
     assert.equal((await read()).status, "generating");
@@ -558,6 +732,23 @@ async function deepSeek(browser) {
   const merge = (prev, next) =>
     page.evaluate(([a, b]) => organicEvidence.merge(a, b), [prev, next]);
   const drawer = (s) => mount(s, "#drawer");
+  const begin = (id) =>
+    page.evaluate(
+      (id) =>
+        organicEvidence.beginSearchDisclosure(document.getElementById(id)),
+      id,
+    );
+  const disclosure = (saved) =>
+    page.evaluate((saved) => {
+      const row = organicEvidence.rows()[3].el;
+      return organicEvidence
+        .searchDisclosures(row, saved)
+        .map(({ trigger, root, ...s }) => ({
+          ...s,
+          trigger: trigger.id,
+          root: root?.id || null,
+        }));
+    }, saved);
   const card = (n, title) =>
     '<a href="https://source.invalid/' +
     n +
@@ -616,6 +807,71 @@ async function deepSeek(browser) {
     ["citation", "citation", "citation", "link"],
   );
   assert.notEqual(off.links[1].position, off.links[2].position);
+  assert.equal(await page.evaluate(() => clicks), 0);
+  assert.deepEqual(await disclosure(off), [
+    {
+      trigger: "bottom",
+      id: "search-deepseek",
+      expanded: false,
+      listed: false,
+      ready: false,
+      savedQueries: 1,
+      savedResults: 0,
+      expectedQueries: null,
+      expectedResults: 2,
+      root: null,
+      signature: JSON.stringify([["搜索词"], []]),
+    },
+  ]);
+  assert.equal(await begin("fake"), false);
+  await drawer(card(1, "PRIVATE"));
+  assert.equal(await begin("bottom"), false);
+  const drawerRoot = (items, heading = "搜索结果") => `
+    <div class="scrollable" aria-hidden=false><div id=searchRoot>
+      <div><div role=heading>${heading}</div><div role=button class=ds-button><svg></svg></div></div>
+      <div class=ds-scroll-area>${items}</div>
+      <div>${card(1, "PRIVATE")}</div>
+    </div></div>`;
+  await drawer(drawerRoot(""));
+  assert.equal(await begin("bottom"), false);
+  await drawer("");
+  assert.equal(await begin("bottom"), true);
+  await drawer(card(1, "PRIVATE") + drawerRoot(card(2, "PRIVATE"), "其他回答"));
+  assert.equal((await read(3)).steps[0].results.length, 0);
+  const withSite = card(2, "乙").replace(
+    "<span class=ds-markdown-cite>",
+    "<div class=site_logo_back><img></div><span>资料站</span><span class=ds-markdown-cite>",
+  );
+  await drawer(card(1, "PRIVATE") + drawerRoot(withSite + card(2, "乙")));
+  const automatic = await read(3);
+  assert.equal(automatic.steps[0].results.length, 1);
+  assert.equal(automatic.steps[0].results[0].site, "资料站");
+  assert.doesNotMatch(JSON.stringify(automatic), /PRIVATE/);
+  assert.equal((await disclosure(automatic))[0].root, "searchRoot");
+  assert.equal((await disclosure(automatic))[0].ready, false);
+  assert.equal((await disclosure(automatic))[0].expanded, true);
+  assert.equal((await read(1)).steps[0].results.length, 0);
+  await mount(card(1, "甲"), "#searchRoot .ds-scroll-area");
+  const full = await merge(automatic, await read(3));
+  assert.equal((await disclosure(full))[0].ready, true);
+  assert.equal((await disclosure(full))[0].savedResults, 2);
+  await drawer(drawerRoot(card(2, "PRIVATE")));
+  assert.equal((await read(3)).steps[0].results.length, 0);
+  assert.equal((await disclosure(full))[0].root, null);
+  await page.evaluate(() =>
+    organicEvidence.endSearchDisclosure(document.querySelector("#bottom")),
+  );
+  assert.equal((await read(3)).steps[0].results.length, 0);
+  await drawer("");
+  assert.equal(await begin("bottom"), true);
+  await page.evaluate(() => {
+    const row = document.querySelector("#bottom").closest(".ds-message");
+    row.dataset.virtualListItemKey = "next-answer";
+  });
+  await drawer(drawerRoot(card(1, "PRIVATE")));
+  assert.equal(await page.evaluate(() => !!organicEvidence.portalRow()), false);
+  assert.equal((await read(3)).steps[0].results.length, 0);
+  await drawer("");
   assert.equal(await page.evaluate(() => clicks), 0);
   const on = await read(3, true);
   const thought = on.steps.find((s) => s.text.includes("思考步骤"));

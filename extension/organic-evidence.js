@@ -183,12 +183,7 @@
           ? collectorSafeHash(url.hash)
           : "";
       for (const key of [...url.searchParams.keys()]) {
-        if (
-          /key|token|auth|session|sign|cookie|password|secret|^utm_|^(code|did|iid|u_code|flow_extra|device_id|share_app_id|gclid|fbclid)$/i.test(
-            key,
-          )
-        )
-          url.searchParams.delete(key);
+        if (collectorPrivateParam(key)) url.searchParams.delete(key);
       }
       return url.href;
     } catch {
@@ -231,7 +226,8 @@
     visit(el, 0);
     return clean(text.replace(/\s+/g, " ").trim()).slice(0, limit);
   }
-  const firstLabel = (el, selector) => label(all(el, selector).find(visible));
+  const firstLabel = (el, selector, limit) =>
+    label(all(el, selector).find(visible), limit);
   const owner = (row, el) =>
     el.closest(rowSelector) === row &&
     !el.closest(excluded + ",pre,code") &&
@@ -274,8 +270,10 @@
     const number = name.match(/^(\d{1,4})\s*[.．、]\s*(.+)$/);
     const rank = Number(el.dataset.rank || number?.[1]);
     const title =
-      firstLabel(el, "[data-testid*=title],h3,h4") ||
-      (number ? number[2] : name);
+      firstLabel(
+        el,
+        "[data-testid*=title],h3,h4,:scope > span.whitespace-nowrap + div.flex-1.truncate",
+      ) || (number ? number[2] : name);
     return {
       url,
       title,
@@ -284,16 +282,51 @@
       snippet: firstLabel(
         el,
         "[data-testid*=snippet],[data-testid*=abstract],.snippet",
+        2000,
       ),
       site: firstLabel(el, "[data-testid*=site],.site"),
       date: firstLabel(el, "time,[data-testid*=date]"),
       sourceId: sourceId(el),
     };
   }
+  // When a card becomes a link or moves between two rendered copies, the
+  // visible list can briefly contain both. Keep conflicting URLs separate:
+  // their rank alone cannot establish the correct target of a citation.
+  function rankedResults(items, expected) {
+    const results = [];
+    for (const item of items) {
+      if (!item || (expected != null && item.displayRank > expected)) continue;
+      const before =
+        item.displayRank &&
+        results.find(
+          (r) =>
+            r.displayRank === item.displayRank &&
+            (!(r.sourceId && item.sourceId) || r.sourceId === item.sourceId) &&
+            (r.url && item.url
+              ? r.url === item.url
+              : (r.sourceId && r.sourceId === item.sourceId) ||
+                (r.title && r.title === item.title)),
+        );
+      if (!before) results.push({ ...item });
+      else
+        for (const field of [
+          "url",
+          "title",
+          "snippet",
+          "site",
+          "date",
+          "sourceId",
+        ])
+          if (!before[field] && item[field]) before[field] = item[field];
+    }
+    return results.sort(
+      (a, b) => (a.displayRank ?? Infinity) - (b.displayRank ?? Infinity),
+    );
+  }
   function panelHeader(panel, row) {
     const heading = all(
       panel,
-      ":scope > .cursor-pointer.select-none > .overflow-hidden,:scope > [data-testid*=header],:scope > [data-testid*=summary],:scope > summary,:scope > button",
+      ":scope > .cursor-pointer.select-none > .overflow-hidden,:scope > [data-copy-ignore].cursor-pointer > .text-dbx-text-secondary,:scope > [data-testid*=header],:scope > [data-testid*=summary],:scope > summary,:scope > button",
     ).find((el) => fromProcess(row, el));
     const title = label(heading);
     const counts = title.match(
@@ -301,7 +334,22 @@
     );
     const named = panel.dataset.testid?.startsWith("search_");
     if (!named && (!title || !counts)) return;
-    return { title, counts };
+    const trigger = heading?.matches(
+      ".cursor-pointer.select-none > .overflow-hidden,[data-copy-ignore].cursor-pointer > .text-dbx-text-secondary",
+    )
+      ? heading.parentElement
+      : heading;
+    return { title, counts, trigger };
+  }
+  function doubaoPanels(row) {
+    const panels = new Map();
+    for (const panel of all(row, panelSelector)) {
+      if (!fromProcess(row, panel)) continue;
+      const value = panelHeader(panel, row);
+      if (value) panels.set(panel, value);
+    }
+    panelIds(panels);
+    return panels;
   }
   function readPanel(panel, row, panels) {
     const { title, counts } = panels.get(panel);
@@ -345,17 +393,15 @@
       )
         results.push(item);
     }
-    results.sort(
-      (a, b) => (a.displayRank ?? Infinity) - (b.displayRank ?? Infinity),
-    );
+    const expectedResults = counts?.[2] ? Number(counts[2]) : null;
     return {
       kind: "search",
       title: title || "搜索资料",
       text: "",
       queries,
-      results,
+      results: rankedResults(results, expectedResults),
       expectedQueries: counts?.[1] ? Number(counts[1]) : null,
-      expectedResults: counts?.[2] ? Number(counts[2]) : null,
+      expectedResults,
     };
   }
   function references(row, panels) {
@@ -381,8 +427,8 @@
   }
 
   // A DeepSeek search list can be mounted outside every message. Accept it
-  // only after a trusted click in the owning reply and never reuse a list
-  // which was already visible for a different reply.
+  // only after a trusted click in the owning reply or its scoped automatic
+  // disclosure. A pre-existing list can belong to another reply.
   const dsCards = "a[href]:has(.search-view-card__title),.ds-search-result";
   const dsQueries =
     ".ds-search-query,[data-testid=search_query],[data-testid=search-query]";
@@ -405,6 +451,8 @@
     );
   }
   let portal;
+  const virtualItem = (row) =>
+    row.closest("[data-virtual-list-item-key]")?.dataset.virtualListItemKey;
   function portalRow() {
     if (!portal) return null;
     const { row, trigger, path, key, until } = portal;
@@ -412,6 +460,7 @@
       path !== location.pathname ||
       !row.contains(trigger) ||
       (row.dataset.messageId || row.dataset.msgId) !== key ||
+      (deepseek && virtualItem(row) !== portal.item) ||
       !visible(row) ||
       !visible(trigger) ||
       Date.now() > until
@@ -421,8 +470,13 @@
     }
     return row;
   }
-  function externalCards() {
-    return all(document, dsCards).filter(
+  function externalCards(root) {
+    return all(
+      root || document,
+      root
+        ? ":scope > .ds-scroll-area a[href]:has(.search-view-card__title)"
+        : dsCards,
+    ).filter(
       (n) =>
         !n.parentElement.closest(dsCards) &&
         !n.closest(
@@ -430,6 +484,191 @@
         ) &&
         visible(n),
     );
+  }
+  function dsDrawers() {
+    const roots = [];
+    for (const heading of all(
+      document,
+      ".scrollable[aria-hidden=false] > div > div > [role=heading]",
+    )) {
+      const root = heading.parentElement.parentElement;
+      if (
+        root.closest(
+          rowSelector + ",nav,form,pre,code,[contenteditable=true],[role=menu]",
+        ) ||
+        !visible(root) ||
+        !/^(?:搜索结果|Search results)$/i.test(label(heading))
+      )
+        continue;
+      roots.push(root);
+    }
+    return roots;
+  }
+  // Snapshot the specific root opened by this action. A different drawer,
+  // including a replacement with the same title, has no such association.
+  function dsBoundRoot(row) {
+    if (portalRow() !== row) return null;
+    const roots = dsDrawers();
+    if (roots.length !== 1) return null;
+    const root = roots[0];
+    if (portal.root && portal.root !== root) return null;
+    if (all(root, ":scope > .ds-scroll-area").length !== 1) return null;
+    portal.root = root;
+    return root;
+  }
+  function safeDisclosure(row, trigger) {
+    return (
+      trigger instanceof HTMLElement &&
+      fromProcess(row, trigger) &&
+      !trigger.closest(
+        "a,[role=link],:disabled,[aria-disabled=true],[data-url],[data-copy-href],form,[formaction]",
+      ) &&
+      !trigger.querySelector(
+        "a,[role=link],input,select,textarea,form,[data-url],[data-copy-href]",
+      )
+    );
+  }
+  function dsFooter(row) {
+    const answer = all(row, dsAnswer + "," + body).find(
+      (n) => owner(row, n) && !n.closest(thought),
+    );
+    if (!answer) return null;
+    const controls = dsControls(row).filter(
+      (n) =>
+        !label(n).match(dsCount)?.[1] &&
+        !n.closest(thought) &&
+        answer.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING &&
+        safeDisclosure(row, n),
+    );
+    return controls.length === 1 ? controls[0] : null;
+  }
+  function beginSearchDisclosure(trigger) {
+    if (!deepseek || !(trigger instanceof HTMLElement)) return false;
+    const row = trigger.closest(rowSelector);
+    if (
+      !row ||
+      !row.matches(".ds-message") ||
+      !visible(row) ||
+      row.closest(excluded + ",pre,code," + thought) ||
+      dsRole(row) !== "assistant" ||
+      dsFooter(row) !== trigger ||
+      portalRow() ||
+      dsDrawers().length ||
+      externalCards().length
+    )
+      return false;
+    portal = {
+      row,
+      trigger,
+      automatic: true,
+      item: virtualItem(row),
+      key: row.dataset.messageId || row.dataset.msgId,
+      path: location.pathname,
+      until: Date.now() + 12000,
+    };
+    return true;
+  }
+  function endSearchDisclosure(trigger) {
+    if (portal?.automatic && portal.trigger === trigger) portal = null;
+  }
+  function searchDisclosures(row, message) {
+    if (
+      web ||
+      !row?.matches(rowSelector) ||
+      !visible(row) ||
+      row.closest(excluded + ",pre,code," + thought) ||
+      row.parentElement?.closest(rowSelector)
+    )
+      return [];
+    function state(trigger, id, step, expanded, root) {
+      const saved = message?.steps?.find(
+        (s) =>
+          s.id === id &&
+          s.provenance === "原页" &&
+          s.kind === "search" &&
+          compatible(s, step),
+      );
+      const { expectedResults, expectedQueries } = step;
+      const count = (source) =>
+        new Set(
+          (source?.results || [])
+            .filter(
+              (r) =>
+                r.url &&
+                r.title &&
+                r.displayRank > 0 &&
+                r.displayRank <= expectedResults,
+            )
+            .map((r) => r.displayRank),
+        ).size;
+      const complete = (source) =>
+        source &&
+        (expectedQueries == null ||
+          source.queries.length === expectedQueries) &&
+        (expectedResults == null ||
+          (count(source) === expectedResults &&
+            source.results.length === expectedResults));
+      const signature = JSON.stringify([
+        step.queries,
+        step.results.map((r) => [r.displayRank, r.url, r.title]),
+      ]);
+      return {
+        trigger,
+        id,
+        expanded,
+        root,
+        signature,
+        listed:
+          expectedResults > 0 &&
+          step.results.length === expectedResults &&
+          step.results.every((r, i) => r.displayRank === i + 1 && r.title) &&
+          (expectedQueries == null || step.queries.length === expectedQueries),
+        ready: !!(complete(saved) || complete(step)),
+        expectedResults,
+        expectedQueries,
+        savedResults: count(saved),
+        savedQueries: saved?.queries.length || 0,
+      };
+    }
+    if (deepseek) {
+      if (dsRole(row) !== "assistant") return [];
+      const trigger = dsFooter(row);
+      if (!trigger) return [];
+      const step = dsSearch(row, dsControls(row), new Set());
+      if (!step?.expectedResults) return [];
+      const root = dsBoundRoot(row);
+      const expanded =
+        !!root ||
+        trigger.getAttribute("aria-expanded") === "true" ||
+        !!step.results.length ||
+        !!dsDrawers().length ||
+        !!externalCards().length;
+      return [state(trigger, "search-deepseek", step, expanded, root)];
+    }
+    if (!row.matches("[data-testid=receive_message]")) return [];
+    const panels = doubaoPanels(row);
+    const states = [];
+    for (const [panel, { trigger, counts }] of panels) {
+      if (
+        !counts ||
+        (!Number(counts[1]) && !Number(counts[2])) ||
+        !safeDisclosure(row, trigger) ||
+        !trigger.matches(
+          ".cursor-pointer.select-none,[data-copy-ignore].cursor-pointer,button,[role=button],summary",
+        )
+      )
+        continue;
+      const step = readPanel(panel, row, panels);
+      const expanded =
+        trigger.getAttribute("aria-expanded") === "true" ||
+        all(panel, ":scope > div[class*=container-]").some(visible) ||
+        !!step.queries.length ||
+        !!step.results.length;
+      states.push(
+        state(trigger, "search-" + panelKeys.get(panel), step, expanded, panel),
+      );
+    }
+    return states;
   }
   function onAction(event) {
     if (
@@ -476,10 +715,11 @@
         (n.parentElement === el && el !== row) ||
         n.closest("button,[role=button]")?.contains(el),
     );
-    if (!trigger || externalCards().length) return;
+    if (!trigger || dsDrawers().length || externalCards().length) return;
     portal = {
       row,
       trigger,
+      item: virtualItem(row),
       key: row.dataset.messageId || row.dataset.msgId,
       path: location.pathname,
       until: Date.now() + 12000,
@@ -541,8 +781,12 @@
       snippet: firstLabel(
         el,
         ".search-view-card__snippet,.ds-search-result-snippet,.snippet",
+        2000,
       ),
-      site: firstLabel(el, ".search-view-card__site,.site"),
+      site: firstLabel(
+        el,
+        ".search-view-card__site,.site,.site_logo_back + span:not(.ds-markdown-cite)",
+      ),
       date: firstLabel(el, "time,[data-testid*=date]"),
       sourceId: sourceId(el),
     };
@@ -571,12 +815,18 @@
         total &&
         (selected === total ||
           (counts.length === 2 && selected[2] === total[2]))
-      )
-        cards.push(...externalCards());
+      ) {
+        const root = dsBoundRoot(row);
+        if (root) cards.push(...externalCards(root));
+        else if (!portal?.automatic && !portal?.root && !dsDrawers().length)
+          cards.push(...externalCards());
+      }
     }
     if (!controls.length && !words.length && !cards.length) return;
-    const results = cards.map((el) => dsResult(el, expected)).filter(Boolean);
-    results.sort((a, b) => a.displayRank - b.displayRank);
+    const results = rankedResults(
+      cards.map((el) => dsResult(el, expected)),
+      expected,
+    );
     return {
       kind: "search",
       title: total?.[0] || "搜索结果",
@@ -1600,7 +1850,8 @@
     const links = bind(message.links, message.steps);
     const notes = new Set(
       message.gaps.filter(
-        (reason) => !/^\d+ 处引文(?:来源未匹配|缺少部分链接)$/.test(reason),
+        (reason) =>
+          !/^(?:第 \d+ 组|\d+ 处引文(?:来源未匹配|缺少部分链接)$)/.test(reason),
       ),
     );
     const unbound = links.filter((l) => l.kind === "citation" && !l.url).length;
@@ -1627,6 +1878,7 @@
           step.id?.startsWith("search-browse-")
             ? step.results.map((r) => r.url)
             : step.results
+                .filter((r) => r.url)
                 .map((r) => r.displayRank)
                 .filter((i) => i > 0 && i <= step.expectedResults),
         );
@@ -1640,7 +1892,10 @@
               distinct.size +
               "/" +
               step.expectedResults +
-              "，请展开核对",
+              (step.results.length === step.expectedResults &&
+              step.results.some((r) => !r.url)
+                ? "，部分资料没有网页链接"
+                : "，请展开核对"),
           );
       }
       if (step.results.some((r) => !r.url))
@@ -1666,18 +1921,10 @@
       });
     };
     if (role === "assistant") {
-      const panels = new Map();
+      const panels = deepseek || web ? new Map() : doubaoPanels(el);
       if (deepseek) dsProcess(el, allow, skip, gaps, add);
       if (web) webProcess(el, allow, skip, gaps, add);
-      for (const panel of deepseek || web ? [] : all(el, panelSelector)) {
-        if (!fromProcess(el, panel)) continue;
-        const value = panelHeader(panel, el);
-        if (value) {
-          skip.add(panel);
-          panels.set(panel, value);
-        }
-      }
-      panelIds(panels);
+      for (const panel of panels.keys()) skip.add(panel);
       let box = 0;
       for (const node of deepseek || web
         ? []
@@ -1859,9 +2106,17 @@
       results.sort(
         (a, b) => (a.displayRank ?? Infinity) - (b.displayRank ?? Infinity),
       );
+    const cards =
+      !web &&
+      (prev.expectedResults != null || now.expectedResults != null) &&
+      !prev.id?.startsWith("search-browse-")
+        ? rankedResults(results, null)
+        : results;
     const changed =
       queries.length > prev.queries.length ||
-      results.length > prev.results.length;
+      cards.length > prev.results.length ||
+      cards.filter((r) => r.url).length >
+        prev.results.filter((r) => r.url).length;
     return {
       ...prev,
       ...now,
@@ -1869,7 +2124,7 @@
       // aggregate footer. Preserve its earlier visible search status.
       ...((deepseek || web) && !now.text && prev.text && { text: prev.text }),
       ...(web && prev.title === "检索与来源" && { title: prev.title }),
-      results,
+      results: cards,
       queries,
       expectedQueries: now.expectedQueries ?? prev.expectedQueries,
       expectedResults: now.expectedResults ?? prev.expectedResults,
@@ -2155,6 +2410,9 @@
     rowSelector,
     onAction,
     portalRow,
+    searchDisclosures,
+    beginSearchDisclosure,
+    endSearchDisclosure,
     geminiChipState,
     chatgptChipState,
   });

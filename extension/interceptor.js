@@ -56,7 +56,7 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
   const chatPath =
     /(?:^|[./_-])(?:chat|completions?|conversations?|ask|reply|messages?)(?:[./_-]|$)/i;
   const sensitive =
-    /(?:\b(?:authorization|cookie|password|api[-_]?key|(?:access[-_]?|refresh[-_]?)?token|session(?:[-_]?id)?|secret)\s*[:=]|\bbearer\s+\S+)/i;
+    /(?:\b(?:authorization|cookie|password|api[-_]?key|(?:access[-_]?|refresh[-_]?)?token|session(?:[._-]?id)?|(?:php)?sess[._-]?id|sid|secret)\s*[:=]|\bbearer\s+\S+)/i;
   const keyOf = (key) =>
     typeof key === "string" ? key.toLowerCase().replace(/[_-]/g, "") : "";
   const queryKey =
@@ -116,7 +116,7 @@ if (!window.__GEO_PULSE_SSE_INTERCEPTOR__) {
         return;
       for (const key of [...url.searchParams.keys()]) {
         if (
-          /token|password|secret|cookie|signature|authorization|session|^(?:sign|key|api_key|did|iid|device_id)$/i.test(
+          /token|password|secret|cookie|signature|authorization|session|sess[_.-]?id|^(?:sid|sign|key|api_key|did|iid|device_id)$/i.test(
             key,
           )
         )

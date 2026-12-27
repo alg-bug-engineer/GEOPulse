@@ -946,7 +946,7 @@ async function testDeepSeekOrganic() {
   const marker = webcrypto.randomUUID();
   const url = "https://example.org/source";
   const card = (cite_index) => ({
-    url,
+    url: url + "?PHPSESSID=PRIVATE_SESSION&sid=PRIVATE_ID",
     cite_index,
     rank: 50,
     title: "资料",

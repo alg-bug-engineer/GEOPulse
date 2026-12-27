@@ -30,7 +30,8 @@ const fixtures = {
   },
 };
 const node = (tag, children, ref) => ({ tag, children, ref });
-const url = "https://example.org/reference?token=PRIVATE_CANARY";
+const url =
+  "https://example.org/reference?token=PRIVATE_CANARY&PHPSESSID=PRIVATE_CANARY";
 const search = {
   id: "search-1",
   kind: "search",

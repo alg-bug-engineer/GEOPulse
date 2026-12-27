@@ -308,8 +308,11 @@ const organicStore = (() => {
   function mask(value) {
     // Preserve the same UTF-16 offsets in the text, structured tree and index.
     return value.replace(
-      /([?&](?:amp;)?[\w.-]*(?:token|key|auth|session|sign|cookie|password|secret)[\w.-]*=)([^&#\s"<>]+)/gi,
-      (_, key, secret) => key + "*".repeat(secret.length),
+      /([?&](?:amp;)?([\w.-]+)=)([^&#\s"<>]+)/gi,
+      (original, prefix, name, secret) =>
+        collectorPrivateParam(name)
+          ? prefix + "*".repeat(secret.length)
+          : original,
     );
   }
   function pick(value, fields) {
@@ -335,12 +338,7 @@ const organicStore = (() => {
       u.username = u.password = "";
       u.hash = collectorSafeHash(u.hash);
       for (const k of [...u.searchParams.keys()])
-        if (
-          /token|auth|session|sign|cookie|password|secret|key|^(utm_.*|code|did|iid|u_code|flow_extra|device_id|share_app_id|gclid|fbclid)$/i.test(
-            k,
-          )
-        )
-          u.searchParams.delete(k);
+        if (collectorPrivateParam(k)) u.searchParams.delete(k);
       return u.href;
     } catch {
       return "";

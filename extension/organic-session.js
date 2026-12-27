@@ -1,6 +1,6 @@
 // Isolated world, supported chat origins only. No editor reads, navigation or requests.
-// Source disclosures can be hovered. Only a ChatGPT citation's own verified
-// Previous/Next source buttons may be activated, never an anchor or Send.
+// Only a completed answer's own verified source controls may be activated.
+// Never click a link, the composer, a thought disclosure or Send.
 // A visible user echo AND a user-initiated send are required for a live turn.
 (() => {
   const site = organicSites.fromURL(location.href);
@@ -568,6 +568,206 @@
     };
   }
 
+  // Doubao expands a list inside the answer. DeepSeek mounts a drawer
+  // outside it. Both toggle from the SAME control. Never search the document
+  // for a close icon, or read an existing drawer as this answer's evidence.
+  function panelSources(signal, allowed, capture) {
+    const queue = new Map();
+    const attempted = new WeakMap();
+    let current, timer;
+    function nativeTrigger(trigger, owner) {
+      if (
+        !trigger.isConnected ||
+        !owner.contains(trigger) ||
+        !visible(trigger) ||
+        trigger.closest(
+          "a,form,[role=link],[role=dialog],[role=menu],button,[inert],[aria-disabled=true],[contenteditable=true],pre,code",
+        )
+      )
+        return false;
+      if (!deepseek)
+        return trigger.matches(
+          '[data-plugin-identifier*="search_query_result_block"] > .flex.flex-col.gap-2.w-full > div[data-copy-ignore].cursor-pointer',
+        );
+      const footer = trigger.parentElement;
+      return (
+        trigger.matches("span") &&
+        footer.parentElement === owner &&
+        footer.previousElementSibling?.matches(
+          ".ds-assistant-message-main-content",
+        ) &&
+        footer.querySelector(".site_logo_back") &&
+        !footer.querySelector(
+          "a,button,[role=button],input,textarea,[contenteditable=true]",
+        ) &&
+        getComputedStyle(trigger).cursor === "pointer"
+      );
+    }
+    function schedule(ms) {
+      if (!timer && !signal.aborted && queue.size)
+        timer = setTimeout(advance, ms);
+    }
+    function enqueue(owner, entry) {
+      if (
+        entry.message.status !== "complete" ||
+        !entry.message.text ||
+        !entry.message.steps.some(
+          (s) => s.kind === "search" && s.provenance === "原页",
+        ) ||
+        !allowed(owner, entry)
+      )
+        return;
+      if (!attempted.has(entry)) attempted.set(entry, new Set());
+      for (const state of evidence.searchDisclosures(owner, entry.message)) {
+        const {
+          trigger,
+          id,
+          expanded,
+          ready,
+          expectedResults,
+          expectedQueries,
+        } = state;
+        const key = [id, expectedResults, expectedQueries].join("/");
+        const token = entry.message.id + "/" + key;
+        if (
+          expanded ||
+          ready ||
+          queue.has(token) ||
+          attempted.get(entry).has(key) ||
+          !nativeTrigger(trigger, owner)
+        )
+          continue;
+        queue.set(token, {
+          token,
+          key,
+          id,
+          owner,
+          entry,
+          trigger,
+          since: Date.now(),
+        });
+      }
+      schedule(320);
+    }
+    function release(job) {
+      if (current === job) {
+        if (deepseek) evidence.endSearchDisclosure(job.trigger);
+        current = null;
+      }
+      queue.delete(job.token);
+      schedule(240);
+    }
+    // Stop manipulating a list when the reader takes over. A pointer that
+    // happens to be stationary under an animating panel is not a gesture.
+    function interact(event) {
+      if (!event.isTrusted || !current) return;
+      const { root, trigger } = current;
+      if (
+        trigger.contains(event.target) ||
+        root?.contains(event.target) ||
+        (deepseek && event.target.closest?.(".scrollable .ds-scroll-area")) ||
+        (event.type === "keydown" && event.key === "Escape")
+      )
+        release(current);
+    }
+    for (const type of [
+      "pointerdown",
+      "focusin",
+      "wheel",
+      "touchstart",
+      "keydown",
+      "click",
+    ])
+      document.addEventListener(type, interact, {
+        signal,
+        capture: true,
+        passive: true,
+      });
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      queue.clear();
+      if (current) release(current);
+    });
+    function advance() {
+      timer = null;
+      const job = current || queue.values().next().value;
+      if (!job || signal.aborted) return;
+      const { entry, owner, trigger } = job;
+      const now = Date.now();
+      if (
+        !allowed(owner, entry) ||
+        !nativeTrigger(trigger, owner) ||
+        now - job.since > 60000
+      )
+        return release(job);
+      const state = evidence
+        .searchDisclosures(owner, entry.message)
+        .find(
+          (s) =>
+            s.id === job.id &&
+            s.trigger === trigger &&
+            [s.id, s.expectedResults, s.expectedQueries].join("/") === job.key,
+        );
+      if (!state) return release(job);
+      if (!current) {
+        if (state.expanded || state.ready) return release(job);
+        if (
+          now - entry.textAt < 400 ||
+          trigger.matches(":hover,:focus-within") ||
+          showing("dialog[open],[aria-modal=true]")
+        )
+          return schedule(350);
+        if (deepseek && !evidence.beginSearchDisclosure(trigger))
+          return release(job);
+        attempted.get(entry).add(job.key);
+        current = job;
+        job.started = now;
+        job.root = state.root;
+        trigger.click();
+        schedule(120);
+        return;
+      }
+      if (job.root && state.root !== job.root) return release(job);
+      job.root = state.root;
+      if (state.signature !== job.signature) {
+        job.signature = state.signature;
+        job.stable = now;
+      }
+      const opened = state.expanded && !!state.root;
+      // App-only results can have a real rank and title but no web URL.
+      // Give late anchors an extra interval without keeping the list open
+      // until the full timeout for an address the page does not supply.
+      const settled =
+        opened &&
+        (state.ready || state.listed) &&
+        now - job.stable >= (state.ready ? 260 : 900);
+      if (!settled && now - job.started < 3200) return schedule(140);
+      // One last scan covers transitions that do not produce a DOM mutation.
+      // Preserve incomplete lists as-is, including non-web results.
+      if (
+        opened &&
+        capture(owner) &&
+        current === job &&
+        allowed(owner, entry) &&
+        nativeTrigger(trigger, owner) &&
+        !job.root.matches(":focus-within") &&
+        evidence
+          .searchDisclosures(owner, entry.message)
+          .some(
+            (s) => s.trigger === trigger && s.expanded && s.root === job.root,
+          )
+      )
+        trigger.click();
+      release(job);
+    }
+    return {
+      enqueue,
+      get pending() {
+        return queue.size;
+      },
+    };
+  }
+
   function create(grant) {
     const { thought, mode, automatic = false } = grant;
     let { id, epoch } = grant;
@@ -618,16 +818,17 @@
       failed;
     const observer = new MutationObserver(onChanges);
     const sources =
-      (gemini || chatgpt) &&
       automatic &&
       live &&
-      webSources(
+      (site.stream ? panelSources : webSources)(
         signal,
         (owner, entry) =>
           !stopping &&
           !!chrome.runtime?.id &&
           preferences.enabled &&
           !ticket?.left &&
+          (!site.stream ||
+            (ticket?.answer === entry && !ticket.regenerate && !editing)) &&
           path() === currentPath &&
           !blocked() &&
           entry.turn.answer === entry &&
@@ -1505,6 +1706,7 @@
           const row = evidence.rows().find((r) => get(r) === entry);
           if (row && evidence.read(row, { thought: false }).text === text) {
             update(entry, { ...entry.message, status: "complete" });
+            if (sources) sources.enqueue(row.el, entry);
             commit();
           }
         }, 1500);
@@ -1543,12 +1745,7 @@
           if (!/^https?:$/.test(u.protocol) || u.username || u.password)
             return "";
           for (const k of [...u.searchParams.keys()])
-            if (
-              /key|token|auth|session|sign|cookie|password|secret|^utm_|^(code|did|iid|u_code|flow_extra|device_id|share_app_id|gclid|fbclid)$/i.test(
-                k,
-              )
-            )
-              u.searchParams.delete(k);
+            if (collectorPrivateParam(k)) u.searchParams.delete(k);
           u.hash = collectorSafeHash(u.hash);
           return u.href;
         } catch {

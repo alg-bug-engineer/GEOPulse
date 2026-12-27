@@ -76,9 +76,7 @@ window.organicReader = (() => {
       .replace(
         /([?&](?:amp;)?([\w.-]+)=)([^&#\s"<>]+)/gi,
         (original, prefix, key, secret) =>
-          /token|key|auth|session|sign|cookie|password|secret|^(code|did|iid|device_id|u_code)$/i.test(
-            key,
-          )
+          collectorPrivateParam(key)
             ? redact(original, prefix, secret)
             : original,
       );
@@ -139,10 +137,10 @@ window.organicReader = (() => {
   }
   function coverage(s) {
     const results = s.results || [];
-    const ranks = results.map((r) => r.displayRank);
     const n = s.expectedResults;
+    const ranks = results.filter((r) => r.url).map((r) => r.displayRank);
     const actual =
-      n != null && ranks.length && ranks.every(Number.isInteger)
+      n != null && results.every((r) => Number.isInteger(r.displayRank))
         ? new Set(ranks.filter((i) => i > 0 && i <= n)).size
         : results.length;
     function count(label, seen, expected) {
@@ -315,8 +313,11 @@ window.organicReader = (() => {
         box.ontoggle = () => {
           if (!box.open) return;
           box.ontoggle = null;
+          const list = add(box, "div");
+          list.setAttribute("role", "list");
           for (const r of s.results || []) {
-            const card = add(box, "div", "", "evidence");
+            const card = add(list, "div", "", "evidence");
+            card.setAttribute("role", "listitem");
             add(
               card,
               "strong",
@@ -324,7 +325,9 @@ window.organicReader = (() => {
             );
             if (r.site || r.date)
               add(card, "p", [r.site, r.date].filter(Boolean).join(" · "));
-            external(card, r.url);
+            if (r.url) external(card, r.url);
+            else
+              add(card, "small", "原页未提供可用的网页链接", "sourceWarning");
             if (r.snippet) add(card, "p", r.snippet);
           }
         };

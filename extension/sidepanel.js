@@ -401,12 +401,7 @@ function cleanEvidenceUrl(value) {
       "$1",
     );
     for (const key of [...url.searchParams.keys()]) {
-      if (
-        /key|token|auth|session|sign|cookie|password|secret|^utm_|^(code|did|iid|u_code|flow_extra|device_id|share_app_id|gclid|fbclid)$/i.test(
-          key,
-        )
-      )
-        url.searchParams.delete(key);
+      if (collectorPrivateParam(key)) url.searchParams.delete(key);
     }
     return url.href;
   } catch {
